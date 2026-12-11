@@ -1,0 +1,119 @@
+version: '3.8'
+
+services:
+  ecommerce-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ecommerce-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ecommerce"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  platform-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: adplatform
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - platform-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d adplatform"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  news-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: newsmedia
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - news-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d newsmedia"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  feed-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: feedmedia
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - feed-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d feedmedia"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ecommerce:
+    build: ./ecommerce
+    depends_on:
+      ecommerce-db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://ecommerce-db:5432/ecommerce
+      PLATFORM_URL: http://ad-platform:8082
+    ports:
+      - "8081:8081"
+
+  ad-platform:
+    build: ./ad-platform
+    depends_on:
+      platform-db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://platform-db:5432/adplatform
+    ports:
+      - "8082:8082"
+
+  news-media:
+    build: ./news-media
+    depends_on:
+      news-db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://news-db:5432/newsmedia
+      PLATFORM_URL: http://ad-platform:8082
+    ports:
+      - "8083:8083"
+
+  feed-media:
+    build: ./feed-media
+    depends_on:
+      feed-db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://feed-db:5432/feedmedia
+      PLATFORM_URL: http://ad-platform:8082
+    ports:
+      - "8084:8084"
+
+  nginx:
+    image: nginx:alpine
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "80:80"
+    depends_on:
+      - ecommerce
+      - ad-platform
+      - news-media
+      - feed-media
+
+volumes:
+  ecommerce-data:
+  platform-data:
+  news-data:
+  feed-data:

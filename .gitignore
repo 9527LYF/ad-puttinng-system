@@ -1,0 +1,24 @@
+# Build artifacts
+target/
+node_modules/
+dist/
+build/
+**/src/main/resources/static/
+*.jar
+*.war
+
+# Local Maven distribution
+.tools/
+
+# Uploads (generated at runtime)
+uploads/*
+!uploads/.gitkeep
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
