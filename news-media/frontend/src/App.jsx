@@ -1,0 +1,72 @@
+import React, { useEffect, useState } from 'react'
+import { Layout, Typography, Card, List, Tag, InputNumber, Space, Image, Spin } from 'antd'
+import axios from 'axios'
+
+const { Header, Content } = Layout
+const { Title, Text, Paragraph } = Typography
+
+function AdBanner({ uid }) {
+  const [ad, setAd] = useState(null)
+  useEffect(() => {
+    axios.get('/api/ads/serve', { params: { uid } }).then(r => setAd(r.data.ad)).catch(() => {})
+  }, [uid])
+  if (!ad || !ad.creativeUrl) return <Card size="small">广告位（暂无广告）</Card>
+  return (
+    <Card
+      size="small"
+      title={<span><Tag color="gold">广告</Tag>{ad.title}</span>}
+      style={{ marginBottom: 16, background: '#fafafa' }}
+    >
+      {ad.creativeUrl.startsWith('data:image/svg') ? (
+        <img alt={ad.title} src={ad.creativeUrl} style={{ width: '100%', height: 80, objectFit: 'cover', borderRadius: 4 }} />
+      ) : (
+        <Image src={ad.creativeUrl} alt={ad.title} style={{ maxHeight: 80 }} />
+      )}
+      <Paragraph type="secondary" style={{ marginTop: 8, fontSize: 12 }}>{ad.matchReason}</Paragraph>
+    </Card>
+  )
+}
+
+export default function App() {
+  const [uid, setUid] = useState(() => localStorage.getItem('uid') || 'U001')
+  const [contents, setContents] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => { localStorage.setItem('uid', uid) }, [uid])
+  useEffect(() => {
+    axios.get('/api/content').then(r => setContents(r.data)).catch(() => {}).finally(() => setLoading(false))
+  }, [])
+
+  return (
+    <Layout style={{ minHeight: '100vh' }}>
+      <Header className="site-header">
+        <span className="logo">新闻头条</span>
+        <span className="spacer" />
+        <Space>
+          <Text style={{ color: '#fff' }}>演示用户</Text>
+          <InputNumber size="small" value={uid} onChange={v => setUid(String(v || 'U001'))} style={{ width: 100 }} />
+        </Space>
+      </Header>
+      <Content className="site-content" style={{ maxWidth: 860 }}>
+        <AdBanner uid={uid} />
+        <Title level={3}>今日要闻</Title>
+        {loading ? <Spin /> : (
+          <List
+            dataSource={contents}
+            renderItem={item => (
+              <Card key={item.id} style={{ marginBottom: 12 }} hoverable>
+                <Card.Meta
+                  title={item.title}
+                  description={<>
+                    <Paragraph>{item.summary}</Paragraph>
+                    <Space>{item.tags.split(',').map(t => <Tag key={t}>{t}</Tag>)}</Space>
+                  </>}
+                />
+              </Card>
+            )}
+          />
+        )}
+      </Content>
+    </Layout>
+  )
+}

@@ -1,0 +1,35 @@
+package com.example.adplatform.entity;
+
+import jakarta.persistence.*;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "ad_request_log")
+public class AdRequestLog {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    private String uid;
+    private String slotId;
+    private Long adId;
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    public AdRequestLog() {}
+
+    public AdRequestLog(String uid, String slotId, Long adId) {
+        this.uid = uid;
+        this.slotId = slotId;
+        this.adId = adId;
+    }
+
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+    public String getUid() { return uid; }
+    public void setUid(String uid) { this.uid = uid; }
+    public String getSlotId() { return slotId; }
+    public void setSlotId(String slotId) { this.slotId = slotId; }
+    public Long getAdId() { return adId; }
+    public void setAdId(Long adId) { this.adId = adId; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+}

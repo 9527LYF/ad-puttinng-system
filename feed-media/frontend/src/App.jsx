@@ -1,0 +1,74 @@
+import React, { useEffect, useState } from 'react'
+import { Layout, Typography, Card, Avatar, Tag, InputNumber, Space, Spin } from 'antd'
+import { UserOutlined } from '@ant-design/icons'
+import axios from 'axios'
+
+const { Header, Content } = Layout
+const { Title, Text, Paragraph } = Typography
+
+function AdCard({ uid }) {
+  const [ad, setAd] = useState(null)
+  useEffect(() => {
+    axios.get('/api/ads/serve', { params: { uid } }).then(r => setAd(r.data.ad)).catch(() => {})
+  }, [uid])
+  if (!ad || !ad.creativeUrl) return null
+  return (
+    <Card style={{ marginBottom: 16, border: '1px solid #91d5ff', background: '#f0f7ff' }}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <Avatar icon={<UserOutlined />} style={{ background: '#1890ff' }} />
+        <div style={{ flex: 1 }}>
+          <Text strong>{ad.title}</Text> <Tag color="blue">推广</Tag>
+          {ad.creativeUrl.startsWith('data:image/svg') ? (
+            <img alt={ad.title} src={ad.creativeUrl} style={{ width: '100%', height: 100, objectFit: 'cover', borderRadius: 6, marginTop: 8 }} />
+          ) : (
+            <Paragraph type="secondary">{ad.creativeUrl}</Paragraph>
+          )}
+          <Paragraph type="secondary" style={{ fontSize: 12, marginTop: 6 }}>{ad.matchReason}</Paragraph>
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+export default function App() {
+  const [uid, setUid] = useState(() => localStorage.getItem('uid') || 'U001')
+  const [contents, setContents] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => { localStorage.setItem('uid', uid) }, [uid])
+  useEffect(() => {
+    axios.get('/api/content').then(r => setContents(r.data)).catch(() => {}).finally(() => setLoading(false))
+  }, [])
+
+  return (
+    <Layout style={{ minHeight: '100vh', background: '#f0f2f5' }}>
+      <Header className="site-header">
+        <span className="logo">微光信息流</span>
+        <span className="spacer" />
+        <Space>
+          <Text style={{ color: '#fff' }}>演示用户</Text>
+          <InputNumber size="small" value={uid} onChange={v => setUid(String(v || 'U001'))} style={{ width: 100 }} />
+        </Space>
+      </Header>
+      <Content className="site-content" style={{ maxWidth: 640 }}>
+        <Title level={4}>推荐</Title>
+        {loading ? <Spin /> : contents.map((item, idx) => (
+          <React.Fragment key={item.id}>
+            <Card style={{ marginBottom: 16 }}>
+              <Card.Meta
+                avatar={<Avatar icon={<UserOutlined />} />}
+                title={<Text strong>{item.title.split('：')[0]}</Text>}
+                description={<>
+                  <Paragraph>{item.title.split('：')[1] || item.title}</Paragraph>
+                  <Paragraph type="secondary">{item.summary}</Paragraph>
+                  <Space>{item.tags.split(',').map(t => <Tag key={t}>#{t}</Tag>)}</Space>
+                </>}
+              />
+            </Card>
+            {idx === 0 && <AdCard uid={uid} />}
+          </React.Fragment>
+        ))}
+      </Content>
+    </Layout>
+  )
+}

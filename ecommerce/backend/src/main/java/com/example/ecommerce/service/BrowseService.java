@@ -1,0 +1,70 @@
+package com.example.ecommerce.service;
+
+import com.example.ecommerce.config.CrossSiteClient;
+import com.example.ecommerce.dto.BrowseReportRequest;
+import com.example.ecommerce.entity.BrowseEvent;
+import com.example.ecommerce.entity.Product;
+import com.example.ecommerce.repository.BrowseEventRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Arrays;
+import java.util.List;
+
+@Service
+public class BrowseService {
+    private final BrowseEventRepository browseEventRepository;
+    private final ProductService productService;
+    private final CrossSiteClient crossSiteClient;
+
+    @Value("${platform.url}")
+    private String platformUrl;
+
+    public BrowseService(BrowseEventRepository browseEventRepository, ProductService productService, CrossSiteClient crossSiteClient) {
+        this.browseEventRepository = browseEventRepository;
+        this.productService = productService;
+        this.crossSiteClient = crossSiteClient;
+    }
+
+    @Transactional
+    public BrowseEvent record(String platformUid, Long productId) {
+        Product product = productService.get(productId);
+
+        BrowseEvent event = new BrowseEvent();
+        event.setPlatformUid(platformUid);
+        event.setProductId(productId);
+        event.setCategory(product.getCategory());
+        event.setTags(product.getTags());
+        browseEventRepository.save(event);
+
+        BrowseReportRequest report = new BrowseReportRequest();
+        report.setPlatformUid(platformUid);
+        report.setProductId(productId);
+        report.setCategory(product.getCategory());
+        report.setTags(parseTags(product.getTags()));
+        report.setTimestamp(System.currentTimeMillis());
+
+        try {
+            ResponseEntity<String> resp = crossSiteClient.post(platformUrl + "/api/events/browse", report, String.class);
+            if (resp.getStatusCode().is2xxSuccessful()) {
+                event.setSynced(true);
+                browseEventRepository.save(event);
+            }
+        } catch (Exception e) {
+            // 平台暂不可用时保留本地事件，后续可补报；演示场景记录日志即可
+            System.err.println("上报浏览行为到平台失败: " + e.getMessage());
+        }
+        return event;
+    }
+
+    private List<String> parseTags(String tags) {
+        if (tags == null || tags.isBlank()) return List.of();
+        return Arrays.stream(tags.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
+    }
+
+    public List<BrowseEvent> history(String platformUid) {
+        return browseEventRepository.findByPlatformUidOrderByCreatedAtDesc(platformUid);
+    }
+}
