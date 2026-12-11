@@ -7,8 +7,10 @@ build/
 *.jar
 *.war
 
-# Local Maven distribution
+# Local toolchain and database data (downloaded/generated at runtime)
 .tools/
+.pgdata/
+*.log
 
 # Uploads (generated at runtime)
 uploads/*

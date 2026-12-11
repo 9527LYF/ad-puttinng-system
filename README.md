@@ -35,9 +35,46 @@ docker compose up --build
 
 也可直接用各站端口访问（如 `http://localhost:8081/`）。Swagger 文档：`http://localhost:8081/swagger-ui.html`（其余站点端口同理）。
 
-## 本地开发启动（无 Docker）
+## 本地 PostgreSQL（无 Docker 时）
 
-逐个站点启动后端（使用 H2 内存库，无需 PostgreSQL）：
+本项目已在本地用**免服务的 PostgreSQL 16.4** 验证通过，数据存放于工作区 `.pgdata/`，不注册系统服务、不需要管理员权限。
+
+### 准备二进制
+
+winget 安装的 PostgreSQL 在本机因 UAC 交互未完成（`lib/` 目录为空），因此采用官方二进制 zip：
+
+1. 下载 `https://get.enterprisedb.com/postgresql/postgresql-16.4-1-windows-x64-binaries.zip`（约 324MB）
+2. 解压到 `.tools/pgsql/`，使路径为 `.tools/pgsql/pgsql/bin/postgres.exe`
+3. 初始化并启动（两个终端）：
+
+```bash
+# 终端 1：启动数据库（首次会自动 initdb 并设置密码 postgres）
+bash scripts/start-local-pg.sh
+
+# 终端 2：建四个库
+bash scripts/init-dbs.sh
+```
+
+数据库：`localhost:5432`，用户 `postgres`，密码 `postgres`，四个库 `ecommerce`/`adplatform`/`newsmedia`/`feedmedia`。
+
+### 用 PostgreSQL 启动四个站点
+
+去掉 `--spring.profiles.active=dev`（dev profile 用 H2），直接启动 jar 即连 PostgreSQL：
+
+```bash
+java -jar ecommerce/backend/target/ecommerce-0.0.1-SNAPSHOT.jar --platform.url=http://localhost:8082
+java -jar ad-platform/backend/target/adplatform-0.0.1-SNAPSHOT.jar
+java -jar news-media/backend/target/newsmedia-0.0.1-SNAPSHOT.jar --platform.url=http://localhost:8082
+java -jar feed-media/backend/target/feedmedia-0.0.1-SNAPSHOT.jar --platform.url=http://localhost:8082
+```
+
+### Docker 说明
+
+Windows 家庭版的 Docker Desktop 依赖 WSL2。若本机 WSL 被安全策略禁用，Docker 无法安装/启动，用上面的本地 PostgreSQL 方式即可完成同等验证；`docker-compose.yml` 配置本身保持可用，在支持 Docker 的环境一键启动。
+
+## 本地开发启动（H2 内存库，无需 PostgreSQL）
+
+逐个站点启动后端（使用 H2 内存库）：
 
 ```bash
 # 在项目根目录，先构建
