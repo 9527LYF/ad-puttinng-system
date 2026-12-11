@@ -101,9 +101,13 @@ function AdminWorkbench() {
 }
 
 function AdvertiserWorkbench() {
+  const [tab, setTab] = useState('ads')
   const [ads, setAds] = useState([])
-  const load = () => api.get('/advertiser/ads').then(r => setAds(r.data)).catch(() => {})
-  useEffect(() => { load() }, [])
+  const [report, setReport] = useState([])
+  useEffect(() => {
+    api.get('/advertiser/ads').then(r => setAds(r.data)).catch(() => {})
+    api.get('/report/ads').then(r => setReport(r.data)).catch(() => {})
+  }, [])
   const columns = [
     { title: 'ID', dataIndex: 'id' },
     { title: '标题', dataIndex: 'title' },
@@ -112,18 +116,49 @@ function AdvertiserWorkbench() {
     { title: '状态', dataIndex: 'status', render: s => <Tag color={s === 'APPROVED' ? 'green' : s === 'REJECTED' ? 'red' : 'orange'}>{s}</Tag> },
     { title: '拒绝原因', dataIndex: 'rejectReason' },
   ]
-  return <Card title="我的投放">
-    <Table rowKey="id" dataSource={ads} columns={columns} pagination={false} />
-    <Paragraph style={{ marginTop: 12 }}>广告请从电商站「我的广告」页面创建并提交。</Paragraph>
-  </Card>
+  const reportColumns = [
+    { title: '广告ID', dataIndex: 'adId' },
+    { title: '标题', dataIndex: 'title' },
+    { title: '计费', dataIndex: 'billingType' },
+    { title: '曝光', dataIndex: 'impressions' },
+    { title: '点击', dataIndex: 'clicks' },
+    { title: 'CTR(%)', dataIndex: 'ctr' },
+    { title: '剩余预算', dataIndex: 'budget' },
+  ]
+  return <>
+    <Menu mode="horizontal" selectedKeys={[tab]} onClick={e => setTab(e.key)} items={[
+      { key: 'ads', label: '我的广告' }, { key: 'report', label: '投放报表' },
+    ]} />
+    <div style={{ marginTop: 16 }}>
+      {tab === 'ads' && <Card title="我的投放">
+        <Table rowKey="id" dataSource={ads} columns={columns} pagination={false} />
+        <Paragraph style={{ marginTop: 12 }}>广告请从电商站「我的广告」页面创建并提交。</Paragraph>
+      </Card>}
+      {tab === 'report' && <Card title="投放数据">
+        <Table rowKey="adId" dataSource={report} columns={reportColumns} pagination={false} />
+      </Card>}
+    </div>
+  </>
 }
 
 function ProviderWorkbench() {
-  return <Card title="广告位提供者">
-    <Descriptions column={1} items={[
-      { key: '1', label: '所属媒体', children: '新闻头条 / 微光信息流' },
-      { key: '2', label: '说明', children: '媒体站通过后端代理携带 uid 请求广告，曝光与点击由媒体站上报平台结算。' },
-    ]} />
+  const [settlements, setSettlements] = useState([])
+  useEffect(() => {
+    api.get('/report/settlements').then(r => setSettlements(r.data)).catch(() => {})
+  }, [])
+  const columns = [
+    { title: 'ID', dataIndex: 'id' },
+    { title: '广告ID', dataIndex: 'adId' },
+    { title: '媒体', dataIndex: 'mediaName' },
+    { title: '计费', dataIndex: 'billingType' },
+    { title: '曝光', dataIndex: 'impressions' },
+    { title: '点击', dataIndex: 'clicks' },
+    { title: '结算金额', dataIndex: 'amount' },
+    { title: '时间', dataIndex: 'createdAt' },
+  ]
+  return <Card title="广告位提供者 · 收益结算单">
+    <Table rowKey="id" dataSource={settlements} columns={columns} pagination={false} />
+    <Paragraph style={{ marginTop: 12 }}>媒体站上报曝光与点击后，平台按 CPC / CPM 生成结算单。</Paragraph>
   </Card>
 }
 

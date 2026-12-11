@@ -8,17 +8,27 @@ const { Title, Text, Paragraph } = Typography
 function AdBanner({ uid }) {
   const [ad, setAd] = useState(null)
   useEffect(() => {
-    axios.get('/api/ads/serve', { params: { uid } }).then(r => setAd(r.data.ad)).catch(() => {})
+    axios.get('/api/ads/serve', { params: { uid } }).then(r => {
+      const a = r.data.ad
+      setAd(a)
+      if (a && a.adId) {
+        axios.post('/api/events/impression', { adId: a.adId, uid, slotId: 'news-banner-1' }).catch(() => {})
+      }
+    }).catch(() => {})
   }, [uid])
   if (!ad || !ad.creativeUrl) return <Card size="small">广告位（暂无广告）</Card>
+  const onAdClick = () => {
+    axios.post('/api/events/click', { adId: ad.adId, uid, slotId: 'news-banner-1' }).catch(() => {})
+  }
   return (
     <Card
       size="small"
       title={<span><Tag color="gold">广告</Tag>{ad.title}</span>}
       style={{ marginBottom: 16, background: '#fafafa' }}
+      onClick={onAdClick}
     >
       {ad.creativeUrl.startsWith('data:image/svg') ? (
-        <img alt={ad.title} src={ad.creativeUrl} style={{ width: '100%', height: 80, objectFit: 'cover', borderRadius: 4 }} />
+        <img alt={ad.title} src={ad.creativeUrl} style={{ width: '100%', height: 80, objectFit: 'cover', borderRadius: 4, cursor: 'pointer' }} />
       ) : (
         <Image src={ad.creativeUrl} alt={ad.title} style={{ maxHeight: 80 }} />
       )}

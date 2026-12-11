@@ -44,4 +44,9 @@ public class AdvertiserController {
         adService.syncFromPlatform();
         return adService.list();
     }
+
+    @GetMapping("/report")
+    public List<Map<String, Object>> report() {
+        return adService.report();
+    }
 }

@@ -72,6 +72,26 @@ public class AdService {
         return adRepository.findAll();
     }
 
+    public List<Map<String, Object>> report() {
+        String token = tokenProvider.token();
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            if (token != null) headers.set("X-Token", token);
+            ResponseEntity<List> resp = restTemplate.exchange(
+                platformUrl + "/api/report/ads", org.springframework.http.HttpMethod.GET,
+                new HttpEntity<>(headers), List.class);
+            if (resp.getBody() == null) return List.of();
+            List<Map<String, Object>> result = new java.util.ArrayList<>();
+            for (Object item : resp.getBody()) {
+                if (item instanceof Map) result.add((Map<String, Object>) item);
+            }
+            return result;
+        } catch (Exception e) {
+            System.err.println("查询报表失败: " + e.getMessage());
+            return List.of();
+        }
+    }
+
     @Transactional
     public int syncFromPlatform() {
         String token = tokenProvider.token();

@@ -1,0 +1,33 @@
+package com.example.adplatform.entity;
+
+import jakarta.persistence.*;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "click", uniqueConstraints = @UniqueConstraint(columnNames = "request_id"))
+public class Click {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    private Long adId;
+    private String uid;
+    private String slotId;
+    @Column(name = "request_id")
+    private String requestId;
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    public Click() {}
+
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+    public Long getAdId() { return adId; }
+    public void setAdId(Long adId) { this.adId = adId; }
+    public String getUid() { return uid; }
+    public void setUid(String uid) { this.uid = uid; }
+    public String getSlotId() { return slotId; }
+    public void setSlotId(String slotId) { this.slotId = slotId; }
+    public String getRequestId() { return requestId; }
+    public void setRequestId(String requestId) { this.requestId = requestId; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+}
