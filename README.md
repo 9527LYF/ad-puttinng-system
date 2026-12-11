@@ -1,1 +1,85 @@
-# ad-puttinng-system
+# 精准广告投放系统
+
+一个模拟「电商商家 → 广告平台 → 媒体网站」三方生态的期末项目。核心效果：**同一个用户在电商网站浏览了什么，访问媒体网站时就看到相关广告**。
+
+## 技术栈
+
+- 后端：Spring Boot 3.2.5 + Java 17 + Spring Data JPA
+- 数据库：PostgreSQL（生产/Docker）/ H2 内存库（本地 dev profile）
+- 前端：React 18 + Vite 5 + Ant Design 5
+- 部署：Docker Compose（4 个应用容器 + 4 个 PostgreSQL 容器 + Nginx）
+
+## 四个相互独立的站点
+
+| 站点 | 目录 | 端口 | 数据库 | 职责 |
+|---|---|---|---|---|
+| 电商 | `ecommerce/` | 8081 | ecommerce | 商品、浏览行为上报、商家创建广告 |
+| 广告平台 | `ad-platform/` | 8082 | adplatform | 会员、角色、审核、画像、广告分发、计费结算、报表 |
+| 新闻媒体 | `news-media/` | 8083 | newsmedia | 新闻内容 + 横幅广告位 |
+| 图文媒体 | `feed-media/` | 8084 | feedmedia | 信息流 + 原生广告卡片 |
+
+四个站点各有独立数据库，彼此**不共享后台数据库**，跨站通信一律通过带 API Key/HMAC 签名的 HTTP 接口（后端调后端，规避浏览器跨域）。
+
+## 一键启动（Docker Compose）
+
+```bash
+docker compose up --build
+```
+
+启动后访问：
+
+- 电商：`http://localhost/shop/`
+- 广告平台：`http://localhost/platform/`
+- 新闻媒体：`http://localhost/news/`
+- 图文媒体：`http://localhost/feed/`
+
+也可直接用各站端口访问（如 `http://localhost:8081/`）。Swagger 文档：`http://localhost:8081/swagger-ui.html`（其余站点端口同理）。
+
+## 本地开发启动（无 Docker）
+
+逐个站点启动后端（使用 H2 内存库，无需 PostgreSQL）：
+
+```bash
+# 在项目根目录，先构建
+.tools/apache-maven-3.9.9/bin/mvn -q -DskipTests package -f ecommerce/backend/pom.xml
+# 启动（dev profile 启用 H2）
+java -jar ecommerce/backend/target/ecommerce-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
+```
+
+广告平台、新闻站、信息流站同理，分别使用各自 `target/` 下的 jar。媒体站启动时需要加 `--platform.url=http://localhost:8082`。
+
+前端开发模式（可选）：进入各站 `frontend/`，执行 `npm install && npm run dev`；Vite 会把 `/api` 代理到本站点后端。
+
+## 演示步骤（核心：精准投放）
+
+1. **浏览商品**：打开电商站（`http://localhost:8081/`），顶部「演示用户」保持 `U001`。点开「旗舰智能手机 Pro」，点击「浏览此商品（上报平台）」。再浏览一次「无线蓝牙耳机」。
+2. **看精准广告**：打开新闻站（`http://localhost:8083/`）和图文站（`http://localhost:8084/`），保持演示用户为 `U001`。两个站点的广告位都会展示与「数码」相关的广告，并标注匹配理由（如「兴趣标签: 数码」）。
+3. **对照实验**：把演示用户改成 `U002`（没有任何浏览记录），媒体站展示的是通用广告；回到 `U001` 又变成相关广告。说明投放确实基于用户浏览行为。
+4. **改画像看变化**：登录广告平台（`http://localhost:8082/`），用 `admin / 123456` 登录，进入「兴趣档案」，把 U001 的某个标签权重改大，媒体站推荐会随之变化。
+
+## 演示账号（广告平台）
+
+| 账号 | 密码 | 角色 | 能看到什么 |
+|---|---|---|---|
+| admin | 123456 | 系统管理员 | 会员管理、广告审核、兴趣档案 |
+| advertiser | 123456 | 广告投放商 | 我的投放、投放报表 |
+| provider | 123456 | 广告位提供者 | 收益结算单 |
+
+## 广告创建与审核流程
+
+1. 在电商站「我的广告」页点击「创建新广告」，填写标题、定向标签、计费方式（CPC/CPM）、预算、出价，可上传素材图片。
+2. 广告提交后状态为 `PENDING`，并同步到广告平台。
+3. 管理员在平台「广告审核」页通过或拒绝（拒绝可填原因）。
+4. 电商站「我的广告」页点击「刷新状态」可看到 `APPROVED` / `REJECTED` 及拒绝原因。
+5. 只有 `APPROVED` 的广告才会被分发到媒体站。
+
+## 计费与结算
+
+- **CPC**：每次有效点击按出价扣广告预算，并生成一条媒体收益结算单。
+- **CPM**：每累计 1000 次曝光按出价扣费，并生成结算单。
+- 曝光/点击上报通过 `requestId` 做幂等去重，重复上报不会重复扣费。
+- 投放商在「投放报表」查看曝光、点击、CTR、剩余预算；广告位提供者在「收益结算单」查看结算记录。
+
+## 项目设计文档
+
+完整的需求分析、架构设计、数据模型与实施计划见 `PLAN.md`。
