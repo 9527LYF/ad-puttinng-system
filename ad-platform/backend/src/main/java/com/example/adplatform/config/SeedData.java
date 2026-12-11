@@ -2,8 +2,10 @@ package com.example.adplatform.config;
 
 import com.example.adplatform.entity.Ad;
 import com.example.adplatform.entity.Member;
+import com.example.adplatform.entity.PlatformUser;
 import com.example.adplatform.repository.AdRepository;
 import com.example.adplatform.repository.MemberRepository;
+import com.example.adplatform.repository.PlatformUserRepository;
 import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Component;
 
@@ -13,10 +15,12 @@ import java.util.List;
 public class SeedData {
     private final MemberRepository memberRepository;
     private final AdRepository adRepository;
+    private final PlatformUserRepository userRepository;
 
-    public SeedData(MemberRepository memberRepository, AdRepository adRepository) {
+    public SeedData(MemberRepository memberRepository, AdRepository adRepository, PlatformUserRepository userRepository) {
         this.memberRepository = memberRepository;
         this.adRepository = adRepository;
+        this.userRepository = userRepository;
     }
 
     @PostConstruct
@@ -26,6 +30,13 @@ public class SeedData {
                 new Member("精选商城", "ECOMMERCE", "ecommerce-key", "ecommerce-secret"),
                 new Member("新闻头条", "MEDIA", "newsmedia-key", "newsmedia-secret"),
                 new Member("微光信息流", "MEDIA", "feedmedia-key", "feedmedia-secret")
+            ));
+        }
+        if (userRepository.count() == 0) {
+            userRepository.saveAll(List.of(
+                new PlatformUser("admin", "123456", "ADMIN", null),
+                new PlatformUser("advertiser", "123456", "ADVERTISER", 1L),
+                new PlatformUser("provider", "123456", "SLOT_PROVIDER", 2L)
             ));
         }
         if (adRepository.count() == 0) {
