@@ -22,9 +22,13 @@
 
 ## 一键启动（Docker Compose）
 
+国内网络拉不动 Docker Hub 时，需先给 Docker Desktop 配镜像加速（设置 → Docker Engine，加入 `registry-mirrors`；本机已配置 `docker.m.daocloud.io` 与 `docker.1ms.run`），然后：
+
 ```bash
 docker compose up --build
 ```
+
+该命令会拉起 4 个应用容器 + 4 个 PostgreSQL 容器 + 1 个 Nginx，共 9 个容器。首次构建需拉取基础镜像并编译四个前后端，耗时较长。
 
 启动后访问：
 
