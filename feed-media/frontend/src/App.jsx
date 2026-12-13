@@ -9,17 +9,17 @@ const { Title, Text, Paragraph } = Typography
 function AdCard({ uid }) {
   const [ad, setAd] = useState(null)
   useEffect(() => {
-    axios.get('/api/ads/serve', { params: { uid } }).then(r => {
+    axios.get('api/ads/serve', { params: { uid } }).then(r => {
       const a = r.data.ad
       setAd(a)
       if (a && a.adId) {
-        axios.post('/api/events/impression', { adId: a.adId, uid, slotId: 'feed-card-1' }).catch(() => {})
+        axios.post('api/events/impression', { adId: a.adId, uid, slotId: 'feed-card-1' }).catch(() => {})
       }
     }).catch(() => {})
   }, [uid])
   if (!ad || !ad.creativeUrl) return null
   const onAdClick = () => {
-    axios.post('/api/events/click', { adId: ad.adId, uid, slotId: 'feed-card-1' }).catch(() => {})
+    axios.post('api/events/click', { adId: ad.adId, uid, slotId: 'feed-card-1' }).catch(() => {})
   }
   return (
     <Card style={{ marginBottom: 16, border: '1px solid #91d5ff', background: '#f0f7ff' }} onClick={onAdClick}>
@@ -46,7 +46,7 @@ export default function App() {
 
   useEffect(() => { localStorage.setItem('uid', uid) }, [uid])
   useEffect(() => {
-    axios.get('/api/content').then(r => setContents(r.data)).catch(() => {}).finally(() => setLoading(false))
+    axios.get('api/content').then(r => setContents(r.data)).catch(() => {}).finally(() => setLoading(false))
   }, [])
 
   return (

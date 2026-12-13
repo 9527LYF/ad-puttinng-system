@@ -10,7 +10,7 @@ function ProductList({ uid, onBrowse }) {
   const [products, setProducts] = useState([])
   const [loading, setLoading] = useState(true)
   useEffect(() => {
-    axios.get('/api/products').then(r => setProducts(r.data)).catch(() => message.error('加载商品失败')).finally(() => setLoading(false))
+    axios.get('api/products').then(r => setProducts(r.data)).catch(() => message.error('加载商品失败')).finally(() => setLoading(false))
   }, [])
   return (
     <>
@@ -34,7 +34,7 @@ function ProductList({ uid, onBrowse }) {
 function ProductDetail({ product, uid, onBack }) {
   const [browsed, setBrowsed] = useState(false)
   const browse = () => {
-    axios.post('/api/browse', { uid, productId: product.id })
+    axios.post('api/browse', { uid, productId: product.id })
       .then(() => { setBrowsed(true); message.success('浏览行为已上报平台') })
       .catch(() => message.error('上报失败'))
   }
@@ -61,20 +61,20 @@ function AdManage() {
   const [uploading, setUploading] = useState(false)
 
   const load = () => {
-    axios.get('/api/ads').then(r => setAds(r.data)).catch(() => {})
-    axios.get('/api/ads/report').then(r => setReport(r.data)).catch(() => {})
+    axios.get('api/ads').then(r => setAds(r.data)).catch(() => {})
+    axios.get('api/ads/report').then(r => setReport(r.data)).catch(() => {})
   }
   useEffect(() => { load() }, [])
 
   const submit = (values) => {
-    axios.post('/api/ads', values).then(() => { message.success('广告已提交平台审核'); setOpen(false); form.resetFields(); load() }).catch(() => message.error('提交失败'))
+    axios.post('api/ads', values).then(() => { message.success('广告已提交平台审核'); setOpen(false); form.resetFields(); load() }).catch(() => message.error('提交失败'))
   }
 
   const beforeUpload = (file) => {
     const fd = new FormData()
     fd.append('file', file)
     setUploading(true)
-    axios.post('/api/ads/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+    axios.post('api/ads/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
       .then(r => { form.setFieldsValue({ creativeUrl: r.data.url }); message.success('素材上传成功'); setUploading(false) })
       .catch(() => { message.error('上传失败'); setUploading(false) })
     return false

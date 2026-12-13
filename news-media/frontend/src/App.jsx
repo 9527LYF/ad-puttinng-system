@@ -8,17 +8,17 @@ const { Title, Text, Paragraph } = Typography
 function AdBanner({ uid }) {
   const [ad, setAd] = useState(null)
   useEffect(() => {
-    axios.get('/api/ads/serve', { params: { uid } }).then(r => {
+    axios.get('api/ads/serve', { params: { uid } }).then(r => {
       const a = r.data.ad
       setAd(a)
       if (a && a.adId) {
-        axios.post('/api/events/impression', { adId: a.adId, uid, slotId: 'news-banner-1' }).catch(() => {})
+        axios.post('api/events/impression', { adId: a.adId, uid, slotId: 'news-banner-1' }).catch(() => {})
       }
     }).catch(() => {})
   }, [uid])
   if (!ad || !ad.creativeUrl) return <Card size="small">广告位（暂无广告）</Card>
   const onAdClick = () => {
-    axios.post('/api/events/click', { adId: ad.adId, uid, slotId: 'news-banner-1' }).catch(() => {})
+    axios.post('api/events/click', { adId: ad.adId, uid, slotId: 'news-banner-1' }).catch(() => {})
   }
   return (
     <Card
@@ -44,7 +44,7 @@ export default function App() {
 
   useEffect(() => { localStorage.setItem('uid', uid) }, [uid])
   useEffect(() => {
-    axios.get('/api/content').then(r => setContents(r.data)).catch(() => {}).finally(() => setLoading(false))
+    axios.get('api/content').then(r => setContents(r.data)).catch(() => {}).finally(() => setLoading(false))
   }, [])
 
   return (
