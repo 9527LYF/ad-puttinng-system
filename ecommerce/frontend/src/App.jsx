@@ -140,7 +140,7 @@ export default function App() {
     <Layout style={{ minHeight: '100vh' }}>
       <Header className="site-header">
         <span className="logo">精选商城</span>
-        <Menu theme="dark" mode="horizontal" selectedKeys={[tab]} onMenuClick={e => { setTab(e.key); setDetail(null) }}
+        <Menu theme="dark" mode="horizontal" selectedKeys={[tab]} onClick={e => { setTab(e.key); setDetail(null) }}
           style={{ background: 'transparent', flex: 1, marginLeft: 24 }}
           items={[{ key: 'products', label: '商品' }, { key: 'ads', label: '我的广告' }]} />
         <Space>
