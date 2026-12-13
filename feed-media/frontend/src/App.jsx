@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Layout, Typography, Card, Avatar, Tag, InputNumber, Space, Spin } from 'antd'
+import { Select, Layout, Typography, Card, Avatar, Tag, Space, Spin } from 'antd'
 import { UserOutlined } from '@ant-design/icons'
 import axios from 'axios'
 
@@ -40,7 +40,7 @@ function AdCard({ uid }) {
 }
 
 export default function App() {
-  const [uid, setUid] = useState(() => localStorage.getItem('uid') || 'U001')
+  const [uid, setUid] = useState(() => { const v = localStorage.getItem('uid'); return v && /^U\d{3}$/.test(v) ? v : 'U001' })
   const [contents, setContents] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -56,7 +56,8 @@ export default function App() {
         <span className="spacer" />
         <Space>
           <Text style={{ color: '#fff' }}>演示用户</Text>
-          <InputNumber size="small" value={uid} onChange={v => setUid(String(v || 'U001'))} style={{ width: 100 }} />
+          <Select size="small" showSearch value={uid} onChange={setUid} style={{ width: 110 }}
+            options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
         </Space>
       </Header>
       <Content className="site-content" style={{ maxWidth: 640 }}>
