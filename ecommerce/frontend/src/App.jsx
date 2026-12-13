@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Layout, Menu, Typography, Card, Row, Col, InputNumber, Empty, Spin, message, Button, Space, Tag, Table, Modal, Form, Input, Upload, Descriptions, Select } from 'antd'
+import { Layout, Menu, Typography, Card, Row, Col, InputNumber, Empty, Spin, message, Button, Space, Tag, Table, Modal, Form, Input, Upload, Descriptions, Select, Segmented } from 'antd'
 import { UploadOutlined } from '@ant-design/icons'
 import axios from 'axios'
 
@@ -129,31 +129,61 @@ function AdManage() {
   </>
 }
 
+const MERCHANT = { id: 'M001', name: '精选商城' }
+
 export default function App() {
+  const [identity, setIdentity] = useState(() => localStorage.getItem('identity') || 'consumer')
   const [uid, setUid] = useState(() => { const v = localStorage.getItem('uid'); return v && /^U\d{3}$/.test(v) ? v : 'U001' })
-  const [tab, setTab] = useState('products')
+  const [tab, setTab] = useState(() => (localStorage.getItem('identity') || 'consumer') === 'merchant' ? 'ads' : 'products')
   const [detail, setDetail] = useState(null)
 
   useEffect(() => { localStorage.setItem('uid', uid) }, [uid])
+  useEffect(() => { localStorage.setItem('identity', identity) }, [identity])
+
+  const switchIdentity = (v) => {
+    setIdentity(v)
+    setDetail(null)
+    setTab(v === 'merchant' ? 'ads' : 'products')
+  }
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Header className="site-header">
         <span className="logo">精选商城</span>
-        <Menu theme="dark" mode="horizontal" selectedKeys={[tab]} onClick={e => { setTab(e.key); setDetail(null) }}
-          style={{ background: 'transparent', flex: 1, marginLeft: 24 }}
-          items={[{ key: 'products', label: '商品' }, { key: 'ads', label: '我的广告' }]} />
-        <Space>
-          <Text style={{ color: '#fff' }}>演示用户</Text>
-          <Select size="small" showSearch value={uid} onChange={setUid} style={{ width: 110 }}
-            options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
-        </Space>
+        <Segmented
+          value={identity}
+          onChange={switchIdentity}
+          options={[{ label: '消费者', value: 'consumer' }, { label: '商家', value: 'merchant' }]}
+          style={{ marginLeft: 24 }}
+        />
+        {identity === 'consumer' ? (
+          <Menu theme="dark" mode="horizontal" selectedKeys={[tab]} onClick={e => { setTab(e.key); setDetail(null) }}
+            style={{ background: 'transparent', marginLeft: 24 }}
+            items={[{ key: 'products', label: '商品' }]} />
+        ) : (
+          <Menu theme="dark" mode="horizontal" selectedKeys={[tab]} onClick={e => { setTab(e.key); setDetail(null) }}
+            style={{ background: 'transparent', marginLeft: 24 }}
+            items={[{ key: 'ads', label: '我的广告' }]} />
+        )}
+        <span className="spacer" />
+        {identity === 'consumer' ? (
+          <Space>
+            <Text style={{ color: '#fff' }}>演示用户</Text>
+            <Select size="small" showSearch value={uid} onChange={setUid} style={{ width: 110 }}
+              options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
+          </Space>
+        ) : (
+          <Space>
+            <Text style={{ color: '#fff' }}>当前商家</Text>
+            <Tag color="blue">{MERCHANT.name}（{MERCHANT.id}）</Tag>
+          </Space>
+        )}
       </Header>
       <Content className="site-content">
-        {tab === 'products' && (detail
+        {identity === 'consumer' && tab === 'products' && (detail
           ? <ProductDetail product={detail} uid={uid} onBack={() => setDetail(null)} />
           : <ProductList uid={uid} onBrowse={setDetail} />)}
-        {tab === 'ads' && <AdManage />}
+        {identity === 'merchant' && tab === 'ads' && <AdManage />}
       </Content>
     </Layout>
   )
