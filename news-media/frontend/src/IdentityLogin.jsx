@@ -7,7 +7,13 @@ const { Text, Paragraph } = Typography
 /** 平台身份中心 API 根：走 nginx 时用 /platform 前缀（同域），直连端口时用 8082 */
 export const platformApiBase = () => {
   const { protocol, hostname, port } = window.location
+  // 本地直连端口（如 localhost:8081）
   if (port && port !== '80' && port !== '443') return `${protocol}//${hostname}:8082/api`
+  // 线上子域名部署：shop.example.com -> platform.example.com（把首段替换为 platform）
+  const parts = hostname.split('.')
+  if (parts.length >= 3 && parts[0] !== 'platform') return `${protocol}//platform.${parts.slice(1).join('.')}/api`
+  // 本地 nginx 路径模式（localhost/xxx）或平台站自身
+  if (parts[0] === 'platform') return `${protocol}//${hostname}/api`
   return `${protocol}//${hostname}/platform/api`
 }
 
