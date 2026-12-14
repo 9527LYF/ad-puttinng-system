@@ -40,11 +40,11 @@ function AdCard({ uid }) {
 }
 
 export default function App() {
-  const [uid, setUid] = useState(() => { const v = localStorage.getItem('uid'); return v && /^U\d{3}$/.test(v) ? v : 'U001' })
+  const [uid, setUid] = useState(() => { const v = localStorage.getItem('feed_uid'); return v && /^U\d{3}$/.test(v) ? v : 'U001' })
   const [contents, setContents] = useState([])
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => { localStorage.setItem('uid', uid) }, [uid])
+  useEffect(() => { localStorage.setItem('feed_uid', uid) }, [uid])
   useEffect(() => {
     axios.get('api/content').then(r => setContents(r.data)).catch(() => {}).finally(() => setLoading(false))
   }, [])

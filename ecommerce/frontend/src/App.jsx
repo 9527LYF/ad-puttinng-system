@@ -132,13 +132,13 @@ function AdManage() {
 const MERCHANT = { id: 'M001', name: '精选商城' }
 
 export default function App() {
-  const [identity, setIdentity] = useState(() => localStorage.getItem('identity') || 'consumer')
-  const [uid, setUid] = useState(() => { const v = localStorage.getItem('uid'); return v && /^U\d{3}$/.test(v) ? v : 'U001' })
-  const [tab, setTab] = useState(() => (localStorage.getItem('identity') || 'consumer') === 'merchant' ? 'ads' : 'products')
+  const [identity, setIdentity] = useState(() => localStorage.getItem('shop_identity') || 'consumer')
+  const [uid, setUid] = useState(() => { const v = localStorage.getItem('shop_uid'); return v && /^U\d{3}$/.test(v) ? v : 'U001' })
+  const [tab, setTab] = useState(() => (localStorage.getItem('shop_identity') || 'consumer') === 'merchant' ? 'ads' : 'products')
   const [detail, setDetail] = useState(null)
 
-  useEffect(() => { localStorage.setItem('uid', uid) }, [uid])
-  useEffect(() => { localStorage.setItem('identity', identity) }, [identity])
+  useEffect(() => { localStorage.setItem('shop_uid', uid) }, [uid])
+  useEffect(() => { localStorage.setItem('shop_identity', identity) }, [identity])
 
   const switchIdentity = (v) => {
     setIdentity(v)

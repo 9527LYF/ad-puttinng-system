@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Layout, Menu, Typography, Card, Table, Button, Tag, Form, Input, InputNumber, message, Space, Descriptions } from 'antd'
+import { Layout, Menu, Typography, Card, Table, Button, Tag, Form, Input, InputNumber, message, Space, Descriptions, Select } from 'antd'
 import api from './api'
 
 const { Header, Sider, Content } = Layout
@@ -81,7 +81,10 @@ function InterestAdmin() {
     { title: '更新时间', dataIndex: 'updatedAt' },
   ]
   return <Card title="用户兴趣档案">
-    <Space style={{ marginBottom: 12 }}>用户 UID <Input value={uid} onChange={e => setUid(e.target.value)} /></Space>
+    <Space style={{ marginBottom: 12 }}>用户 UID
+      <Select showSearch value={uid} onChange={setUid} style={{ width: 120 }}
+        options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
+    </Space>
     <Table rowKey="id" dataSource={interests} columns={columns} pagination={false} />
   </Card>
 }
