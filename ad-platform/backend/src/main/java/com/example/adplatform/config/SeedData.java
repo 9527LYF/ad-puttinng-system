@@ -10,6 +10,8 @@ import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 @Component
 public class SeedData {
@@ -71,9 +73,10 @@ public class SeedData {
     }
 
     private String svg(String text, String color) {
-        String encoded = text.replace(" ", "%20");
-        return "<svg xmlns='http://www.w3.org/2000/svg' width='600' height='120'><rect width='100%' height='100%' fill='"
+        String raw = "<svg xmlns='http://www.w3.org/2000/svg' width='600' height='120'><rect width='100%' height='100%' fill='"
             + color + "'/><text x='50%' y='55%' fill='white' font-size='36' text-anchor='middle' dominant-baseline='middle'>"
-            + encoded + "</text></svg>";
+            + text + "</text></svg>";
+        // data URL 中 # 是片段标识符、< > 空格等也需编码，整体 URL 编码最稳妥；空格用 %20 而非 +
+        return URLEncoder.encode(raw, StandardCharsets.UTF_8).replace("+", "%20");
     }
 }
