@@ -56,7 +56,7 @@ export default function App() {
         <span className="spacer" />
         <Space>
           <Text style={{ color: '#fff' }}>演示用户</Text>
-          <Select size="small" showSearch value={uid} onChange={setUid} style={{ width: 110 }}
+          <Select size="small" showSearch getPopupContainer={trigger => trigger.parentElement} value={uid} onChange={setUid} style={{ width: 110 }}
             options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
         </Space>
       </Header>
