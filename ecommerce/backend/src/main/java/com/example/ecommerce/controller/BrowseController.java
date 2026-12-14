@@ -20,9 +20,10 @@ public class BrowseController {
     @PostMapping("/browse")
     public ResponseEntity<?> browse(@RequestBody Map<String, Object> body) {
         String uid = String.valueOf(body.getOrDefault("uid", "U001"));
+        String token = body.get("token") == null ? "" : String.valueOf(body.get("token"));
         Object pid = body.get("productId");
         if (pid == null) return ResponseEntity.badRequest().body("productId required");
-        BrowseEvent event = browseService.record(uid, Long.valueOf(pid.toString()));
+        BrowseEvent event = browseService.record(uid, Long.valueOf(pid.toString()), token);
         return ResponseEntity.ok(Map.of("ok", true, "eventId", event.getId(), "synced", event.getSynced()));
     }
 

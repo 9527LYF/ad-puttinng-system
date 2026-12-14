@@ -1,0 +1,70 @@
+import React, { useState } from 'react'
+import { Button, Modal, Input, Space, Typography, message } from 'antd'
+import axios from 'axios'
+
+const { Text, Paragraph } = Typography
+
+/** 平台身份中心 API 根：走 nginx 时用 /platform 前缀（同域），直连端口时用 8082 */
+export const platformApiBase = () => {
+  const { protocol, hostname, port } = window.location
+  if (port && port !== '80' && port !== '443') return `${protocol}//${hostname}:8082/api`
+  return `${protocol}//${hostname}/platform/api`
+}
+
+export const getToken = (key) => localStorage.getItem(key) || ''
+
+/** 登录/注册入口。登录后签发带签名的 token，跨站请求携带它即可被平台识别为同一用户。 */
+export default function IdentityLogin({ storageKey, onTokenChange }) {
+  const [open, setOpen] = useState(false)
+  const [mode, setMode] = useState('login')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const token = getToken(storageKey)
+
+  const submit = async () => {
+    if (!username || !password) { message.warning('请输入账号和密码'); return }
+    setBusy(true)
+    try {
+      const r = await axios.post(`${platformApiBase()}/identity/${mode}`, { username, password })
+      if (r.data.ok && r.data.token) {
+        localStorage.setItem(storageKey, r.data.token)
+        message.success(mode === 'login' ? '登录成功，跨站身份已打通' : '注册成功，已自动登录')
+        setOpen(false)
+        onTokenChange && onTokenChange(r.data.token)
+      } else {
+        message.error(r.data.error || '操作失败')
+      }
+    } catch (e) {
+      message.error(e.response?.data?.error || '连接身份中心失败，请确认平台已启动')
+    } finally { setBusy(false) }
+  }
+
+  const logout = () => {
+    localStorage.removeItem(storageKey)
+    message.success('已退出登录')
+    onTokenChange && onTokenChange('')
+  }
+
+  return <>
+    {token
+      ? <Space>
+          <Text style={{ color: '#52c41a' }}>● 已登录</Text>
+          <Button size="small" onClick={logout}>退出</Button>
+        </Space>
+      : <Button size="small" type="primary" onClick={() => setOpen(true)}>登录/注册</Button>}
+    <Modal open={open} onCancel={() => setOpen(false)} footer={null} title="消费者身份中心" width={420}>
+      <Paragraph type="secondary">登录后平台签发签名身份，浏览和媒体站广告请求自动识别为同一用户，无需手填 uid。</Paragraph>
+      <Space direction="vertical" style={{ width: '100%' }} size="middle">
+        <Input placeholder="账号" value={username} onChange={e => setUsername(e.target.value)} />
+        <Input.Password placeholder="密码" value={password} onChange={e => setPassword(e.target.value)} onPressEnter={submit} />
+        <Space>
+          <Button type="primary" loading={busy} onClick={submit}>{mode === 'login' ? '登录' : '注册'}</Button>
+          <Button type="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
+            {mode === 'login' ? '没有账号？去注册' : '已有账号？去登录'}
+          </Button>
+        </Space>
+      </Space>
+    </Modal>
+  </>
+}

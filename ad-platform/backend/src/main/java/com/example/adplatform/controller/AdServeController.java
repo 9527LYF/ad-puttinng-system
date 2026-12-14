@@ -2,24 +2,33 @@ package com.example.adplatform.controller;
 
 import com.example.adplatform.dto.AdResponse;
 import com.example.adplatform.service.AdServeService;
+import com.example.adplatform.service.IdentityService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/ads")
 @CrossOrigin(origins = "*")
 public class AdServeController {
     private final AdServeService adServeService;
+    private final IdentityService identityService;
 
-    public AdServeController(AdServeService adServeService) {
+    public AdServeController(AdServeService adServeService, IdentityService identityService) {
         this.adServeService = adServeService;
+        this.identityService = identityService;
     }
 
     @GetMapping("/serve")
     public ResponseEntity<?> serve(@RequestParam(defaultValue = "U001") String uid,
-                                   @RequestParam(defaultValue = "") String slotId) {
-        AdResponse ad = adServeService.serve(uid, slotId);
-        if (ad == null) return ResponseEntity.ok(java.util.Map.of("ad", null));
-        return ResponseEntity.ok(java.util.Map.of("ad", ad));
+                                   @RequestParam(defaultValue = "") String slotId,
+                                   @RequestParam(defaultValue = "") String token) {
+        // 带 token 则以验签后的身份为准（登录用户），否则回退到 uid 参数（未登录演示）
+        String identity = identityService.resolveUid(token);
+        String effectiveUid = identity != null ? identity : uid;
+        AdResponse ad = adServeService.serve(effectiveUid, slotId);
+        if (ad == null) return ResponseEntity.ok(Map.of("ad", null, "uid", effectiveUid, "identifiedBy", identity != null ? "token" : "manual"));
+        return ResponseEntity.ok(Map.of("ad", ad, "uid", effectiveUid, "identifiedBy", identity != null ? "token" : "manual"));
     }
 }

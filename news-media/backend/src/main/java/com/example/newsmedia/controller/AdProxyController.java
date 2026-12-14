@@ -21,8 +21,12 @@ public class AdProxyController {
     }
 
     @GetMapping("/serve")
-    public ResponseEntity<?> serve(@RequestParam(defaultValue = "U001") String uid) {
+    public ResponseEntity<?> serve(@RequestParam(defaultValue = "U001") String uid,
+                                   @RequestParam(defaultValue = "") String token) {
         String url = platformUrl + "/api/ads/serve?uid=" + uid + "&slotId=news-banner-1";
+        if (token != null && !token.isBlank()) {
+            url += "&token=" + java.net.URLEncoder.encode(token, java.nio.charset.StandardCharsets.UTF_8);
+        }
         try {
             ResponseEntity<Map> resp = crossSiteClient.get(url, Map.class);
             return ResponseEntity.ok(resp.getBody());

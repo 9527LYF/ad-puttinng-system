@@ -30,6 +30,11 @@ public class BrowseService {
 
     @Transactional
     public BrowseEvent record(String platformUid, Long productId) {
+        return record(platformUid, productId, "");
+    }
+
+    @Transactional
+    public BrowseEvent record(String platformUid, Long productId, String token) {
         Product product = productService.get(productId);
 
         BrowseEvent event = new BrowseEvent();
@@ -47,7 +52,11 @@ public class BrowseService {
         report.setTimestamp(System.currentTimeMillis());
 
         try {
-            ResponseEntity<String> resp = crossSiteClient.post(platformUrl + "/api/events/browse", report, String.class);
+            String url = platformUrl + "/api/events/browse";
+            if (token != null && !token.isBlank()) {
+                url += "?token=" + java.net.URLEncoder.encode(token, java.nio.charset.StandardCharsets.UTF_8);
+            }
+            ResponseEntity<String> resp = crossSiteClient.post(url, report, String.class);
             if (resp.getStatusCode().is2xxSuccessful()) {
                 event.setSynced(true);
                 browseEventRepository.save(event);

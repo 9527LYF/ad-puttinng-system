@@ -2,21 +2,22 @@ import React, { useEffect, useState } from 'react'
 import { Select, Layout, Typography, Card, Avatar, Tag, Space, Spin } from 'antd'
 import { UserOutlined } from '@ant-design/icons'
 import axios from 'axios'
+import IdentityLogin, { getToken } from './IdentityLogin'
 
 const { Header, Content } = Layout
 const { Title, Text, Paragraph } = Typography
 
-function AdCard({ uid }) {
+function AdCard({ uid, token }) {
   const [ad, setAd] = useState(null)
   useEffect(() => {
-    axios.get('api/ads/serve', { params: { uid } }).then(r => {
+    axios.get('api/ads/serve', { params: { uid, token } }).then(r => {
       const a = r.data.ad
       setAd(a)
       if (a && a.adId) {
         axios.post('api/events/impression', { adId: a.adId, uid, slotId: 'feed-card-1' }).catch(() => {})
       }
     }).catch(() => {})
-  }, [uid])
+  }, [uid, token])
   if (!ad || !ad.creativeUrl) return null
   const onAdClick = () => {
     axios.post('api/events/click', { adId: ad.adId, uid, slotId: 'feed-card-1' }).catch(() => {})
@@ -43,6 +44,7 @@ export default function App() {
   const [uid, setUid] = useState(() => { const v = localStorage.getItem('feed_uid'); return v && /^U\d{3}$/.test(v) ? v : 'U001' })
   const [contents, setContents] = useState([])
   const [loading, setLoading] = useState(true)
+  const [token, setToken] = useState(() => getToken('feed_token'))
 
   useEffect(() => { localStorage.setItem('feed_uid', uid) }, [uid])
   useEffect(() => {
@@ -58,6 +60,7 @@ export default function App() {
           <Text style={{ color: '#fff' }}>演示用户</Text>
           <Select size="small" showSearch getPopupContainer={trigger => trigger.parentElement} value={uid} onChange={setUid} style={{ width: 110 }}
             options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
+          <IdentityLogin storageKey="feed_token" onTokenChange={setToken} />
         </Space>
       </Header>
       <Content className="site-content" style={{ maxWidth: 640 }}>
@@ -75,7 +78,7 @@ export default function App() {
                 </>}
               />
             </Card>
-            {idx === 0 && <AdCard uid={uid} />}
+            {idx === 0 && <AdCard uid={uid} token={token} />}
           </React.Fragment>
         ))}
       </Content>
