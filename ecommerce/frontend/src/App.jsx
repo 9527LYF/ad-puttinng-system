@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Layout, Menu, Typography, Card, Row, Col, InputNumber, Empty, Spin, message, Button, Space, Tag, Table, Modal, Form, Input, Upload, Descriptions, Select, Segmented } from 'antd'
 import { UploadOutlined } from '@ant-design/icons'
 import axios from 'axios'
-import IdentityLogin, { getToken } from './IdentityLogin'
+import IdentityLogin, { getToken, LoginPrompt } from './IdentityLogin'
 
 const { Header, Content } = Layout
 const { Title, Text, Paragraph } = Typography
@@ -134,14 +134,12 @@ const MERCHANT = { id: 'M001', name: '精选商城' }
 
 export default function App() {
   const [identity, setIdentity] = useState(() => localStorage.getItem('shop_identity') || 'consumer')
-  const [uid, setUid] = useState(() => { const v = localStorage.getItem('shop_uid'); return v && /^U\d{3}$/.test(v) ? v : 'U001' })
   const [tab, setTab] = useState(() => (localStorage.getItem('shop_identity') || 'consumer') === 'merchant' ? 'ads' : 'products')
   const [detail, setDetail] = useState(null)
   const [token, setToken] = useState(() => getToken('shop_token'))
   const [me, setMe] = useState(null)
-  const effectiveUid = me ? me.uid : uid
+  const effectiveUid = me ? me.uid : ''
 
-  useEffect(() => { localStorage.setItem('shop_uid', uid) }, [uid])
   useEffect(() => { localStorage.setItem('shop_identity', identity) }, [identity])
 
   const switchIdentity = (v) => {
@@ -172,11 +170,6 @@ export default function App() {
         <span className="spacer" />
         {identity === 'consumer' ? (
           <Space>
-            {!me && <>
-              <Text style={{ color: '#fff' }}>演示用户</Text>
-              <Select size="small" showSearch getPopupContainer={trigger => trigger.parentElement} value={uid} onChange={setUid} style={{ width: 110 }}
-                options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
-            </>}
             <IdentityLogin storageKey="shop_token" onTokenChange={setToken} onIdentity={setMe} />
           </Space>
         ) : (
@@ -187,9 +180,11 @@ export default function App() {
         )}
       </Header>
       <Content className="site-content">
-        {identity === 'consumer' && tab === 'products' && (detail
-          ? <ProductDetail product={detail} uid={effectiveUid} token={token} onBack={() => setDetail(null)} />
-          : <ProductList uid={uid} onBrowse={setDetail} />)}
+        {identity === 'consumer' && tab === 'products' && (!me
+          ? <LoginPrompt feature="商品（记录浏览行为）" />
+          : (detail
+            ? <ProductDetail product={detail} uid={effectiveUid} token={token} onBack={() => setDetail(null)} />
+            : <ProductList uid={effectiveUid} onBrowse={setDetail} />))}
         {identity === 'merchant' && tab === 'ads' && <AdManage />}
       </Content>
     </Layout>

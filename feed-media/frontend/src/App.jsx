@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Select, Layout, Typography, Card, Avatar, Tag, Space, Spin } from 'antd'
 import { UserOutlined } from '@ant-design/icons'
 import axios from 'axios'
-import IdentityLogin, { getToken } from './IdentityLogin'
+import IdentityLogin, { getToken, LoginPrompt } from './IdentityLogin'
 
 const { Header, Content } = Layout
 const { Title, Text, Paragraph } = Typography
@@ -41,14 +41,12 @@ function AdCard({ uid, token }) {
 }
 
 export default function App() {
-  const [uid, setUid] = useState(() => { const v = localStorage.getItem('feed_uid'); return v && /^U\d{3}$/.test(v) ? v : 'U001' })
   const [contents, setContents] = useState([])
   const [loading, setLoading] = useState(true)
   const [token, setToken] = useState(() => getToken('feed_token'))
   const [me, setMe] = useState(null)
-  const effectiveUid = me ? me.uid : uid
+  const effectiveUid = me ? me.uid : ''
 
-  useEffect(() => { localStorage.setItem('feed_uid', uid) }, [uid])
   useEffect(() => {
     axios.get('api/content').then(r => setContents(r.data)).catch(() => {}).finally(() => setLoading(false))
   }, [])
@@ -59,15 +57,11 @@ export default function App() {
         <span className="logo">微光信息流</span>
         <span className="spacer" />
         <Space>
-          {!me && <>
-            <Text style={{ color: '#fff' }}>演示用户</Text>
-            <Select size="small" showSearch getPopupContainer={trigger => trigger.parentElement} value={uid} onChange={setUid} style={{ width: 110 }}
-              options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
-          </>}
           <IdentityLogin storageKey="feed_token" onTokenChange={setToken} onIdentity={setMe} />
         </Space>
       </Header>
       <Content className="site-content" style={{ maxWidth: 640 }}>
+        {!me ? <LoginPrompt feature="信息流与个性化广告" /> : <>
         <Title level={4}>推荐</Title>
         {loading ? <Spin /> : contents.map((item, idx) => (
           <React.Fragment key={item.id}>
@@ -85,6 +79,7 @@ export default function App() {
             {idx === 0 && <AdCard uid={effectiveUid} token={token} />}
           </React.Fragment>
         ))}
+        </>}
       </Content>
     </Layout>
   )

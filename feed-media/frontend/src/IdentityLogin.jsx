@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Button, Modal, Input, Space, Typography, message } from 'antd'
+import { Button, Modal, Input, Space, Typography, message, Card } from 'antd'
 import axios from 'axios'
 
 const { Text, Paragraph } = Typography
@@ -88,4 +88,18 @@ export default function IdentityLogin({ storageKey, onTokenChange, onIdentity })
       </Space>
     </Modal>
   </>
+}
+
+/** 未登录时的引导卡片：提示用户先登录再操作 */
+export function LoginPrompt({ feature }) {
+  return (
+    <Card style={{ maxWidth: 520, margin: '80px auto', textAlign: 'center' }}>
+      <div style={{ fontSize: 40, marginBottom: 16 }}>🔒</div>
+      <Typography.Title level={4}>请先登录</Typography.Title>
+      <Paragraph type="secondary">
+        浏览「{feature}」需要先登录账号，登录后平台才能识别你的身份并记录兴趣、推荐相关广告。
+      </Paragraph>
+      <Text type="secondary">请点击页面右上角的「登录 / 注册」</Text>
+    </Card>
+  )
 }
