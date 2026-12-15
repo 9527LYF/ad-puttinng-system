@@ -73,6 +73,7 @@ function InterestAdmin() {
   const [users, setUsers] = useState([])
   const [uid, setUid] = useState('')
   const [interests, setInterests] = useState([])
+  const [newTag, setNewTag] = useState('')
   useEffect(() => {
     api.get('/identity/users').then(r => {
       const list = r.data || []
@@ -83,6 +84,11 @@ function InterestAdmin() {
   const load = () => { if (uid) api.get(`/admin/users/${uid}/interests`).then(r => setInterests(r.data)).catch(() => {}) }
   useEffect(() => { load() }, [uid])
   const setWeight = (tag, weight) => api.post(`/admin/users/${uid}/interests`, { tag, weight }).then(() => { message.success('已更新'); load() })
+  const addTag = () => {
+    const tag = newTag.trim()
+    if (!tag) { message.warning('请输入标签名'); return }
+    api.post(`/admin/users/${uid}/interests`, { tag, weight: 1.0 }).then(() => { message.success(`已添加标签「${tag}」`); setNewTag(''); load() })
+  }
   const columns = [
     { title: '标签', dataIndex: 'tag' },
     { title: '权重', dataIndex: 'weight', render: (w, r) => <InputNumber defaultValue={w} onBlur={e => setWeight(r.tag, Number(e.target.value))} /> },
@@ -90,9 +96,14 @@ function InterestAdmin() {
   ]
   return <Card title="用户兴趣档案">
     <Space style={{ marginBottom: 12 }}>用户
-      <Select showSearch getPopupContainer={trigger => trigger.parentElement} value={uid || undefined} onChange={setUid} style={{ width: 220 }}
+      <Select showSearch getPopupContainer={trigger => trigger.parentElement} value={uid || undefined} onChange={setUid} style={{ width: 180 }}
         placeholder="选择注册用户"
-        options={users.map(u => ({ value: u.uid, label: `${u.username}（${u.uid}）` }))} />
+        options={users.map(u => ({ value: u.uid, label: u.username }))} />
+    </Space>
+    <Space style={{ marginBottom: 12 }}>
+      <Input placeholder="输入兴趣标签，如：数码" value={newTag} onChange={e => setNewTag(e.target.value)} onPressEnter={addTag} style={{ width: 200 }} />
+      <Button type="primary" onClick={addTag} disabled={!uid}>添加标签</Button>
+      <span style={{ color: '#999', fontSize: 12 }}>给选中用户手动添加兴趣，广告会按这些标签匹配</span>
     </Space>
     <Table rowKey="id" dataSource={interests} columns={columns} pagination={false} />
   </Card>
