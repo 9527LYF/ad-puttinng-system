@@ -1,22 +1,40 @@
 #!/bin/bash
 # 服务器一键更新：从 GitHub codeload 下载最新 main 分支代码并重建容器
 # 数据库数据在 Docker named volume 中，重建不会丢失；不需要 down -v
+# 用法：bash ~/deploy-update.sh  ；或指定目录：APP_DIR=/path/to/ad-system bash ~/deploy-update.sh
 set -e
 
 REPO="9527LYF/ad-puttinng-system"
 TMP_DIR="$HOME/.ad-system-update"
 ZIP="$TMP_DIR/latest.zip"
 
-# 自动探测项目目录：优先从运行中容器的 compose 标签取（最准），否则搜索常见路径
+# docker 命令可能需要 sudo（admin 用户）；探测一下用哪种
+if sudo -n true 2>/dev/null; then
+  DOCKER="sudo docker"
+else
+  DOCKER="docker"
+fi
+
+# 探测项目目录：① 环境变量手动指定 ② 容器 compose 标签 ③ 常见路径搜索
 echo "==> [0/6] 探测项目目录..."
-APP_DIR=$(docker inspect ad-system-ecommerce-1 --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' 2>/dev/null || true)
-if [ -z "$APP_DIR" ] || [ ! -f "$APP_DIR/docker-compose.yml" ]; then
-  APP_DIR=$(find "$HOME" /opt /srv -maxdepth 4 -name docker-compose.yml -not -path '*/node_modules/*' 2>/dev/null | head -1 | xargs -r dirname)
+if [ -n "$APP_DIR" ] && [ -f "$APP_DIR/docker-compose.yml" ]; then
+  echo "使用手动指定的目录"
+elif [ -f "$HOME/ad-system/docker-compose.yml" ]; then
+  APP_DIR="$HOME/ad-system"
+elif [ -f "$HOME/ad-puttinng-system/docker-compose.yml" ]; then
+  APP_DIR="$HOME/ad-puttinng-system"
+else
+  LABEL_DIR=$($DOCKER inspect ad-system-ecommerce-1 --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' 2>/dev/null || true)
+  if [ -n "$LABEL_DIR" ] && [ -f "$LABEL_DIR/docker-compose.yml" ]; then
+    APP_DIR="$LABEL_DIR"
+  else
+    APP_DIR=$(find "$HOME" /opt /srv -maxdepth 5 -name docker-compose.yml -not -path '*/node_modules/*' 2>/dev/null | head -1 | xargs -r dirname)
+  fi
 fi
 if [ -z "$APP_DIR" ] || [ ! -f "$APP_DIR/docker-compose.yml" ]; then
-  echo "找不到项目目录（docker-compose.yml）。请确认容器已启动，或手动设置 APP_DIR 环境变量后重试。" && exit 1
+  echo "找不到项目目录。请用：APP_DIR=/你的/项目路径 bash ~/deploy-update.sh" && exit 1
 fi
-echo "项目目录: $APP_DIR"
+echo "项目目录: $APP_DIR  (docker 命令: $DOCKER)"
 
 echo "==> [1/6] 下载最新代码 (GitHub codeload)..."
 mkdir -p "$TMP_DIR"
@@ -41,17 +59,15 @@ cp -r "$SRC" "$APP_DIR"
 
 echo "==> [4/6] 停止旧容器（保留数据库卷，数据不丢）..."
 cd "$APP_DIR"
-docker compose down
+$DOCKER compose down
 
 echo "==> [5/6] 重建并启动容器..."
-# down 后 build 缓存偶发损坏（找不到 target/*.jar），按需清理
-docker compose build 2>/dev/null || { echo "构建缓存异常，清理后重试..."; docker builder prune -f; docker compose build --no-cache; }
-docker compose up --build -d
-# 强制重启 Nginx，刷新容器 IP 解析缓存，避免更新后 502
-docker compose restart nginx
+$DOCKER compose build 2>/dev/null || { echo "构建缓存异常，清理后重试..."; $DOCKER builder prune -f; $DOCKER compose build --no-cache; }
+$DOCKER compose up --build -d
+$DOCKER compose restart nginx
 
 echo "==> [6/6] 清理旧备份与临时文件..."
 rm -rf "$APP_DIR.bak" "$TMP_DIR"
 
 echo ""
-echo "✅ 更新完成！查看状态：docker compose ps"
+echo "✅ 更新完成！查看状态：$DOCKER compose ps"
