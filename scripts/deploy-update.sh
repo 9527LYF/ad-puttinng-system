@@ -30,11 +30,18 @@ fi
 mkdir -p "$(dirname "$APP_DIR")"
 cp -r "$SRC" "$APP_DIR"
 
-echo "==> [4/5] 重建并启动容器..."
+echo "==> [4/6] 停止旧容器（保留数据库卷，数据不丢）..."
 cd "$APP_DIR"
-docker compose up --build -d
+docker compose down
 
-echo "==> [5/5] 清理旧备份与临时文件..."
+echo "==> [5/6] 重建并启动容器..."
+# down 后 build 缓存偶发损坏（找不到 target/*.jar），按需清理
+docker compose build 2>/dev/null || { echo "构建缓存异常，清理后重试..."; docker builder prune -f; docker compose build --no-cache; }
+docker compose up --build -d
+# 强制重启 Nginx，刷新容器 IP 解析缓存，避免更新后 502
+docker compose restart nginx
+
+echo "==> [6/6] 清理旧备份与临时文件..."
 rm -rf "$APP_DIR.bak" "$TMP_DIR"
 
 echo ""
