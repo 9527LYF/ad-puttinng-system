@@ -28,21 +28,86 @@ feed      A  <服务器IP>
 
 等待解析生效（`ping shop.example.com` 能通）。
 
-## 三、启动服务
+## 三、启动服务（Alibaba Cloud Linux 3 实操）
 
-服务器安装 Docker + Docker Compose 后：
+以下命令在**服务器上**执行（SSH 登录后）。Alibaba Cloud Linux 3 用 `dnf` 包管理。
+
+### 3.1 安装 Docker
 
 ```bash
-cd /path/to/ad-system
+# 安装依赖与 Docker 仓库
+sudo dnf install -y dnf-plugins-core
+sudo dnf config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+sudo dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+
+# 启动并设置开机自启
+sudo systemctl enable --now docker
+
+# 验证
+docker --version && docker compose version
+```
+
+### 3.2 配置 Docker 镜像加速（国内必配）
+
+```bash
+sudo mkdir -p /etc/docker
+sudo tee /etc/docker/daemon.json >/dev/null <<'EOF'
+{
+  "registry-mirrors": [
+    "https://docker.m.daocloud.io",
+    "https://docker.1ms.run"
+  ]
+}
+EOF
+sudo systemctl daemon-reload
+sudo systemctl restart docker
+```
+
+> 镜像加速地址可能变化，若拉取仍失败，换成你阿里云账号「容器镜像服务 → 镜像加速器」里的专属地址。
+
+### 3.3 上传项目代码
+
+**方式 A：服务器直接 git clone**（国内访问 GitHub 可能慢/失败）：
+
+```bash
+cd ~
+git clone https://github.com/9527LYF/ad-puttinng-system.git
+cd ad-system
+```
+
+**方式 B：本地打包上传**（git clone 失败时用）：
+
+在你本地 Windows PowerShell 执行（先在本地装好 git 或直接用压缩工具把项目目录打包成 zip，排除 `node_modules`、`target`、`.git`）：
+
+```powershell
+# 在本地项目父目录打包（用 git 保证只含受版本控制的文件）
+cd d:\proj
+git -C ad-system archive --format=zip -o ad-system.zip HEAD
+# 上传到服务器（替换用户名和IP）
+scp ad-system.zip root@<服务器公网IP>:~/
+```
+
+然后服务器解压：
+
+```bash
+cd ~ && unzip -o ad-system.zip -d ad-system && cd ad-system
+```
+
+### 3.4 启动
+
+Dockerfile 已配置 npm 淘宝源 + maven 阿里云源，构建会走国内镜像。
+
+```bash
+cd ~/ad-system
 docker compose up --build -d
 ```
 
-国内服务器拉不动 Docker Hub 时，先配镜像加速（见 README「Docker Compose」章节），再启动。首次构建需拉取基础镜像并编译四个前后端，耗时较长。
+首次构建要拉基础镜像 + 编译四个前后端，约 5~15 分钟。查看进度：`docker compose logs -f`。
 
-验证：
+### 3.5 验证
 
 ```bash
-docker compose ps                      # 9 个容器都应 Up
+docker compose ps                      # 9 个容器都应 Up（含 4 个 db）
 curl -I http://shop.example.com/       # 应返回 200
 ```
 
