@@ -94,4 +94,11 @@ public class IdentityService {
             throw new IllegalStateException("签名失败", e);
         }
     }
+
+    /** 列出所有注册用户（账号名 + uid），供管理后台下拉展示 */
+    public java.util.List<java.util.Map<String, String>> listUsers() {
+        return userRepository.findAll().stream()
+            .map(u -> java.util.Map.of("username", u.getUsername(), "uid", u.getPlatformUid()))
+            .toList();
+    }
 }

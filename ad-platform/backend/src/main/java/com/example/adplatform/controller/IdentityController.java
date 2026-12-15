@@ -43,4 +43,10 @@ public class IdentityController {
         if (uid == null) return ResponseEntity.status(401).body(Map.of("ok", false, "error", "无效身份"));
         return ResponseEntity.ok(Map.of("ok", true, "uid", uid));
     }
+
+    /** 管理后台用：列出所有注册用户（账号名 + uid） */
+    @GetMapping("/users")
+    public ResponseEntity<?> users() {
+        return ResponseEntity.ok(identityService.listUsers());
+    }
 }

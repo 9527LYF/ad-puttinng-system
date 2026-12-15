@@ -70,9 +70,17 @@ function AdReview() {
 }
 
 function InterestAdmin() {
-  const [uid, setUid] = useState('U001')
+  const [users, setUsers] = useState([])
+  const [uid, setUid] = useState('')
   const [interests, setInterests] = useState([])
-  const load = () => api.get(`/admin/users/${uid}/interests`).then(r => setInterests(r.data)).catch(() => {})
+  useEffect(() => {
+    api.get('/identity/users').then(r => {
+      const list = r.data || []
+      setUsers(list)
+      if (list.length && !uid) setUid(list[0].uid)
+    }).catch(() => {})
+  }, [])
+  const load = () => { if (uid) api.get(`/admin/users/${uid}/interests`).then(r => setInterests(r.data)).catch(() => {}) }
   useEffect(() => { load() }, [uid])
   const setWeight = (tag, weight) => api.post(`/admin/users/${uid}/interests`, { tag, weight }).then(() => { message.success('已更新'); load() })
   const columns = [
@@ -81,9 +89,10 @@ function InterestAdmin() {
     { title: '更新时间', dataIndex: 'updatedAt' },
   ]
   return <Card title="用户兴趣档案">
-    <Space style={{ marginBottom: 12 }}>用户 UID
-      <Select showSearch getPopupContainer={trigger => trigger.parentElement} value={uid} onChange={setUid} style={{ width: 120 }}
-        options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
+    <Space style={{ marginBottom: 12 }}>用户
+      <Select showSearch getPopupContainer={trigger => trigger.parentElement} value={uid || undefined} onChange={setUid} style={{ width: 220 }}
+        placeholder="选择注册用户"
+        options={users.map(u => ({ value: u.uid, label: `${u.username}（${u.uid}）` }))} />
     </Space>
     <Table rowKey="id" dataSource={interests} columns={columns} pagination={false} />
   </Card>
