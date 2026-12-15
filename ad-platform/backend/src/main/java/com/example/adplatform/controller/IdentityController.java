@@ -20,7 +20,9 @@ public class IdentityController {
     public ResponseEntity<?> register(@RequestBody Map<String, String> body) {
         try {
             String token = identityService.register(body.get("username"), body.get("password"));
-            return ResponseEntity.ok(Map.of("ok", true, "token", token));
+            String uid = identityService.resolveUid(token);
+            return ResponseEntity.ok(Map.of("ok", true, "token", token, "uid", uid,
+                "username", identityService.usernameOfUid(uid)));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("ok", false, "error", e.getMessage()));
         }
@@ -30,7 +32,9 @@ public class IdentityController {
     public ResponseEntity<?> login(@RequestBody Map<String, String> body) {
         try {
             String token = identityService.login(body.get("username"), body.get("password"));
-            return ResponseEntity.ok(Map.of("ok", true, "token", token));
+            String uid = identityService.resolveUid(token);
+            return ResponseEntity.ok(Map.of("ok", true, "token", token, "uid", uid,
+                "username", identityService.usernameOfUid(uid)));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("ok", false, "error", e.getMessage()));
         }
@@ -42,6 +46,14 @@ public class IdentityController {
         String uid = identityService.resolveUid(token);
         if (uid == null) return ResponseEntity.status(401).body(Map.of("ok", false, "error", "无效身份"));
         return ResponseEntity.ok(Map.of("ok", true, "uid", uid));
+    }
+
+    /** 恢复登录态：用 token 取当前用户的 uid + 账号名 */
+    @GetMapping("/me")
+    public ResponseEntity<?> me(@RequestParam(defaultValue = "") String token) {
+        String uid = identityService.resolveUid(token);
+        if (uid == null) return ResponseEntity.status(401).body(Map.of("ok", false, "error", "无效身份"));
+        return ResponseEntity.ok(Map.of("ok", true, "uid", uid, "username", identityService.usernameOfUid(uid)));
     }
 
     /** 管理后台用：列出所有注册用户（账号名 + uid） */

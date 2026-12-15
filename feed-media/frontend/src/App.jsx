@@ -45,6 +45,8 @@ export default function App() {
   const [contents, setContents] = useState([])
   const [loading, setLoading] = useState(true)
   const [token, setToken] = useState(() => getToken('feed_token'))
+  const [me, setMe] = useState(null)
+  const effectiveUid = me ? me.uid : uid
 
   useEffect(() => { localStorage.setItem('feed_uid', uid) }, [uid])
   useEffect(() => {
@@ -57,10 +59,12 @@ export default function App() {
         <span className="logo">微光信息流</span>
         <span className="spacer" />
         <Space>
-          <Text style={{ color: '#fff' }}>演示用户</Text>
-          <Select size="small" showSearch getPopupContainer={trigger => trigger.parentElement} value={uid} onChange={setUid} style={{ width: 110 }}
-            options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
-          <IdentityLogin storageKey="feed_token" onTokenChange={setToken} />
+          {!me && <>
+            <Text style={{ color: '#fff' }}>演示用户</Text>
+            <Select size="small" showSearch getPopupContainer={trigger => trigger.parentElement} value={uid} onChange={setUid} style={{ width: 110 }}
+              options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
+          </>}
+          <IdentityLogin storageKey="feed_token" onTokenChange={setToken} onIdentity={setMe} />
         </Space>
       </Header>
       <Content className="site-content" style={{ maxWidth: 640 }}>
@@ -78,7 +82,7 @@ export default function App() {
                 </>}
               />
             </Card>
-            {idx === 0 && <AdCard uid={uid} token={token} />}
+            {idx === 0 && <AdCard uid={effectiveUid} token={token} />}
           </React.Fragment>
         ))}
       </Content>

@@ -101,4 +101,9 @@ public class IdentityService {
             .map(u -> java.util.Map.of("username", u.getUsername(), "uid", u.getPlatformUid()))
             .toList();
     }
+
+    /** 根据 uid 查账号名 */
+    public String usernameOfUid(String uid) {
+        return userRepository.findByPlatformUid(uid).map(ConsumerUser::getUsername).orElse(uid);
+    }
 }

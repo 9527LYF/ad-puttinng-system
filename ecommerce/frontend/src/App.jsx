@@ -138,6 +138,8 @@ export default function App() {
   const [tab, setTab] = useState(() => (localStorage.getItem('shop_identity') || 'consumer') === 'merchant' ? 'ads' : 'products')
   const [detail, setDetail] = useState(null)
   const [token, setToken] = useState(() => getToken('shop_token'))
+  const [me, setMe] = useState(null)
+  const effectiveUid = me ? me.uid : uid
 
   useEffect(() => { localStorage.setItem('shop_uid', uid) }, [uid])
   useEffect(() => { localStorage.setItem('shop_identity', identity) }, [identity])
@@ -170,10 +172,12 @@ export default function App() {
         <span className="spacer" />
         {identity === 'consumer' ? (
           <Space>
-            <Text style={{ color: '#fff' }}>演示用户</Text>
-            <Select size="small" showSearch getPopupContainer={trigger => trigger.parentElement} value={uid} onChange={setUid} style={{ width: 110 }}
-              options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
-            <IdentityLogin storageKey="shop_token" onTokenChange={setToken} />
+            {!me && <>
+              <Text style={{ color: '#fff' }}>演示用户</Text>
+              <Select size="small" showSearch getPopupContainer={trigger => trigger.parentElement} value={uid} onChange={setUid} style={{ width: 110 }}
+                options={Array.from({ length: 999 }, (_, i) => { const v = 'U' + String(i + 1).padStart(3, '0'); return { value: v, label: v } })} />
+            </>}
+            <IdentityLogin storageKey="shop_token" onTokenChange={setToken} onIdentity={setMe} />
           </Space>
         ) : (
           <Space>
@@ -184,7 +188,7 @@ export default function App() {
       </Header>
       <Content className="site-content">
         {identity === 'consumer' && tab === 'products' && (detail
-          ? <ProductDetail product={detail} uid={uid} token={token} onBack={() => setDetail(null)} />
+          ? <ProductDetail product={detail} uid={effectiveUid} token={token} onBack={() => setDetail(null)} />
           : <ProductList uid={uid} onBrowse={setDetail} />)}
         {identity === 'merchant' && tab === 'ads' && <AdManage />}
       </Content>

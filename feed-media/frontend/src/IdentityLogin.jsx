@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Button, Modal, Input, Space, Typography, message } from 'antd'
 import axios from 'axios'
 
@@ -20,13 +20,23 @@ export const platformApiBase = () => {
 export const getToken = (key) => localStorage.getItem(key) || ''
 
 /** 登录/注册入口。登录后签发带签名的 token，跨站请求携带它即可被平台识别为同一用户。 */
-export default function IdentityLogin({ storageKey, onTokenChange }) {
+export default function IdentityLogin({ storageKey, onTokenChange, onIdentity }) {
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState('login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  const [me, setMe] = useState(null)
   const token = getToken(storageKey)
+
+  // 挂载时用已有 token 恢复登录态（刷新页面后仍知道当前账号）
+  useEffect(() => {
+    if (token) {
+      axios.get(`${platformApiBase()}/identity/me`, { params: { token } })
+        .then(r => { if (r.data.ok) { setMe(r.data); onIdentity && onIdentity(r.data) } })
+        .catch(() => {})
+    }
+  }, [])
 
   const submit = async () => {
     if (!username || !password) { message.warning('请输入账号和密码'); return }
@@ -37,6 +47,9 @@ export default function IdentityLogin({ storageKey, onTokenChange }) {
         localStorage.setItem(storageKey, r.data.token)
         message.success(mode === 'login' ? '登录成功，跨站身份已打通' : '注册成功，已自动登录')
         setOpen(false)
+        const info = { uid: r.data.uid, username: r.data.username }
+        setMe(info)
+        onIdentity && onIdentity(info)
         onTokenChange && onTokenChange(r.data.token)
       } else {
         message.error(r.data.error || '操作失败')
@@ -48,14 +61,16 @@ export default function IdentityLogin({ storageKey, onTokenChange }) {
 
   const logout = () => {
     localStorage.removeItem(storageKey)
+    setMe(null)
     message.success('已退出登录')
+    onIdentity && onIdentity(null)
     onTokenChange && onTokenChange('')
   }
 
   return <>
     {token
       ? <Space>
-          <Text style={{ color: '#52c41a' }}>● 已登录</Text>
+          <Text style={{ color: '#52c41a' }}>● {me?.username || '已登录'}</Text>
           <Button size="small" onClick={logout}>退出</Button>
         </Space>
       : <Button size="small" type="primary" onClick={() => setOpen(true)}>登录/注册</Button>}
