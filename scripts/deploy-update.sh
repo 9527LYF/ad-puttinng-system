@@ -1,19 +1,28 @@
 #!/bin/bash
 # 服务器一键更新：从 GitHub codeload 下载最新 main 分支代码并重建容器
-# 用法：在服务器 ~/ad-system 目录外执行  bash ~/deploy-update.sh
-# 数据库数据在 Docker named volume 中，重建容器不会丢失；不需要 down -v
+# 数据库数据在 Docker named volume 中，重建不会丢失；不需要 down -v
 set -e
 
 REPO="9527LYF/ad-puttinng-system"
-APP_DIR="$HOME/ad-system"
 TMP_DIR="$HOME/.ad-system-update"
 ZIP="$TMP_DIR/latest.zip"
 
-echo "==> [1/5] 下载最新代码 (GitHub codeload)..."
+# 自动探测项目目录：优先从运行中容器的 compose 标签取（最准），否则搜索常见路径
+echo "==> [0/6] 探测项目目录..."
+APP_DIR=$(docker inspect ad-system-ecommerce-1 --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' 2>/dev/null || true)
+if [ -z "$APP_DIR" ] || [ ! -f "$APP_DIR/docker-compose.yml" ]; then
+  APP_DIR=$(find "$HOME" /opt /srv -maxdepth 4 -name docker-compose.yml -not -path '*/node_modules/*' 2>/dev/null | head -1 | xargs -r dirname)
+fi
+if [ -z "$APP_DIR" ] || [ ! -f "$APP_DIR/docker-compose.yml" ]; then
+  echo "找不到项目目录（docker-compose.yml）。请确认容器已启动，或手动设置 APP_DIR 环境变量后重试。" && exit 1
+fi
+echo "项目目录: $APP_DIR"
+
+echo "==> [1/6] 下载最新代码 (GitHub codeload)..."
 mkdir -p "$TMP_DIR"
 curl -fL --retry 3 -o "$ZIP" "https://codeload.github.com/${REPO}/zip/refs/heads/main"
 
-echo "==> [2/5] 解压到临时目录..."
+echo "==> [2/6] 解压到临时目录..."
 rm -rf "$TMP_DIR/extract"
 mkdir -p "$TMP_DIR/extract"
 unzip -q -o "$ZIP" -d "$TMP_DIR/extract"
@@ -22,7 +31,7 @@ if [ -z "$SRC" ]; then
   echo "解压失败：找不到源码目录" && exit 1
 fi
 
-echo "==> [3/5] 备份旧目录并替换为新代码..."
+echo "==> [3/6] 备份旧目录并替换为新代码..."
 if [ -d "$APP_DIR" ]; then
   rm -rf "$APP_DIR.bak"
   mv "$APP_DIR" "$APP_DIR.bak"
