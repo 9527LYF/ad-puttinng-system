@@ -173,3 +173,12 @@
 - **口径调整（披露）**：计划中"第 1 期消灭 `catch(() => {})`"调整为后续逐站打磨期处理——曝光/点击埋点上报失败静默是合理业务设计，不应改成弹窗轰炸用户；列表加载的空 catch 将在各站生产化期配合三态组件一并替换。第 1 期优先保证行为等价。
 - **状态**：构建通过 + 静态自查通过；未做浏览器 L0 真人操作验证（本环境无服务器/浏览器入口），线上未验——缺口类型：环境不可达。
 - **下一期**：第 2 期 · 广告平台生产化（路由 + 三角色后台 + 概览图表 + 后端只增报表接口）。
+
+### 第 2 期 · 广告平台生产化 —— 已完成（提交 `668a826`）
+
+- **后端（只增不减）**：新增 `GET /api/report/summary`（曝光/点击/CTR/花费/活跃广告/结算单汇总）、`GET /api/report/timeseries?days=`（按日趋势）；`/api/report/settlements`、`/api/admin/members` 增加 `page/size/q` 且兼容旧无参调用；`UserInterest` 新增 `source`（AUTO/MANUAL）；新增 `interest_audit` 表 + `GET /api/admin/users/{uid}/interests/audits`；人工打标签写审计（操作者/理由/新旧权重）。原 `setWeight(uid,tag,weight)` 签名保留（重载带审计版本）。
+- **前端**：`App.jsx` 用 HashRouter 重构为真实路由（`/login` `/members` `/review` `/interests` `/ads` `/settlements` + 404 + 角色守卫）；拆分为 `pages/` 下 7 个页面组件 + `components/TrendChart.jsx`（轻量 SVG，无新依赖）；管理员会员管理加分页+搜索、广告审核改 Modal 拒绝原因+素材预览、兴趣档案改为候选词库+来源列+权重范围(0.1–10)+变更理由确认+审计抽屉；投放商/媒体主加概览卡片+趋势图；退出只清 `platformToken/platformRole/platformUsername`，不误伤跨站登录。
+- **验证**：`mvn package` + `npm run build` 通过；新接口真实请求返回 Status 200 + 合理 Body（summary/timeseries/members 搜索/settlements 分页）；人工打标签验证 `source=MANUAL` 且审计日志完整（测试残留已清理）；`localStorage.clear()` grep 为 0；内联色值 grep 为 0；四站共享副本 `cmp` 一致。
+- **已知限制**：浏览器 L0 真人操作（三角色逐页点击、趋势图渲染）未由我实测——本环境无浏览器自动化入口，已打开预览页供用户验证；缺口类型：未实测。
+- ** rolls back**：异常时 `git revert 668a826`；新增字段/表为向后兼容追加，不删列。
+- **下一期**：第 3 期 · 电商站生产化（搜索/筛选/排序、图片懒加载、表单校验、素材上传白名单 + 后端分页字段）。
