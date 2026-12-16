@@ -25,8 +25,13 @@ const NAV = {
 
 function Guard({ user, roles, children }) {
   if (!user) return <Navigate to="/login" replace />
-  if (roles && !roles.includes(user.role)) return <Navigate to={HOME[user.role] || '/login'} replace />
+  if (roles && !roles.includes(user.role)) return <Navigate to={HOME[user?.role] || '/login'} replace />
   return children
+}
+
+function HomeRedirect({ user }) {
+  if (!user) return <Navigate to="/login" replace />
+  return <Navigate to={HOME[user?.role] || '/login'} replace />
 }
 
 function Shell({ user, onLogout }) {
@@ -85,14 +90,14 @@ export default function App() {
     <ErrorBoundary>
       <HashRouter>
         <Routes>
-          <Route path="/login" element={user ? <Navigate to={HOME[user.role] || '/'} replace /> : <Login onLogin={login} />} />
+          <Route path="/login" element={user ? <Navigate to={HOME[user?.role] || '/'} replace /> : <Login onLogin={login} />} />
           <Route element={user ? <Shell user={user} onLogout={logout} /> : <Navigate to="/login" replace />}>
             <Route path="/members" element={<Guard user={user} roles={['ADMIN']}><MemberAdmin /></Guard>} />
             <Route path="/review" element={<Guard user={user} roles={['ADMIN']}><AdReview /></Guard>} />
             <Route path="/interests" element={<Guard user={user} roles={['ADMIN']}><InterestAdmin /></Guard>} />
             <Route path="/ads" element={<Guard user={user} roles={['ADVERTISER', 'ADMIN']}><AdvertiserWorkbench /></Guard>} />
             <Route path="/settlements" element={<Guard user={user} roles={['SLOT_PROVIDER', 'ADMIN']}><ProviderWorkbench /></Guard>} />
-            <Route path="/" element={<Navigate to={HOME[user.role] || '/login'} replace />} />
+            <Route path="/" element={<HomeRedirect user={user} />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
