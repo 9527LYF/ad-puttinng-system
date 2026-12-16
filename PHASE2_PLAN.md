@@ -181,4 +181,21 @@
 - **验证**：`mvn package` + `npm run build` 通过；新接口真实请求返回 Status 200 + 合理 Body（summary/timeseries/members 搜索/settlements 分页）；人工打标签验证 `source=MANUAL` 且审计日志完整（测试残留已清理）；`localStorage.clear()` grep 为 0；内联色值 grep 为 0；四站共享副本 `cmp` 一致。
 - **已知限制**：浏览器 L0 真人操作（三角色逐页点击、趋势图渲染）未由我实测——本环境无浏览器自动化入口，已打开预览页供用户验证；缺口类型：未实测。
 - ** rolls back**：异常时 `git revert 668a826`；新增字段/表为向后兼容追加，不删列。
+- **第 2 期后修复**：
+  - 提交 `c62795d`：平台登录页 `Text` 未从 antd 解构导致 `Failed to construct 'Text'` 崩溃，改为解构引入。
+  - 提交 `87955e5`：未登录访问 `/` 时 `HOME[user.role]` 在 `user=null` 上取值崩溃，改 `HomeRedirect` + `HOME[user?.role]` 可选链。
 - **下一期**：第 3 期 · 电商站生产化（搜索/筛选/排序、图片懒加载、表单校验、素材上传白名单 + 后端分页字段）。
+
+### 前端美化专项 · 四站差异化视觉 —— 已完成（本轮工作树，提交待填）
+
+- **目标**：在严守 R1–R13 与技术栈前提下，四站一次性做"强差异化"视觉升级（用户选：四站全做 + 差异化强风格）。
+- **四套美学**：
+  - 平台：深色数据驾驶舱——深墨蓝 + 霓虹青/琥珀，`mono` 等宽数字，Statistic 顶部渐变描边，登录页 `AD ECOSYSTEM · CONTROL CENTER` 抬头。
+  - 电商：编辑感精品商城——暖米白 + 墨黑衬线 + 朱砂，`CURATED SELECTION` kicker、衬线大标题、编号商品卡与品类水印。
+  - 新闻：报纸编辑风——纸白 + 衬线 masthead（`THE DAILY BRIEF`）+ 双线报头、dateline、文章分隔线、虚线广告位。
+  - 信息流：柔和社交风——浅灰蓝 + 圆角卡 + 靛紫/粉点缀，渐变头像、推广卡渐变描边、柔和投影。
+- **实现**：共享源新增 `site-styles.css`（按 `body[data-site]` 作用域隔离，四站 `main.jsx` 注入 `data-site` 并引入）；`theme.js`/`styles.css` 扩展各站 token 与字体族；重写电商/新闻/信息流 `App.jsx`，改造平台 `Dashboard.jsx`/`Login.jsx`。无外部字体，系统字体栈。
+- **深色主题修正**：antd 内置 info Alert 在自定义深色 token 下仍是浅蓝底低对比，改为青色半透明底 + 亮字；预设蓝/紫 Tag 收敛为靛紫半透明，避免刺眼。
+- **验证**：四站 `npm run build` 退出码 0；共享源与四站副本 `cmp` 一致；四站浏览器 L0 实测——平台管理员登录/会员/兴趣页、新闻与信息流注册登录+内容、商城商家/消费者双视图均正常，四站 console error 均为 0；390px 移动视口下信息流与商城单列重排、无横向溢出；`data-site` 注入与站点选择器均在构建产物中；内联色值 grep 为 0、`localStorage.clear()` 为 0。
+- **口径说明**：本轮为纯前端视觉改造，未触碰任何后端接口、数据库、R1–R13 契约；视觉已由我用内置浏览器逐站实测（非仅静态自查）。线上未验。
+- **回滚**：异常时 `git revert <本轮提交>`；均为前端资源变更，无 DB 变更。

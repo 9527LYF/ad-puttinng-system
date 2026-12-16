@@ -18,7 +18,11 @@ export default function Login({ onLogin }) {
   }
   return (
     <div style={{ maxWidth: 420, margin: '64px auto' }}>
-      <Card title="广告平台登录" bordered={false}>
+      <div style={{ textAlign: 'center', marginBottom: 22 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.2em', color: 'var(--brand)' }}>AD ECOSYSTEM · CONTROL CENTER</div>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 22, color: 'var(--ink)', marginTop: 6 }}>广告平台</div>
+      </div>
+      <Card title="登录控制台" bordered={false}>
         <Form layout="vertical" onFinish={submit} initialValues={{ username: 'admin', password: '123456' }}>
           <Form.Item label="账号" name="username" rules={[{ required: true, message: '请输入账号' }]}>
             <Input autoComplete="username" />

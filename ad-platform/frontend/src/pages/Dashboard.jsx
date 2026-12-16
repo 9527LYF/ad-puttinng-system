@@ -23,10 +23,10 @@ export default function Dashboard() {
 
   return <>
     <Row gutter={[16, 16]}>
-      <Col xs={24} sm={12} lg={6}><Card><Statistic title="曝光量" value={summary.impressions} /></Card></Col>
-      <Col xs={24} sm={12} lg={6}><Card><Statistic title="点击量" value={summary.clicks} /></Card></Col>
-      <Col xs={24} sm={12} lg={6}><Card><Statistic title="CTR (%)" value={summary.ctr} precision={2} /></Card></Col>
-      <Col xs={24} sm={12} lg={6}><Card><Statistic title="花费 / 收益" value={summary.spend} precision={2} prefix="¥" /></Card></Col>
+      <Col xs={24} sm={12} lg={6}><Card className="dash-card"><Statistic title="Impressions / 曝光" value={summary.impressions} /></Card></Col>
+      <Col xs={24} sm={12} lg={6}><Card className="dash-card"><Statistic title="Clicks / 点击" value={summary.clicks} /></Card></Col>
+      <Col xs={24} sm={12} lg={6}><Card className="dash-card"><Statistic title="CTR" value={summary.ctr} precision={2} suffix="%" /></Card></Col>
+      <Col xs={24} sm={12} lg={6}><Card className="dash-card"><Statistic title="Spend / 花费" value={summary.spend} precision={2} prefix="¥" /></Card></Col>
     </Row>
     <Card style={{ marginTop: 16 }} title="近 7 日趋势" extra={
       <Segmented value={metric} onChange={setMetric}

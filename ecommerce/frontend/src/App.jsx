@@ -1,28 +1,58 @@
 import React, { useEffect, useState } from 'react'
-import { Layout, Menu, Typography, Card, Row, Col, InputNumber, Empty, Spin, message, Button, Space, Tag, Table, Modal, Form, Input, Upload, Descriptions, Select, Segmented } from 'antd'
-import { UploadOutlined } from '@ant-design/icons'
+import { Layout, Typography, Card, Row, Col, InputNumber, Empty, Spin, message, Button, Space, Tag, Table, Modal, Form, Input, Upload, Descriptions, Segmented } from 'antd'
+import { UploadOutlined, ArrowLeftOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import IdentityLogin, { getToken, LoginPrompt } from './IdentityLogin'
 
 const { Header, Content } = Layout
 const { Title, Text, Paragraph } = Typography
 
-function ProductList({ uid, onBrowse }) {
+function ProductList({ onBrowse }) {
   const [products, setProducts] = useState([])
   const [loading, setLoading] = useState(true)
+  const [q, setQ] = useState('')
+  const [cat, setCat] = useState('全部')
   useEffect(() => {
     axios.get('api/products').then(r => setProducts(r.data)).catch(() => message.error('加载商品失败')).finally(() => setLoading(false))
   }, [])
+  const cats = ['全部', ...Array.from(new Set(products.map(p => p.category)))]
+  const shown = products.filter(p =>
+    (cat === '全部' || p.category === cat) &&
+    (!q || p.name.toLowerCase().includes(q.toLowerCase()) || (p.tags || '').toLowerCase().includes(q.toLowerCase()))
+  )
   return (
     <>
-      <Title level={3}>今日精选</Title>
-      <Paragraph type="secondary">点击商品查看详情即上报浏览行为，媒体站据此推荐相关广告。</Paragraph>
-      {loading ? <Spin /> : products.length === 0 ? <Empty /> : (
-        <Row gutter={[16, 16]}>
-          {products.map(p => (
+      <div className="mag-head">
+        <div>
+          <div className="mag-kicker">CURATED SELECTION · 精选</div>
+          <Title className="mag-title">今日精选</Title>
+          <Paragraph type="secondary">点击商品查看详情即上报浏览行为，媒体站据此推荐相关广告。</Paragraph>
+        </div>
+        <div className="mag-filters">
+          <Input placeholder="搜索商品 / 标签" value={q} onChange={e => setQ(e.target.value)} allowClear style={{ width: 200 }} />
+          <Segmented value={cat} onChange={setCat} options={cats} />
+        </div>
+      </div>
+      {loading ? <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div> : shown.length === 0 ? <Empty description="没有匹配的商品" /> : (
+        <Row gutter={[20, 24]}>
+          {shown.map((p, i) => (
             <Col key={p.id} xs={24} sm={12} md={8} lg={6}>
-              <Card hoverable cover={p.imageUrl ? <img alt={p.name} src={p.imageUrl} style={{ height: 160, objectFit: 'cover' }} /> : null} onClick={() => onBrowse(p)}>
-                <Card.Meta title={p.name} description={<><Text strong>¥{p.price}</Text><div><Tag>{p.category}</Tag></div></>} />
+              <Card hoverable className="product-card" cover={
+                <div className="product-cover">
+                  {p.imageUrl
+                    ? <img alt={p.name} src={p.imageUrl} loading="lazy"
+                        onError={e => { e.currentTarget.style.display = 'none' }} />
+                    : <span className="product-cover-fallback">{p.category}</span>}
+                  <span className="product-index">{String(i + 1).padStart(2, '0')}</span>
+                </div>
+              } onClick={() => onBrowse(p)}>
+                <Card.Meta title={<span className="product-name">{p.name}</span>}
+                  description={
+                    <>
+                      <div className="product-price">¥{Number(p.price).toLocaleString()}</div>
+                      <div><Tag color="default">{p.category}</Tag></div>
+                    </>
+                  } />
               </Card>
             </Col>
           ))}
@@ -40,16 +70,27 @@ function ProductDetail({ product, uid, token, onBack }) {
       .catch(() => message.error('上报失败'))
   }
   return (
-    <Card title={<Button type="link" onClick={onBack}>← 返回商品列表</Button>} extra={<Tag>{product.category}</Tag>}>
-      <Descriptions column={1} bordered>
-        <Descriptions.Item label="商品名称">{product.name}</Descriptions.Item>
-        <Descriptions.Item label="价格">¥{product.price}</Descriptions.Item>
-        <Descriptions.Item label="标签">{product.tags}</Descriptions.Item>
-      </Descriptions>
-      <Space style={{ marginTop: 16 }}>
-        <Button type="primary" onClick={browse} disabled={browsed}>{browsed ? '已上报浏览' : '浏览此商品（上报平台）'}</Button>
-        {browsed && <Text type="success">现在去新闻站/信息流站（同 uid）看相关广告</Text>}
-      </Space>
+    <Card className="detail-card" title={<Button type="link" icon={<ArrowLeftOutlined />} onClick={onBack}>返回精选</Button>} extra={<Tag>{product.category}</Tag>}>
+      <div className="detail-grid">
+        <div className="detail-media">
+          {product.imageUrl
+            ? <img alt={product.name} src={product.imageUrl} onError={e => { e.currentTarget.style.display = 'none' }} />
+            : <span>{product.category}</span>}
+        </div>
+        <div>
+          <div className="mag-kicker">ITEM · {String(product.id).padStart(3, '0')}</div>
+          <Title level={2} className="mag-title">{product.name}</Title>
+          <div className="detail-price">¥{Number(product.price).toLocaleString()}</div>
+          <Descriptions column={1} bordered size="small" style={{ marginTop: 20 }}>
+            <Descriptions.Item label="分类">{product.category}</Descriptions.Item>
+            <Descriptions.Item label="标签">{product.tags}</Descriptions.Item>
+          </Descriptions>
+          <Space style={{ marginTop: 20 }}>
+            <Button type="primary" onClick={browse} disabled={browsed}>{browsed ? '✓ 已上报浏览' : '浏览此商品（上报平台）'}</Button>
+            {browsed && <Text type="success">现在去新闻站/信息流站看相关广告</Text>}
+          </Space>
+        </div>
+      </div>
     </Card>
   )
 }
@@ -70,8 +111,10 @@ function AdManage() {
   const submit = (values) => {
     axios.post('api/ads', values).then(() => { message.success('广告已提交平台审核'); setOpen(false); form.resetFields(); load() }).catch(() => message.error('提交失败'))
   }
-
   const beforeUpload = (file) => {
+    const isImage = file.type && file.type.startsWith('image/')
+    if (!isImage) { message.error('仅支持图片格式'); return false }
+    if (file.size > 5 * 1024 * 1024) { message.error('图片不能超过 5MB'); return false }
     const fd = new FormData()
     fd.append('file', file)
     setUploading(true)
@@ -82,12 +125,12 @@ function AdManage() {
   }
 
   const adColumns = [
-    { title: 'ID', dataIndex: 'id' },
+    { title: 'ID', dataIndex: 'id', width: 70 },
     { title: '标题', dataIndex: 'title' },
-    { title: '计费', dataIndex: 'billingType' },
-    { title: '预算', dataIndex: 'budget' },
+    { title: '计费', dataIndex: 'billingType', width: 80 },
+    { title: '预算', dataIndex: 'budget', width: 90 },
     { title: '定向标签', dataIndex: 'targetTags' },
-    { title: '状态', dataIndex: 'status', render: s => <Tag color={s === 'APPROVED' ? 'green' : s === 'REJECTED' ? 'red' : 'orange'}>{s}</Tag> },
+    { title: '状态', dataIndex: 'status', width: 100, render: s => <Tag color={s === 'APPROVED' ? 'green' : s === 'REJECTED' ? 'red' : 'orange'}>{s}</Tag> },
     { title: '拒绝原因', dataIndex: 'rejectReason' },
   ]
   const reportColumns = [
@@ -105,26 +148,24 @@ function AdManage() {
       <Button onClick={load}>刷新状态</Button>
     </Space>
     <Card title="我的广告" style={{ marginBottom: 16 }}>
-      <Table rowKey="id" dataSource={ads} columns={adColumns} pagination={false} size="small" />
+      <Table rowKey="id" dataSource={ads} columns={adColumns} pagination={{ pageSize: 10, showSizeChanger: false }} size="small" />
     </Card>
     <Card title="投放数据">
-      <Table rowKey="adId" dataSource={report} columns={reportColumns} pagination={false} size="small" />
+      <Table rowKey="adId" dataSource={report} columns={reportColumns} pagination={{ pageSize: 10, showSizeChanger: false }} size="small" />
     </Card>
-    <Modal title="创建广告" open={open} onCancel={() => setOpen(false)} onOk={() => form.submit()}>
+    <Modal title="创建广告" open={open} onCancel={() => setOpen(false)} onOk={() => form.submit()} width={560}>
       <Form form={form} layout="vertical" onFinish={submit} initialValues={{ billingType: 'CPC', budget: 500, bidPrice: 1 }}>
-        <Form.Item name="title" label="广告标题" rules={[{ required: true }]}><Input /></Form.Item>
-        <Form.Item name="creativeUrl" label="素材 URL（或上传图片）" rules={[{ required: true }]}>
-          <Input />
-        </Form.Item>
+        <Form.Item name="title" label="广告标题" rules={[{ required: true, message: '请输入标题' }]}><Input /></Form.Item>
+        <Form.Item name="creativeUrl" label="素材 URL（或上传图片）" rules={[{ required: true, message: '请提供素材' }]}><Input /></Form.Item>
         <Form.Item label="上传素材">
-          <Upload beforeUpload={beforeUpload} maxCount={1} showUploadList={false}>
-            <Button icon={<UploadOutlined />} loading={uploading}>{uploading ? '上传中' : '点击上传'}</Button>
+          <Upload beforeUpload={beforeUpload} maxCount={1} showUploadList={false} accept="image/*">
+            <Button icon={<UploadOutlined />} loading={uploading}>{uploading ? '上传中' : '点击上传图片（≤5MB）'}</Button>
           </Upload>
         </Form.Item>
-        <Form.Item name="targetTags" label="定向标签（逗号分隔）" rules={[{ required: true }]}><Input placeholder="手机,数码,拍照" /></Form.Item>
-        <Form.Item name="billingType" label="计费方式"><Select options={[{ value: 'CPC', label: 'CPC 按点击' }, { value: 'CPM', label: 'CPM 按千次曝光' }]} /></Form.Item>
-        <Form.Item name="budget" label="总预算"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item>
-        <Form.Item name="bidPrice" label="出价（CPC每次 / CPM每千次）"><InputNumber min={0.1} step={0.5} style={{ width: '100%' }} /></Form.Item>
+        <Form.Item name="targetTags" label="定向标签（逗号分隔）" rules={[{ required: true, message: '请输入定向标签' }]}><Input placeholder="手机,数码,拍照" /></Form.Item>
+        <Form.Item name="billingType" label="计费方式"><Segmented options={[{ value: 'CPC', label: 'CPC 按点击' }, { value: 'CPM', label: 'CPM 按千次曝光' }]} /></Form.Item>
+        <Form.Item name="budget" label="总预算" rules={[{ required: true }]}><InputNumber min={1} max={1000000} style={{ width: '100%' }} /></Form.Item>
+        <Form.Item name="bidPrice" label="出价（CPC每次 / CPM每千次）" rules={[{ required: true }]}><InputNumber min={0.1} max={10000} step={0.5} style={{ width: '100%' }} /></Form.Item>
       </Form>
     </Modal>
   </>
@@ -141,50 +182,24 @@ export default function App() {
   const effectiveUid = me ? me.uid : ''
 
   useEffect(() => { localStorage.setItem('shop_identity', identity) }, [identity])
-
-  const switchIdentity = (v) => {
-    setIdentity(v)
-    setDetail(null)
-    setTab(v === 'merchant' ? 'ads' : 'products')
-  }
+  const switchIdentity = (v) => { setIdentity(v); setDetail(null); setTab(v === 'merchant' ? 'ads' : 'products') }
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Header className="site-header">
         <span className="logo">精选商城</span>
-        <Segmented
-          value={identity}
-          onChange={switchIdentity}
-          options={[{ label: '消费者', value: 'consumer' }, { label: '商家', value: 'merchant' }]}
-          style={{ marginLeft: 24 }}
-        />
-        {identity === 'consumer' ? (
-          <Menu theme="dark" mode="horizontal" selectedKeys={[tab]} onClick={e => { setTab(e.key); setDetail(null) }}
-            style={{ background: 'transparent', marginLeft: 24 }}
-            items={[{ key: 'products', label: '商品' }]} />
-        ) : (
-          <Menu theme="dark" mode="horizontal" selectedKeys={[tab]} onClick={e => { setTab(e.key); setDetail(null) }}
-            style={{ background: 'transparent', marginLeft: 24 }}
-            items={[{ key: 'ads', label: '我的广告' }]} />
-        )}
+        <Segmented value={identity} onChange={switchIdentity} options={[{ label: '消费者', value: 'consumer' }, { label: '商家', value: 'merchant' }]} style={{ marginLeft: 24 }} />
         <span className="spacer" />
-        {identity === 'consumer' ? (
-          <Space>
-            <IdentityLogin storageKey="shop_token" onTokenChange={setToken} onIdentity={setMe} />
-          </Space>
-        ) : (
-          <Space>
-            <Text className="header-text-white">当前商家</Text>
-            <Tag color="blue">{MERCHANT.name}（{MERCHANT.id}）</Tag>
-          </Space>
-        )}
+        {identity === 'consumer'
+          ? <IdentityLogin storageKey="shop_token" onTokenChange={setToken} onIdentity={setMe} />
+          : <Space><Text className="header-text-white">当前商家</Text><Tag color="blue">{MERCHANT.name}（{MERCHANT.id}）</Tag></Space>}
       </Header>
       <Content className="site-content">
         {identity === 'consumer' && tab === 'products' && (!me
           ? <LoginPrompt feature="商品（记录浏览行为）" />
           : (detail
             ? <ProductDetail product={detail} uid={effectiveUid} token={token} onBack={() => setDetail(null)} />
-            : <ProductList uid={effectiveUid} onBrowse={setDetail} />))}
+            : <ProductList onBrowse={setDetail} />))}
         {identity === 'merchant' && tab === 'ads' && <AdManage />}
       </Content>
     </Layout>

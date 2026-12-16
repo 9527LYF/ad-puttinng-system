@@ -1,29 +1,177 @@
-/* 四站公共样式：reset + 布局 + 响应式 + 通用小组件。由同步脚本复制到各站 src/shared/。 */
-* { box-sizing: border-box; }
-html, body, #root { margin: 0; min-height: 100%; }
-body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', sans-serif;
-  color: #1f1f1f;
-  background: #f5f6f8;
-  -webkit-font-smoothing: antialiased;
+/* ============================================================
+   四站公共样式底座：reset + 设计变量 + 布局 + 响应式
+   站点专属美学由各站 body[data-site] 覆盖变量，见下方各站区块。
+   由 scripts/sync-frontend-shared.mjs 同步到各站 src/shared/。
+   ============================================================ */
+
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-serif: Georgia, 'Times New Roman', 'Songti SC', 'SimSun', serif;
+  --font-mono: 'SF Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --ink: #1a1d24;
+  --muted: #6b7280;
+  --line: #e7e9ee;
+  --brand: #1677ff;
+  --brand-soft: rgba(22, 119, 255, .10);
+  --header-bg: #0e1726;
+  --header-ink: #f3f6fb;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .06);
+  --shadow-md: 0 6px 20px rgba(16, 24, 40, .08);
+  --radius: 10px;
+  --radius-sm: 6px;
 }
-.site-header { background: #001529; color: #fff; padding: 0 24px; display: flex; align-items: center; gap: 24px; height: 56px; }
-.site-header .logo { font-size: 18px; font-weight: 600; color: #fff; white-space: nowrap; }
+
+* { box-sizing: border-box; }
+html, body, #root { min-height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* ---------- 布局骨架 ---------- */
+.site-header {
+  background: var(--header-bg);
+  color: var(--header-ink);
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 60px;
+  border-bottom: 1px solid var(--line);
+}
+.site-header .logo {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  color: var(--header-ink);
+  white-space: nowrap;
+}
 .site-header .spacer { flex: 1; }
-.header-text-white { color: rgba(255, 255, 255, 0.85); }
-.site-content { max-width: 1120px; margin: 24px auto; padding: 0 16px; }
-.feed-layout { background: #f0f2f5; }
+.header-text-white { color: rgba(243, 246, 251, .82) !important; }
+.site-content {
+  max-width: 1180px;
+  margin: 28px auto;
+  padding: 0 16px;
+}
 
-/* 广告位统一外观，替代散落在各 App.jsx 的内联色值 */
-.ad-banner-card { margin-bottom: 16px; background: #fafafa; }
-.ad-native-card { margin-bottom: 16px; border: 1px solid #91d5ff; background: #f0f7ff; }
-.ad-native-avatar { background: #1890ff; }
-.identity-ok { color: #52c41a; }
-.text-hint { color: #999; font-size: 12px; }
-.chart-axis { display: flex; justify-content: space-between; color: #999; font-size: 11px; }
+/* ---------- 通用小组件 ---------- */
+.ad-banner-card { margin-bottom: 16px; background: var(--surface); }
+.ad-native-card { margin-bottom: 16px; }
+.ad-native-avatar { background: var(--brand); }
+.identity-ok { color: #16a34a; }
+.text-hint { color: var(--muted); font-size: 12px; }
+.chart-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
 
+/* 卡片轻浮起与 hover 微动效 */
+.site-content .ant-card { box-shadow: var(--shadow-sm); border-radius: var(--radius); transition: box-shadow .25s ease, transform .25s ease; }
+.site-content .ant-card-hoverable:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); }
+
+/* 按钮与标签的细微质感 */
+.site-content .ant-btn { border-radius: var(--radius-sm); }
+.site-content .ant-tag { border-radius: 20px; padding: 2px 10px; }
+
+/* ---------- 站点级美学变量（各站 body[data-site] 覆盖） ---------- */
+
+/* 电商：杂志感精品商城 —— 暖米白、墨黑衬线、朱砂点缀 */
+body[data-site="ecommerce"] {
+  --bg: #faf8f4;
+  --surface: #ffffff;
+  --ink: #1c1917;
+  --muted: #78716c;
+  --line: #e8e2d8;
+  --brand: #c0392b;
+  --brand-soft: rgba(192, 57, 43, .10);
+  --header-bg: #1c1917;
+  --header-ink: #faf6ef;
+  --radius: 4px;
+}
+body[data-site="ecommerce"] .site-header .logo { font-family: var(--font-serif); font-style: italic; letter-spacing: .04em; }
+body[data-site="ecommerce"] .site-content { max-width: 1240px; }
+
+/* 新闻：报纸编辑风 —— 纸白、深灰、衬线报头与分隔线 */
+body[data-site="news"] {
+  --bg: #f7f6f2;
+  --surface: #fffefa;
+  --ink: #1a1a1a;
+  --muted: #5f5f5f;
+  --line: #d8d5cd;
+  --brand: #9b1c1c;
+  --brand-soft: rgba(155, 28, 28, .08);
+  --header-bg: #1a1a1a;
+  --header-ink: #fbfaf6;
+  --radius: 2px;
+}
+body[data-site="news"] .site-content { max-width: 880px; }
+body[data-site="news"] .site-header .logo {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  border-bottom: 3px double var(--header-ink);
+  padding-bottom: 2px;
+}
+
+/* 信息流：柔和社交风 —— 浅灰蓝底、圆润卡片 */
+body[data-site="feed"] {
+  --bg: #eef1f6;
+  --surface: #ffffff;
+  --ink: #273043;
+  --muted: #7b879b;
+  --line: #dfe5ef;
+  --brand: #6d5efc;
+  --brand-soft: rgba(109, 94, 252, .10);
+  --header-bg: #ffffff;
+  --header-ink: #273043;
+  --radius: 16px;
+}
+body[data-site="feed"] .site-header { border-bottom: 1px solid var(--line); }
+body[data-site="feed"] .site-header .logo { font-family: var(--font-sans); font-weight: 800; letter-spacing: -.01em; }
+body[data-site="feed"] .site-content { max-width: 660px; }
+body[data-site="feed"] .ant-tag { border-radius: 14px; }
+
+/* 广告平台：深色数据驾驶舱 —— 深墨蓝底、霓虹青/琥珀、等宽数字 */
+body[data-site="platform"] {
+  --bg: #0b1220;
+  --surface: #121c2e;
+  --ink: #e6edf7;
+  --muted: #8ea0bb;
+  --line: #22304a;
+  --brand: #35d6c4;
+  --brand-soft: rgba(53, 214, 196, .12);
+  --header-bg: #080e1a;
+  --header-ink: #e6edf7;
+  --radius: 12px;
+}
+body[data-site="platform"] { background: radial-gradient(1200px 600px at 80% -10%, rgba(53,214,196,.08), transparent 60%), var(--bg); }
+body[data-site="platform"] .site-content { max-width: 1280px; }
+body[data-site="platform"] .site-header .logo { font-family: var(--font-mono); letter-spacing: .08em; font-size: 18px; }
+body[data-site="platform"] .site-content .ant-card { background: var(--surface); border-color: var(--line); }
+body[data-site="platform"] .ant-statistic-content { font-family: var(--font-mono) !important; font-variant-numeric: tabular-nums; }
+body[data-site="platform"] .ant-table { background: transparent; }
+body[data-site="platform"] .ant-table-thead > tr > th { background: #162238 !important; color: var(--muted) !important; }
+
+/* ---------- 进场动效：一次协调的揭示 ---------- */
+@keyframes site-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.site-content > * { animation: site-rise .5s ease both; }
+.site-content > *:nth-child(2) { animation-delay: .06s; }
+.site-content > *:nth-child(3) { animation-delay: .12s; }
+.site-content > *:nth-child(4) { animation-delay: .18s; }
+@media (prefers-reduced-motion: reduce) {
+  .site-content > * { animation: none; }
+  .site-content .ant-card { transition: none; }
+}
+
+/* ---------- 响应式 ---------- */
 @media (max-width: 768px) {
-  .site-header { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; gap: 8px 16px; }
-  .site-header .logo { font-size: 16px; }
-  .site-content { margin: 12px auto; padding: 0 8px; }
+  .site-header { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 14px; gap: 8px 16px; }
+  .site-header .logo { font-size: 17px; }
+  .site-content { margin: 14px auto; padding: 0 8px; }
+  .chart-axis { font-size: 10px; }
 }
