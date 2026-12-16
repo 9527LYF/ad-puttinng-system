@@ -3,7 +3,7 @@ import { Layout, Menu, Typography, Card, Table, Button, Tag, Form, Input, InputN
 import api from './api'
 
 const { Header, Sider, Content } = Layout
-const { Title, Paragraph } = Typography
+const { Title, Text, Paragraph } = Typography
 
 function Login({ onLogin }) {
   const [username, setUsername] = useState('admin')
