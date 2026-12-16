@@ -3,11 +3,12 @@ import ReactDOM from 'react-dom/client'
 import { ConfigProvider, App as AntdApp } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import App from './App.jsx'
-import './styles.css'
+import themeFor from './shared/theme'
+import './shared/styles.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#1677ff', borderRadius: 6 } }}>
+    <ConfigProvider locale={zhCN} theme={themeFor('news')}>
       <AntdApp>
         <App />
       </AntdApp>

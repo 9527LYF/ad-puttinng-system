@@ -174,7 +174,7 @@ export default function App() {
           </Space>
         ) : (
           <Space>
-            <Text style={{ color: '#fff' }}>当前商家</Text>
+            <Text className="header-text-white">当前商家</Text>
             <Tag color="blue">{MERCHANT.name}（{MERCHANT.id}）</Tag>
           </Space>
         )}

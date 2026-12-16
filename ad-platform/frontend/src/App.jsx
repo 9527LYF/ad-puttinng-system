@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Layout, Menu, Typography, Card, Table, Button, Tag, Form, Input, InputNumber, message, Space, Descriptions, Select } from 'antd'
+import { Layout, Menu, Typography, Card, Table, Button, Tag, Form, Input, InputNumber, message, Space, Descriptions, Select, Collapse } from 'antd'
 import api from './api'
 
 const { Header, Sider, Content } = Layout
@@ -23,9 +23,13 @@ function Login({ onLogin }) {
           <Form.Item label="账号"><Input value={username} onChange={e => setUsername(e.target.value)} /></Form.Item>
           <Form.Item label="密码"><Input.Password value={password} onChange={e => setPassword(e.target.value)} /></Form.Item>
           <Button type="primary" htmlType="submit" block>登录</Button>
-          <Paragraph style={{ marginTop: 12 }}>
-            演示账号：admin / advertiser / provider，密码均为 123456
-          </Paragraph>
+          <Collapse ghost style={{ marginTop: 12 }} items={[{
+            key: 'demo',
+            label: <Text type="secondary" style={{ fontSize: 12 }}>演示账号（答辩用，点击展开）</Text>,
+            children: <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 0 }}>
+              admin（管理员） / advertiser（投放商） / provider（媒体主），密码均为 123456
+            </Paragraph>,
+          }]} />
         </Form>
       </Card>
     </div>
@@ -103,7 +107,7 @@ function InterestAdmin() {
     <Space style={{ marginBottom: 12 }}>
       <Input placeholder="输入兴趣标签，如：数码" value={newTag} onChange={e => setNewTag(e.target.value)} onPressEnter={addTag} style={{ width: 200 }} />
       <Button type="primary" onClick={addTag} disabled={!uid}>添加标签</Button>
-      <span style={{ color: '#999', fontSize: 12 }}>给选中用户手动添加兴趣，广告会按这些标签匹配</span>
+      <span className="text-hint">给选中用户手动添加兴趣，广告会按这些标签匹配</span>
     </Space>
     <Table rowKey="id" dataSource={interests} columns={columns} pagination={false} />
   </Card>
@@ -199,7 +203,7 @@ export default function App() {
       <Header className="site-header">
         <span className="logo">广告平台 · {user.role}</span>
         <span className="spacer" />
-        <Button type="text" style={{ color: '#fff' }} onClick={logout}>退出</Button>
+        <Button type="text" className="header-text-white" onClick={logout}>退出</Button>
       </Header>
       <Content className="site-content">
         <Title level={3}>管理平台</Title>

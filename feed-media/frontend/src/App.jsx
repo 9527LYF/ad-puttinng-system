@@ -23,9 +23,9 @@ function AdCard({ uid, token }) {
     axios.post('api/events/click', { adId: ad.adId, uid, slotId: 'feed-card-1' }).catch(() => {})
   }
   return (
-    <Card style={{ marginBottom: 16, border: '1px solid #91d5ff', background: '#f0f7ff' }} onClick={onAdClick}>
+    <Card className="ad-native-card" onClick={onAdClick}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-        <Avatar icon={<UserOutlined />} style={{ background: '#1890ff' }} />
+        <Avatar icon={<UserOutlined />} className="ad-native-avatar" />
         <div style={{ flex: 1 }}>
           <Text strong>{ad.title}</Text> <Tag color="blue">推广</Tag>
           {ad.creativeUrl.startsWith('data:image/svg') ? (
@@ -52,7 +52,7 @@ export default function App() {
   }, [])
 
   return (
-    <Layout style={{ minHeight: '100vh', background: '#f0f2f5' }}>
+    <Layout className="feed-layout" style={{ minHeight: '100vh' }}>
       <Header className="site-header">
         <span className="logo">微光信息流</span>
         <span className="spacer" />

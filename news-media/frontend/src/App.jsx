@@ -24,8 +24,8 @@ function AdBanner({ uid, token }) {
   return (
     <Card
       size="small"
+      className="ad-banner-card"
       title={<span><Tag color="gold">广告</Tag>{ad.title}</span>}
-      style={{ marginBottom: 16, background: '#fafafa' }}
       onClick={onAdClick}
     >
       {ad.creativeUrl.startsWith('data:image/svg') ? (

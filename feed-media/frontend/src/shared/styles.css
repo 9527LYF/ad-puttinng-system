@@ -1,0 +1,28 @@
+/* 四站公共样式：reset + 布局 + 响应式 + 通用小组件。由同步脚本复制到各站 src/shared/。 */
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; min-height: 100%; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', sans-serif;
+  color: #1f1f1f;
+  background: #f5f6f8;
+  -webkit-font-smoothing: antialiased;
+}
+.site-header { background: #001529; color: #fff; padding: 0 24px; display: flex; align-items: center; gap: 24px; height: 56px; }
+.site-header .logo { font-size: 18px; font-weight: 600; color: #fff; white-space: nowrap; }
+.site-header .spacer { flex: 1; }
+.header-text-white { color: rgba(255, 255, 255, 0.85); }
+.site-content { max-width: 1120px; margin: 24px auto; padding: 0 16px; }
+.feed-layout { background: #f0f2f5; }
+
+/* 广告位统一外观，替代散落在各 App.jsx 的内联色值 */
+.ad-banner-card { margin-bottom: 16px; background: #fafafa; }
+.ad-native-card { margin-bottom: 16px; border: 1px solid #91d5ff; background: #f0f7ff; }
+.ad-native-avatar { background: #1890ff; }
+.identity-ok { color: #52c41a; }
+.text-hint { color: #999; font-size: 12px; }
+
+@media (max-width: 768px) {
+  .site-header { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; gap: 8px 16px; }
+  .site-header .logo { font-size: 16px; }
+  .site-content { margin: 12px auto; padding: 0 8px; }
+}
