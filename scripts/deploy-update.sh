@@ -8,11 +8,13 @@ REPO="9527LYF/ad-puttinng-system"
 TMP_DIR="$HOME/.ad-system-update"
 ZIP="$TMP_DIR/latest.zip"
 
-# docker 命令可能需要 sudo（admin 用户）；探测一下用哪种
+# docker / 文件清理可能需要 sudo（admin 用户）；探测一下用哪种
 if sudo -n true 2>/dev/null; then
   DOCKER="sudo docker"
+  SUDO="sudo"
 else
   DOCKER="docker"
+  SUDO=""
 fi
 
 # 探测项目目录：① 环境变量手动指定 ② 容器 compose 标签 ③ 常见路径搜索
@@ -51,8 +53,8 @@ fi
 
 echo "==> [3/6] 备份旧目录并替换为新代码..."
 if [ -d "$APP_DIR" ]; then
-  rm -rf "$APP_DIR.bak"
-  mv "$APP_DIR" "$APP_DIR.bak"
+  $SUDO rm -rf "$APP_DIR.bak" || true
+  $SUDO mv "$APP_DIR" "$APP_DIR.bak"
 fi
 mkdir -p "$(dirname "$APP_DIR")"
 cp -r "$SRC" "$APP_DIR"
@@ -66,8 +68,8 @@ $DOCKER compose build 2>/dev/null || { echo "构建缓存异常，清理后重�
 $DOCKER compose up --build -d
 $DOCKER compose restart nginx
 
-echo "==> [6/6] 清理旧备份与临时文件..."
-rm -rf "$APP_DIR.bak" "$TMP_DIR"
+echo "==> [6/6] 清理旧备份与临时文件（失败不影响部署结果）..."
+$SUDO rm -rf "$APP_DIR.bak" "$TMP_DIR" || echo "⚠️  旧备份清理失败（多为 root 属主文件权限问题），可稍后手动 $SUDO rm -rf '$APP_DIR.bak'；不影响本次部署"
 
 echo ""
 echo "✅ 更新完成！查看状态：$DOCKER compose ps"
