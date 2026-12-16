@@ -63,6 +63,9 @@ services:
     environment:
       DB_URL: jdbc:postgresql://ecommerce-db:5432/ecommerce
       PLATFORM_URL: http://ad-platform:8082
+      LOG_DIR: /app/logs
+    volumes:
+      - ./logs/ecommerce:/app/logs
     ports:
       - "8081:8081"
 
@@ -73,6 +76,9 @@ services:
         condition: service_healthy
     environment:
       DB_URL: jdbc:postgresql://platform-db:5432/adplatform
+      LOG_DIR: /app/logs
+    volumes:
+      - ./logs/ad-platform:/app/logs
     ports:
       - "8082:8082"
 
@@ -84,6 +90,9 @@ services:
     environment:
       DB_URL: jdbc:postgresql://news-db:5432/newsmedia
       PLATFORM_URL: http://ad-platform:8082
+      LOG_DIR: /app/logs
+    volumes:
+      - ./logs/news-media:/app/logs
     ports:
       - "8083:8083"
 
@@ -95,6 +104,9 @@ services:
     environment:
       DB_URL: jdbc:postgresql://feed-db:5432/feedmedia
       PLATFORM_URL: http://ad-platform:8082
+      LOG_DIR: /app/logs
+    volumes:
+      - ./logs/feed-media:/app/logs
     ports:
       - "8084:8084"
 

@@ -3,6 +3,8 @@ package com.example.ecommerce.service;
 import com.example.ecommerce.config.CrossSiteClient;
 import com.example.ecommerce.entity.Ad;
 import com.example.ecommerce.repository.AdRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -17,6 +19,8 @@ import java.util.Map;
 
 @Service
 public class AdService {
+    private static final Logger log = LoggerFactory.getLogger(AdService.class);
+
     private final AdRepository adRepository;
     private final CrossSiteClient crossSiteClient;
     private final AdvertiserTokenProvider tokenProvider;
@@ -63,7 +67,7 @@ public class AdService {
                 adRepository.save(ad);
             }
         } catch (Exception e) {
-            System.err.println("提交广告到平台失败: " + e.getMessage());
+            log.warn("提交广告到平台失败: {}", e.getMessage());
         }
         return ad;
     }
@@ -87,7 +91,7 @@ public class AdService {
             }
             return result;
         } catch (Exception e) {
-            System.err.println("查询报表失败: " + e.getMessage());
+            log.warn("查询报表失败: {}", e.getMessage());
             return List.of();
         }
     }
@@ -119,7 +123,7 @@ public class AdService {
             }
             return updated;
         } catch (Exception e) {
-            System.err.println("同步广告状态失败: " + e.getMessage());
+            log.warn("同步广告状态失败: {}", e.getMessage());
             return 0;
         }
     }

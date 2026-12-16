@@ -5,6 +5,8 @@ import com.example.ecommerce.dto.BrowseReportRequest;
 import com.example.ecommerce.entity.BrowseEvent;
 import com.example.ecommerce.entity.Product;
 import com.example.ecommerce.repository.BrowseEventRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -15,6 +17,8 @@ import java.util.List;
 
 @Service
 public class BrowseService {
+    private static final Logger log = LoggerFactory.getLogger(BrowseService.class);
+
     private final BrowseEventRepository browseEventRepository;
     private final ProductService productService;
     private final CrossSiteClient crossSiteClient;
@@ -62,8 +66,8 @@ public class BrowseService {
                 browseEventRepository.save(event);
             }
         } catch (Exception e) {
-            // 平台暂不可用时保留本地事件，后续可补报；演示场景记录日志即可
-            System.err.println("上报浏览行为到平台失败: " + e.getMessage());
+            // 平台暂不可用时保留本地事件，后续可补报
+            log.warn("上报浏览行为到平台失败: {}", e.getMessage());
         }
         return event;
     }
