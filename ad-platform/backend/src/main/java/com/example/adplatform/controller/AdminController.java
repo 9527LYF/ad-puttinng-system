@@ -36,9 +36,31 @@ public class AdminController {
     }
 
     @GetMapping("/members")
-    public ResponseEntity<?> members(@RequestHeader(value = "X-Token", required = false) String token) {
+    public ResponseEntity<?> members(@RequestHeader(value = "X-Token", required = false) String token,
+                                     @RequestParam(required = false) String q,
+                                     @RequestParam(required = false) Integer page,
+                                     @RequestParam(required = false) Integer size) {
         if (!isAdmin(token)) return ResponseEntity.status(403).body(Map.of("error", "需要管理员权限"));
-        return ResponseEntity.ok(memberRepository.findAll());
+        List<Member> all = memberRepository.findAll();
+        if (q != null && !q.isBlank()) {
+            String needle = q.trim().toLowerCase();
+            all = all.stream().filter(m ->
+                (m.getName() != null && m.getName().toLowerCase().contains(needle)) ||
+                (m.getType() != null && m.getType().toLowerCase().contains(needle))
+            ).toList();
+        }
+        // 不传 page 时返回全量，兼容旧前端调用（只增不减）
+        if (page == null) return ResponseEntity.ok(all);
+        int p = Math.max(0, page);
+        int s = (size == null || size < 1) ? 10 : Math.min(size, 100);
+        int from = Math.min(p * s, all.size());
+        int to = Math.min(from + s, all.size());
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("content", all.subList(from, to));
+        result.put("total", all.size());
+        result.put("page", p);
+        result.put("size", s);
+        return ResponseEntity.ok(result);
     }
 
     @PostMapping("/members")
@@ -94,7 +116,17 @@ public class AdminController {
         if (!isAdmin(token)) return ResponseEntity.status(403).body(Map.of("error", "需要管理员权限"));
         String tag = String.valueOf(body.get("tag"));
         double weight = Double.parseDouble(String.valueOf(body.get("weight")));
-        interestService.setWeight(uid, tag, weight);
+        String operator = body.get("operator") == null ? null : String.valueOf(body.get("operator"));
+        String reason = body.get("reason") == null ? null : String.valueOf(body.get("reason"));
+        interestService.setWeight(uid, tag, weight, operator, reason);
         return ResponseEntity.ok(Map.of("ok", true, "uid", uid, "tag", tag, "weight", weight));
+    }
+
+    /** 新增：兴趣标签人工变更审计日志（只增接口，不影响原端点） */
+    @GetMapping("/users/{uid}/interests/audits")
+    public ResponseEntity<?> interestAudits(@RequestHeader(value = "X-Token", required = false) String token,
+                                            @PathVariable String uid) {
+        if (!isAdmin(token)) return ResponseEntity.status(403).body(Map.of("error", "需要管理员权限"));
+        return ResponseEntity.ok(interestService.audits(uid));
     }
 }

@@ -1,6 +1,8 @@
 package com.example.adplatform.service;
 
+import com.example.adplatform.entity.InterestAudit;
 import com.example.adplatform.entity.UserInterest;
+import com.example.adplatform.repository.InterestAuditRepository;
 import com.example.adplatform.repository.UserInterestRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,9 +12,11 @@ import java.util.List;
 @Service
 public class InterestService {
     private final UserInterestRepository repository;
+    private final InterestAuditRepository auditRepository;
 
-    public InterestService(UserInterestRepository repository) {
+    public InterestService(UserInterestRepository repository, InterestAuditRepository auditRepository) {
         this.repository = repository;
+        this.auditRepository = auditRepository;
     }
 
     @Transactional
@@ -22,8 +26,10 @@ public class InterestService {
             UserInterest interest = repository.findByPlatformUidAndTag(platformUid, tag).orElse(null);
             if (interest == null) {
                 interest = new UserInterest(platformUid, tag, 1.0);
+                interest.setSource("AUTO");
             } else {
                 interest.setWeight(interest.getWeight() + 1.0);
+                // 行为自动累加不覆盖人工校准来源：保持原有 MANUAL 标记
             }
             interest.setUpdatedAt(java.time.LocalDateTime.now());
             repository.save(interest);
@@ -38,15 +44,34 @@ public class InterestService {
         return repository.findAllByPlatformUid(platformUid);
     }
 
+    /** 管理员人工校准：保留原签名，额外标记 MANUAL 并写审计 */
     @Transactional
     public void setWeight(String platformUid, String tag, Double weight) {
+        setWeight(platformUid, tag, weight, "admin", null);
+    }
+
+    /** 管理员人工校准（带操作者与理由），供审计使用 */
+    @Transactional
+    public void setWeight(String platformUid, String tag, Double weight, String operator, String reason) {
         UserInterest interest = repository.findByPlatformUidAndTag(platformUid, tag).orElse(null);
+        String action;
+        Double oldWeight;
         if (interest == null) {
             interest = new UserInterest(platformUid, tag, weight);
+            oldWeight = 0.0;
+            action = "ADD";
         } else {
+            oldWeight = interest.getWeight();
             interest.setWeight(weight);
+            action = "UPDATE";
         }
+        interest.setSource("MANUAL");
         interest.setUpdatedAt(java.time.LocalDateTime.now());
         repository.save(interest);
+        auditRepository.save(new InterestAudit(platformUid, tag, oldWeight, weight, action, operator, reason));
+    }
+
+    public List<InterestAudit> audits(String platformUid) {
+        return auditRepository.findByPlatformUidOrderByCreatedAtDesc(platformUid);
     }
 }

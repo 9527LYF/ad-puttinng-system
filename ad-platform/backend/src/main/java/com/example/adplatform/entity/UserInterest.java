@@ -14,6 +14,9 @@ public class UserInterest {
     private String tag;
     private Double weight = 0.0;
     private LocalDateTime updatedAt = LocalDateTime.now();
+    // 标签来源：AUTO=行为自动采集，MANUAL=管理员人工校准。旧数据为 null 时按 AUTO 处理。
+    @Column(name = "source")
+    private String source = "AUTO";
 
     public UserInterest() {}
 
@@ -33,4 +36,6 @@ public class UserInterest {
     public void setWeight(Double weight) { this.weight = weight; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public String getSource() { return source == null ? "AUTO" : source; }
+    public void setSource(String source) { this.source = source; }
 }

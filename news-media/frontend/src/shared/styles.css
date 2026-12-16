@@ -20,6 +20,7 @@ body {
 .ad-native-avatar { background: #1890ff; }
 .identity-ok { color: #52c41a; }
 .text-hint { color: #999; font-size: 12px; }
+.chart-axis { display: flex; justify-content: space-between; color: #999; font-size: 11px; }
 
 @media (max-width: 768px) {
   .site-header { height: auto; min-height: 56px; flex-wrap: wrap; padding: 8px 12px; gap: 8px 16px; }
