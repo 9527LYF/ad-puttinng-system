@@ -27,8 +27,15 @@ public class BrowseController {
         return ResponseEntity.ok(Map.of("ok", true, "eventId", event.getId(), "synced", event.getSynced()));
     }
 
+    /**
+     * 浏览历史：新增 page/size，不传 page 时返回全量 List（兼容旧调用）。
+     */
     @GetMapping("/browse/history")
-    public Object history(@RequestParam(defaultValue = "U001") String uid) {
-        return browseService.history(uid);
+    public Object history(@RequestParam(defaultValue = "U001") String uid,
+                          @RequestParam(required = false) Integer page,
+                          @RequestParam(required = false) Integer size) {
+        if (page == null) return browseService.history(uid);
+        int s = (size == null || size < 1) ? 10 : Math.min(size, 100);
+        return browseService.historyPage(uid, page, s);
     }
 }

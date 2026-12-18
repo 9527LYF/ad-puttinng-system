@@ -40,6 +40,17 @@ body[data-site="ecommerce"] .detail-media {
 }
 body[data-site="ecommerce"] .detail-media img { width: 100%; height: 100%; object-fit: cover; }
 body[data-site="ecommerce"] .detail-price { font-family: var(--font-mono); font-size: 34px; color: var(--brand); margin: 12px 0; }
+body[data-site="ecommerce"] .mag-pagination {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line);
+  font-family: var(--font-mono); font-size: 12px;
+}
+body[data-site="ecommerce"] .upload-progress {
+  height: 4px; background: var(--line); border-radius: 2px; overflow: hidden;
+}
+body[data-site="ecommerce"] .upload-progress span {
+  display: block; height: 100%; background: var(--brand); transition: width .2s ease;
+}
 @media (max-width: 768px) {
   body[data-site="ecommerce"] .mag-head { flex-direction: column; align-items: stretch; }
   body[data-site="ecommerce"] .mag-title { font-size: 30px !important; }

@@ -13,6 +13,11 @@ public class Product {
     private String tags;
     private Double price;
     private String imageUrl;
+    /** 商品详情：品牌 / 描述 / 销量（ddl-auto:update 追加列，向后兼容） */
+    private String brand;
+    @Column(length = 2000)
+    private String description;
+    private Integer sales;
 
     public Product() {}
 
@@ -22,6 +27,14 @@ public class Product {
         this.tags = tags;
         this.price = price;
         this.imageUrl = imageUrl;
+    }
+
+    public Product(String name, String category, String tags, Double price, String imageUrl,
+                   String brand, String description, Integer sales) {
+        this(name, category, tags, price, imageUrl);
+        this.brand = brand;
+        this.description = description;
+        this.sales = sales;
     }
 
     public Long getId() { return id; }
@@ -36,4 +49,10 @@ public class Product {
     public void setPrice(Double price) { this.price = price; }
     public String getImageUrl() { return imageUrl; }
     public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
+    public String getBrand() { return brand; }
+    public void setBrand(String brand) { this.brand = brand; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+    public Integer getSales() { return sales; }
+    public void setSales(Integer sales) { this.sales = sales; }
 }

@@ -199,3 +199,13 @@
 - **验证**：四站 `npm run build` 退出码 0；共享源与四站副本 `cmp` 一致；四站浏览器 L0 实测——平台管理员登录/会员/兴趣页、新闻与信息流注册登录+内容、商城商家/消费者双视图均正常，四站 console error 均为 0；390px 移动视口下信息流与商城单列重排、无横向溢出；`data-site` 注入与站点选择器均在构建产物中；内联色值 grep 为 0、`localStorage.clear()` 为 0。
 - **口径说明**：本轮为纯前端视觉改造，未触碰任何后端接口、数据库、R1–R13 契约；视觉已由我用内置浏览器逐站实测（非仅静态自查）。线上未验。
 - **回滚**：异常时 `git revert <本轮提交>`；均为前端资源变更，无 DB 变更。
+
+### 第 3 期 · 电商站生产化 —— 已完成（本轮工作树，提交待填）
+
+- **后端（只增不减）**：`Product` 追加 `brand/description/sales` 详情列（`ddl-auto:update`，`seed()` 对老库仅填空不覆盖）；`GET /api/products` 新增 `q/category/tag/minPrice/maxPrice/sort/page/size` 过滤排序分页 + `GET /api/products/categories`；新增 `GET /api/ads` 的 `status/page/size`、`GET /api/browse/history` 的 `page/size`——三者不传 `page` 时仍返回全量 List，旧调用兼容。素材上传加服务端类型白名单（jpg/png/gif/webp/bmp）+ 5MB 大小校验 + 安全文件名（防路径穿越）+ `MaxUploadSizeExceededException` 友好 413。nginx 两处 server 加 `client_max_body_size 6m`，让 ≤5MB 上传真正可达后端并由后端给友好错误。
+- **前端**：消费者商品页改服务端搜索/分类/价格区间/排序/分页（骨架屏 Skeleton + ErrorState 三态）、图片 `loading=lazy` + onError 显示品类占位、卡片 `role=button/tabIndex/onKeyDown` 键盘可达、详情页补品牌/描述/销量；商家广告页改服务端状态筛选+分页、表单完整校验（标题≤60、标签 1–10 个且单个≤20 字、预算 1–1,000,000、出价 0.1–10,000）、上传进度条+前后端双重类型/大小白名单。
+- **验证**：`mvn package` + 四站 `npm run build` + `docker compose config --quiet` 退出码 0；共享源与四站副本 `cmp` 一致。真实 HTTP：商品过滤/价格区间排序/分页/分类字典返回正确 Body、无 page 旧调用返回 List；广告分页与浏览历史分页返回 `{content,total,page,size}`；上传非图 400、超限 413、合法图 200。浏览器 L0：搜索"手机"从 8 件收敛到 1 件（服务端）、详情上报浏览写入 `uid=U003 synced=true`（token 决定 uid，无手选）、商家表单/状态筛选/分页表格渲染正常，console error 0。主链：news/feed 用带签名 token 请求广告返回 `identifiedBy=token, uid=U003, matchReason=兴趣标签: 户外`，R1/R9 未破。
+- **环境插曲（披露）**：本地 Docker 守护进程在构建中重启导致容器短暂全停、`docker compose build` 重新拉取 43MB 基础镜像时网络极慢（~30KB/s）；已用 `docker compose up -d` 恢复全栈，并把本地 `mvn package` 产出的 jar `docker cp` 进 ecommerce 容器重启完成实测。**未做完整镜像重建**，但源码层构建层全部通过；线上部署走正常 codeload 构建不受此本地网络问题影响。
+- **已知限制**：完整镜像 `docker build` 未在本地跑完（基础镜像拉取网络问题）；线上未验。缺口类型：环境网络。
+- **回滚**：异常时 `git revert <本轮提交>`；新增列为向后兼容追加，不删列；若需撤列用备份库而非 `down -v`。
+- **下一期**：第 4 期 · 新闻站生产化。

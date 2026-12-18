@@ -76,6 +76,14 @@ public class AdService {
         return adRepository.findAll();
     }
 
+    /** 按状态筛选广告列表（status 为空/ALL 时返回全部） */
+    public List<Ad> list(String status) {
+        List<Ad> all = adRepository.findAll();
+        if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status)) return all;
+        String needle = status.trim().toUpperCase();
+        return all.stream().filter(a -> needle.equals(a.getStatus())).toList();
+    }
+
     public List<Map<String, Object>> report() {
         String token = tokenProvider.token();
         try {

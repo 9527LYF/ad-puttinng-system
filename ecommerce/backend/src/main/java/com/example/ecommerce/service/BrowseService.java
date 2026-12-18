@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class BrowseService {
@@ -79,5 +80,20 @@ public class BrowseService {
 
     public List<BrowseEvent> history(String platformUid) {
         return browseEventRepository.findByPlatformUidOrderByCreatedAtDesc(platformUid);
+    }
+
+    /** 分页浏览历史：page<0 视为 0；size 限定 1..100 */
+    public Map<String, Object> historyPage(String platformUid, int page, int size) {
+        List<BrowseEvent> all = history(platformUid);
+        int p = Math.max(0, page);
+        int s = Math.max(1, Math.min(size, 100));
+        int from = Math.min(p * s, all.size());
+        int to = Math.min(from + s, all.size());
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("content", all.subList(from, to));
+        result.put("total", all.size());
+        result.put("page", p);
+        result.put("size", s);
+        return result;
     }
 }
