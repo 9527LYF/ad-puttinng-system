@@ -209,3 +209,9 @@
 - **已知限制**：完整镜像 `docker build` 未在本地跑完（基础镜像拉取网络问题）；线上未验。缺口类型：环境网络。
 - **回滚**：异常时 `git revert <本轮提交>`；新增列为向后兼容追加，不删列；若需撤列用备份库而非 `down -v`。
 - **下一期**：第 4 期 · 新闻站生产化。
+
+### 第 3 期补充 · 商品真实实拍图 —— 已完成（本轮工作树，提交待填）
+
+- **改动**：用图片搜索找来 8 张真实商品图（手机/笔记本/耳机/床品/咖啡/登山包/手表/文学书），ffmpeg 统一压到 ≤800px（共 232KB），存入 `ecommerce/frontend/public/products/`（Vite 构建期随静态资源复制到 static，Docker `COPY frontend/` 自动带上）。`ProductService` 的 `imageFor(name)` 按商品名映射相对路径（同时适配 `/shop/` 与 `shop.` 子域名），seed 与 `backfill()` 均补 `imageUrl`（仅填空，不覆盖已有值）。
+- **验证**：jar 含 8 张图；8 个 imageUrl 全部回填；`/shop/products/*.webp|jpg|png` 均返回 200 + 正确 MIME；浏览器消费者视图 8 件商品卡片全部显示实拍图，详情页图片正常，console error 0；搜索图临时目录已清理，不入库。
+- **回滚**：`git revert` 即撤；图片为静态资源，无 DB 结构变更。

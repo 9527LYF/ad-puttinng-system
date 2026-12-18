@@ -19,6 +19,20 @@ public class ProductService {
         this.productRepository = productRepository;
     }
 
+    /** 商品实拍图，放在前端 public/products/，构建期随静态资源发布；相对路径同时适配 /shop/ 与 shop.子域名 */
+    private static String imageFor(String name) {
+        if (name == null) return null;
+        if (name.contains("手机")) return "products/1-phone.webp";
+        if (name.contains("笔记本")) return "products/2-laptop.png";
+        if (name.contains("耳机")) return "products/3-earbuds.jpg";
+        if (name.contains("四件套")) return "products/4-bedding.webp";
+        if (name.contains("咖啡")) return "products/5-coffee.webp";
+        if (name.contains("背包")) return "products/6-backpack.jpg";
+        if (name.contains("手表")) return "products/7-watch.jpg";
+        if (name.contains("小说") || name.contains("Literary") || name.contains("图书")) return "products/8-books.jpg";
+        return null;
+    }
+
     @PostConstruct
     public void seed() {
         if (productRepository.count() > 0) {
@@ -26,33 +40,36 @@ public class ProductService {
             return;
         }
         productRepository.saveAll(List.of(
-            new Product("旗舰智能手机 Pro", "数码", "手机,数码,拍照", 4999.0, null,
+            new Product("旗舰智能手机 Pro", "数码", "手机,数码,拍照", 4999.0, imageFor("旗舰智能手机 Pro"),
                 "NOVA", "6.7 英寸全面屏、旗舰影像系统与全天续航，适合重度拍照与移动办公用户。", 2380),
-            new Product("轻薄笔记本电脑", "数码", "电脑,数码,办公", 6999.0, null,
+            new Product("轻薄笔记本电脑", "数码", "电脑,数码,办公", 6999.0, imageFor("轻薄笔记本电脑"),
                 "NOVA", "1.2kg 轻薄机身，高性能处理器与长续航，办公与创作兼顾。", 1246),
-            new Product("无线蓝牙耳机", "数码", "耳机,数码,音乐", 899.0, null,
+            new Product("无线蓝牙耳机", "数码", "耳机,数码,音乐", 899.0, imageFor("无线蓝牙耳机"),
                 "SoundAir", "主动降噪，通透模式，单次续航 8 小时，通勤与运动皆宜。", 5820),
-            new Product("纯棉家居四件套", "家居", "床品,家居,舒适", 399.0, null),
-            new Product("手冲咖啡豆 500g", "食品", "咖啡,食品,饮品", 89.0, null,
+            new Product("纯棉家居四件套", "家居", "床品,家居,舒适", 399.0, imageFor("纯棉家居四件套")),
+            new Product("手冲咖啡豆 500g", "食品", "咖啡,食品,饮品", 89.0, imageFor("手冲咖啡豆 500g"),
                 "山野烘焙", "中浅烘焙，花果香气明显，适合手冲与意式浓缩。", 9230),
-            new Product("户外登山背包", "运动", "户外,运动,旅行", 459.0, null,
+            new Product("户外登山背包", "运动", "户外,运动,旅行", 459.0, imageFor("户外登山背包"),
                 "TrailOne", "45L 大容量，透气背负系统，防泼水面料，适合多日徒步。", 3120),
-            new Product("智能运动手表", "数码", "手表,数码,健康", 1299.0, null,
+            new Product("智能运动手表", "数码", "手表,数码,健康", 1299.0, imageFor("智能运动手表"),
                 "NOVA", "全天心率与血氧监测，100+ 运动模式，GPS 双频定位。", 4680),
-            new Product("经典 Literary 小说集", "图书", "文学,图书,阅读", 68.0, null,
+            new Product("经典 Literary 小说集", "图书", "文学,图书,阅读", 68.0, imageFor("经典 Literary 小说集"),
                 "知行书局", "收录多篇经典短篇，装帧考究，适合通勤与睡前阅读。", 1540)
         ));
     }
 
-    /** 老库已存在时补齐新增详情列，仅填空值，不覆盖已有数据 */
+    /** 老库已存在时补齐新增详情列与实拍图，仅填空值，不覆盖已有数据 */
     private void backfill() {
         for (Product p : productRepository.findAll()) {
-            if (p.getDescription() == null || p.getBrand() == null || p.getSales() == null) {
-                if (p.getDescription() == null) p.setDescription(p.getName() + "——精选好物，品质保障，欢迎选购。");
-                if (p.getBrand() == null) p.setBrand("精选");
-                if (p.getSales() == null) p.setSales(0);
-                productRepository.save(p);
+            boolean changed = false;
+            if (p.getDescription() == null) { p.setDescription(p.getName() + "——精选好物，品质保障，欢迎选购。"); changed = true; }
+            if (p.getBrand() == null) { p.setBrand("精选"); changed = true; }
+            if (p.getSales() == null) { p.setSales(0); changed = true; }
+            if (p.getImageUrl() == null || p.getImageUrl().isBlank()) {
+                String img = imageFor(p.getName());
+                if (img != null) { p.setImageUrl(img); changed = true; }
             }
+            if (changed) productRepository.save(p);
         }
     }
 
