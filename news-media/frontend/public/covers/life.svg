@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <rect width="640" height="360" fill="#efe9dd"/>
+  <circle cx="320" cy="185" r="120" fill="#ded5c4"/>
+  <path d="M250 200a70 70 0 0 1 140 0z" fill="#6b543c"/>
+  <rect x="240" y="200" width="160" height="60" rx="4" fill="#f6f1e7" stroke="#6b543c" stroke-width="2"/>
+  <path d="M400 215q30 0 30 18t-30 18" fill="none" stroke="#6b543c" stroke-width="4"/>
+  <text x="32" y="52" fill="#4a3f2f" font-family="Georgia,serif" font-size="20" letter-spacing="4">LIFESTYLE</text>
+  <text x="600" y="338" fill="#8a7f6b" font-family="Georgia,serif" font-size="14" text-anchor="end">图 / 本刊资料</text>
+</svg>

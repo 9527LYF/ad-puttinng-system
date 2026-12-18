@@ -1,53 +1,136 @@
 import React, { useEffect, useState } from 'react'
-import { Layout, Typography, Card, List, Tag, Space, Image, Spin, Empty, Divider } from 'antd'
+import {
+  Layout, Typography, Card, List, Tag, Space, Image, Skeleton, Empty, Divider,
+  Button, Select, Input, Segmented, message, Modal, Alert,
+} from 'antd'
 import axios from 'axios'
 import IdentityLogin, { getToken, LoginPrompt } from './IdentityLogin'
+import { ErrorState } from './shared'
 
 const { Header, Content } = Layout
 const { Title, Text, Paragraph } = Typography
 
+const fmtTime = (v) => {
+  if (!v) return ''
+  const d = new Date(v)
+  return isNaN(d.getTime()) ? String(v) : d.toLocaleString('zh-CN', {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  })
+}
+
+/** 广告位：明确「广告」标识、素材加载兜底、曝光/点击上报失败可提示 */
 function AdBanner({ uid, token }) {
   const [ad, setAd] = useState(null)
+  const [imgBroken, setImgBroken] = useState(false)
+  const [reported, setReported] = useState(false)
+
   useEffect(() => {
+    setImgBroken(false)
+    setReported(false)
     axios.get('api/ads/serve', { params: { uid, token } }).then(r => {
       const a = r.data.ad
-      setAd(a)
+      setAd(a && a.adId ? a : null)
       if (a && a.adId) {
-        axios.post('api/events/impression', { adId: a.adId, uid, slotId: 'news-banner-1' }).catch(() => {})
+        axios.post('api/events/impression', { adId: a.adId, uid, slotId: 'news-banner-1' })
+          .catch(() => message.warning('曝光上报暂不可用，已本地记录'))
       }
-    }).catch(() => {})
+    }).catch(() => setAd(null))
   }, [uid, token])
-  if (!ad || !ad.creativeUrl) return null
+
+  if (!ad) return null
+
   const onAdClick = () => {
-    axios.post('api/events/click', { adId: ad.adId, uid, slotId: 'news-banner-1' }).catch(() => {})
+    if (reported) return
+    setReported(true)
+    axios.post('api/events/click', { adId: ad.adId, uid, slotId: 'news-banner-1' })
+      .then(() => message.success('已记录点击'))
+      .catch(() => message.warning('点击上报暂不可用，已本地记录'))
   }
+
   return (
-    <Card className="news-ad" size="small" onClick={onAdClick} hoverable>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-        <div style={{ flex: 1 }}>
-          <Text type="secondary" style={{ fontFamily: 'var(--font-mono)', fontSize: 10, letterSpacing: '.1em' }}>SPONSORED · 商业资讯</Text>
+    <Card className="news-ad" size="small" onClick={onAdClick} hoverable role="button" tabIndex={0}
+      aria-label={`广告：${ad.title}`}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAdClick() } }}>
+      <div className="news-ad-inner">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <Text className="news-ad-label">广告 · SPONSORED</Text>
           <div className="news-title" style={{ fontSize: 18, margin: '4px 0' }}>{ad.title}</div>
           <Paragraph type="secondary" style={{ fontSize: 12, margin: 0 }}>{ad.matchReason}</Paragraph>
         </div>
-        {ad.creativeUrl.startsWith('data:image/svg')
-          ? <img alt={ad.title} src={ad.creativeUrl} style={{ width: 140, height: 70, objectFit: 'cover' }} />
-          : <Image src={ad.creativeUrl} alt={ad.title} width={140} style={{ maxHeight: 70 }} />}
+        {ad.creativeUrl && !imgBroken
+          ? <img alt={ad.title} src={ad.creativeUrl} className="news-ad-img" onError={() => setImgBroken(true)} />
+          : <div className="news-ad-img news-ad-img-fallback">商业资讯</div>}
       </div>
     </Card>
   )
 }
 
+function NewsItem({ item, index, onOpen }) {
+  const [coverBroken, setCoverBroken] = useState(false)
+  return (
+    <List.Item className="news-item">
+      <div className="news-item-row" role="button" tabIndex={0}
+        aria-label={`阅读全文：${item.title}`}
+        onClick={() => onOpen(item)}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(item) } }}>
+        <div className="news-item-cover">
+          {item.coverUrl && !coverBroken
+            ? <img alt="" src={item.coverUrl} loading="lazy" onError={() => setCoverBroken(true)} />
+            : <div className="news-cover-fallback">{item.source || '本刊'}</div>}
+        </div>
+        <div className="news-item-body">
+          <div className="news-title" style={{ fontSize: 21, lineHeight: 1.4 }}>{item.title}</div>
+          <Paragraph type="secondary" ellipsis={{ rows: 2 }} style={{ margin: '8px 0' }}>{item.summary}</Paragraph>
+          <Space size={8} wrap className="news-meta">
+            <Text type="secondary" className="news-mono">NO.{String(index + 1).padStart(2, '0')}</Text>
+            <Text type="secondary" className="news-mono">{fmtTime(item.publishedAt)}</Text>
+            <Text type="secondary">作者 {item.author || '编辑部'}</Text>
+            <Text type="secondary">来源 {item.source || '本刊'}</Text>
+            <Text type="secondary">阅读 {item.views ?? 0}</Text>
+          </Space>
+          <Space size={4} wrap style={{ marginTop: 8 }}>
+            {(item.tags || '').split(',').filter(Boolean).map(t => <Tag key={t}>{t}</Tag>)}
+          </Space>
+        </div>
+      </div>
+    </List.Item>
+  )
+}
+
 export default function App() {
   const [contents, setContents] = useState([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [q, setQ] = useState('')
+  const [category, setCategory] = useState('全部')
+  const [categories, setCategories] = useState(['全部'])
+  const [page, setPage] = useState(0)
+  const [size, setSize] = useState(5)
+  const [detail, setDetail] = useState(null)
   const [token, setToken] = useState(() => getToken('news_token'))
   const [me, setMe] = useState(null)
   const effectiveUid = me ? me.uid : ''
 
   useEffect(() => {
-    axios.get('api/content').then(r => setContents(r.data)).catch(() => {}).finally(() => setLoading(false))
+    axios.get('api/content/categories').then(r => setCategories(['全部', ...(r.data || [])])).catch(() => {})
   }, [])
 
+  const load = () => {
+    setLoading(true)
+    setError(null)
+    axios.get('api/content', { params: {
+      q: q || undefined,
+      category: category === '全部' ? undefined : category,
+      page, size,
+    } })
+      .then(r => { setContents(r.data?.content || []); setTotal(r.data?.total || 0) })
+      .catch(() => setError('加载新闻失败，请重试'))
+      .finally(() => setLoading(false))
+  }
+  useEffect(() => { load() }, [q, category, page, size])
+
+  const resetPage = (setter) => (value) => { setter(value); setPage(0) }
   const today = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
 
   return (
@@ -67,25 +150,55 @@ export default function App() {
           </div>
           <AdBanner uid={effectiveUid} token={token} />
           <Divider orientation="left" plain style={{ fontFamily: 'var(--font-serif)', fontSize: 20, marginTop: 28 }}>今日要闻</Divider>
-          {loading ? <div style={{ textAlign: 'center', padding: 40 }}><Spin /></div> : contents.length === 0 ? <Empty description="暂无新闻" /> : (
-            <List
-              dataSource={contents}
-              renderItem={(item, i) => (
-                <List.Item className="news-item">
-                  <div>
-                    <div className="news-title" style={{ fontSize: 22, lineHeight: 1.4 }}>{item.title}</div>
-                    <Paragraph type="secondary" style={{ margin: '8px 0' }}>{item.summary}</Paragraph>
-                    <Space size={4}>
-                      <Text type="secondary" style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>NO.{String(i + 1).padStart(2, '0')}</Text>
-                      {(item.tags || '').split(',').filter(Boolean).map(t => <Tag key={t}>{t}</Tag>)}
-                    </Space>
-                  </div>
-                </List.Item>
-              )}
-            />
-          )}
+
+          <div className="news-filters">
+            <Input placeholder="搜索标题 / 标签 / 作者" value={q} onChange={e => resetPage(setQ)(e.target.value)} allowClear style={{ width: 240 }} />
+            <Segmented value={category} onChange={resetPage(setCategory)} options={categories} />
+          </div>
+
+          {error ? <ErrorState message={error} onRetry={load} />
+            : loading ? (
+              <div className="news-skeleton">
+                {Array.from({ length: 3 }).map((_, i) => <Card key={i} style={{ marginBottom: 12 }}><Skeleton active avatar paragraph={{ rows: 3 }} /></Card>)}
+              </div>
+            )
+            : contents.length === 0 ? <Empty description="没有匹配的新闻，试试放宽筛选条件" />
+            : (
+              <>
+                <List dataSource={contents} renderItem={(item, i) => <NewsItem item={item} index={i} onOpen={setDetail} />} />
+                <div className="news-pagination">
+                  <Text type="secondary">共 {total} 篇报道</Text>
+                  <Select value={size} onChange={v => { setSize(v); setPage(0) }} style={{ width: 110 }}
+                    options={[{ value: 5, label: '5 / 页' }, { value: 10, label: '10 / 页' }, { value: 20, label: '20 / 页' }]} />
+                  <Button disabled={page <= 0} onClick={() => setPage(p => p - 1)}>上一版</Button>
+                  <Text>{page + 1} / {Math.max(1, Math.ceil(total / size))}</Text>
+                  <Button disabled={(page + 1) * size >= total} onClick={() => setPage(p => p + 1)}>下一版</Button>
+                </div>
+              </>
+            )}
         </>}
       </Content>
+
+      <Modal title={null} open={!!detail} onCancel={() => setDetail(null)} footer={null} width={720}
+        className="news-detail-modal">
+        {detail && <>
+          <div className="mag-kicker" style={{ marginBottom: 8 }}>THE DAILY BRIEF · 全文报道</div>
+          <Title level={2} className="news-title">{detail.title}</Title>
+          <div className="news-meta">
+            <Text type="secondary" className="news-mono">{fmtTime(detail.publishedAt)}</Text>
+            <Text type="secondary">作者 {detail.author || '编辑部'}</Text>
+            <Text type="secondary">来源 {detail.source || '本刊'}</Text>
+            <Text type="secondary">阅读 {detail.views ?? 0}</Text>
+          </div>
+          <Divider style={{ margin: '16px 0' }} />
+          {(detail.body || '').split(/\n+/).filter(Boolean).map((para, i) => (
+            <Paragraph key={i} className="news-body-p">{para}</Paragraph>
+          ))}
+          <Space size={4} wrap style={{ marginTop: 12 }}>
+            {(detail.tags || '').split(',').filter(Boolean).map(t => <Tag key={t}>{t}</Tag>)}
+          </Space>
+        </>}
+      </Modal>
     </Layout>
   )
 }

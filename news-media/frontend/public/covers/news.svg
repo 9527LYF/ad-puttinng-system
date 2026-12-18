@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <rect width="640" height="360" fill="#efece4"/>
+  <g fill="#b9b3a6">
+    <rect x="40" y="70" width="560" height="16" rx="2"/>
+    <rect x="40" y="100" width="520" height="10" rx="2"/>
+    <rect x="40" y="118" width="540" height="10" rx="2"/>
+    <rect x="40" y="160" width="260" height="120" rx="3"/>
+  </g>
+  <g fill="#cfc9ba">
+    <rect x="320" y="160" width="280" height="10" rx="2"/>
+    <rect x="320" y="180" width="280" height="10" rx="2"/>
+    <rect x="320" y="200" width="240" height="10" rx="2"/>
+    <rect x="320" y="220" width="270" height="10" rx="2"/>
+    <rect x="320" y="240" width="200" height="10" rx="2"/>
+  </g>
+  <text x="32" y="52" fill="#4a453c" font-family="Georgia,serif" font-size="20" letter-spacing="4">THE DAILY BRIEF</text>
+</svg>

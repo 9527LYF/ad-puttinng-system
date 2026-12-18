@@ -210,8 +210,19 @@
 - **回滚**：异常时 `git revert <本轮提交>`；新增列为向后兼容追加，不删列；若需撤列用备份库而非 `down -v`。
 - **下一期**：第 4 期 · 新闻站生产化。
 
-### 第 3 期补充 · 商品真实实拍图 —— 已完成（本轮工作树，提交待填）
+### 第 3 期补充 · 商品真实实拍图 —— 已完成（提交 `9277b97`）
 
 - **改动**：用图片搜索找来 8 张真实商品图（手机/笔记本/耳机/床品/咖啡/登山包/手表/文学书），ffmpeg 统一压到 ≤800px（共 232KB），存入 `ecommerce/frontend/public/products/`（Vite 构建期随静态资源复制到 static，Docker `COPY frontend/` 自动带上）。`ProductService` 的 `imageFor(name)` 按商品名映射相对路径（同时适配 `/shop/` 与 `shop.` 子域名），seed 与 `backfill()` 均补 `imageUrl`（仅填空，不覆盖已有值）。
 - **验证**：jar 含 8 张图；8 个 imageUrl 全部回填；`/shop/products/*.webp|jpg|png` 均返回 200 + 正确 MIME；浏览器消费者视图 8 件商品卡片全部显示实拍图，详情页图片正常，console error 0；搜索图临时目录已清理，不入库。
 - **回滚**：`git revert` 即撤；图片为静态资源，无 DB 结构变更。
+
+### 第 4 期 · 新闻站生产化 —— 已完成（本轮工作树，提交待填）
+
+- **后端（只增不减）**：`Content` 追加 `body/coverUrl/author/source/publishedAt/views` 列（`ddl-auto:update`，`SeedData` 对老库仅填空不覆盖）；`GET /api/content` 新增 `q/category/page/size`（关键词匹配标题/摘要/标签/作者，分类按 tags 过滤，按发布时间倒序），不传 `page` 返回全量 List 兼容旧调用；新增 `GET /api/content/categories`。seed 扩充为 4 篇带完整正文/作者/来源/时间的报道，老库 backfill 按标签补题材匹配封面。
+- **前端**：新闻门户化——内容列表骨架屏/空态/错误态、关键词搜索、分类 Segmented、分页、封面/作者/来源/时间/阅读数展示、全文 Modal（键盘可达）、封面与广告素材 `onError` 兜底；广告位明确「广告 · SPONSORED」标识与 `matchReason`，曝光/点击上报失败可提示（不再静默吞），键盘可达；窄屏报头字号收敛、文章行转列、筛选控件纵向堆叠。
+- **本地封面**：5 张自绘编辑风 SVG（tech/laptop/life/outdoor/news）放 `public/covers/`，构建期入静态资源，无外部依赖、无内联色值。
+- **验证**：`mvn package` + `npm run build` + `docker compose config --quiet` 退出码 0；共享源与四站副本 `cmp` 一致；真实 HTTP——内容分页/关键词(咖啡→1)/分类(数码→2)/分类字典/无 page 旧调用/封面 SVG 均正确；浏览器 L0——报头/广告位/文章列表/全文 Modal/键盘可达正常、console error 0；390px 宽 `scrollWidth==innerWidth` 无横向溢出、报头 28px、文章行转列。
+- **主链（R1/R9/R10）**：news 带签名 token 请求广告返回 `identifiedBy=token, uid=U003, matchReason=兴趣标签: 户外`；经 news 代理上报一次曝光+一次点击后，平台 `report/ads` 中 ad5 曝光 15→16、点击 0→1；重放同 `requestId` 返回 `DUPLICATE`（幂等生效）。计费与幂等主链未破。
+- **已知限制**：线上未验；本地 DB 为老库，正文为 backfill 占位文案（新库 seed 为完整正文）。
+- **回滚**：`git revert` 即撤；新增列向后兼容，不删列。
+- **下一期**：第 5 期 · 信息流站生产化 + 全站联调收尾。

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <rect width="640" height="360" fill="#dfe6e2"/>
+  <path d="M0 280L180 120L320 250L450 100L640 280V360H0Z" fill="#9fb3a8"/>
+  <path d="M0 320L200 200L360 300L520 180L640 300V360H0Z" fill="#6f8a7c"/>
+  <circle cx="520" cy="80" r="36" fill="#e8d9a8"/>
+  <text x="32" y="52" fill="#3b5448" font-family="Georgia,serif" font-size="20" letter-spacing="4">OUTDOORS</text>
+  <text x="600" y="338" fill="#5a6f62" font-family="Georgia,serif" font-size="14" text-anchor="end">图 / 本刊资料</text>
+</svg>

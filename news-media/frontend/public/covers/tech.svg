@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <rect width="640" height="360" fill="#1e2a3a"/>
+  <g stroke="#5b7fa6" stroke-width="1" opacity=".35">
+    <path d="M0 60H640M0 120H640M0 180H640M0 240H640M0 300H640"/>
+    <path d="M80 0V360M160 0V360M240 0V360M320 0V360M400 0V360M480 0V360M560 0V360"/>
+  </g>
+  <rect x="250" y="70" width="140" height="220" rx="16" fill="#0e1620" stroke="#8fb3d9" stroke-width="3"/>
+  <rect x="260" y="84" width="120" height="190" rx="8" fill="#243a52"/>
+  <circle cx="320" cy="300" r="6" fill="#5b7fa6"/>
+  <text x="32" y="52" fill="#8fb3d9" font-family="Georgia,serif" font-size="20" letter-spacing="4">TECHNOLOGY</text>
+  <text x="600" y="338" fill="#5b7fa6" font-family="Georgia,serif" font-size="14" text-anchor="end">图 / 本刊资料</text>
+</svg>
