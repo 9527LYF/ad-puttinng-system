@@ -14,6 +14,7 @@
   --muted: #6b7280;
   --line: #e7e9ee;
   --brand: #1677ff;
+  --accent: #1677ff;
   --brand-soft: rgba(22, 119, 255, .10);
   --header-bg: #0e1726;
   --header-ink: #f3f6fb;
@@ -59,6 +60,8 @@ body {
   max-width: 1180px;
   margin: 28px auto;
   padding: 0 16px;
+  width: 100%;
+  min-width: 0; /* flex 子项默认 min-width:auto 会被内部宽内容撑破，显式归零才能响应式收缩 */
 }
 
 /* ---------- 通用小组件 ---------- */
@@ -126,6 +129,7 @@ body[data-site="feed"] {
   --muted: #7b879b;
   --line: #dfe5ef;
   --brand: #6d5efc;
+  --accent: #ec4899;
   --brand-soft: rgba(109, 94, 252, .10);
   --header-bg: #ffffff;
   --header-ink: #273043;

@@ -144,6 +144,25 @@ body[data-site="feed"] .feed-actions {
   padding-top: 8px; border-top: 1px solid var(--line);
 }
 body[data-site="feed"] .feed-actions .ant-btn { color: var(--muted); }
+body[data-site="feed"] .feed-filters { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; max-width: 100%; }
+body[data-site="feed"] .feed-tag-filter { max-width: 100%; overflow-x: auto; }
+body[data-site="feed"] .feed-tag-filter .ant-segmented-group { flex-wrap: nowrap; }
+body[data-site="feed"] .feed-ad-inner { display: flex; gap: 12px; align-items: flex-start; }
+body[data-site="feed"] .feed-ad-body { flex: 1; min-width: 0; }
+body[data-site="feed"] .feed-ad-badge { margin: 0 !important; }
+body[data-site="feed"] .feed-ad-img-fallback {
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, rgba(109,94,252,.12), rgba(236,72,153,.1));
+  color: var(--muted); font-size: 13px;
+}
+body[data-site="feed"] .feed-cover { width: 100%; max-width: 480px; height: 180px; object-fit: cover; border-radius: 10px; margin-top: 10px; display: block; }
+body[data-site="feed"] .feed-time { font-size: 12px; font-weight: 400; }
+body[data-site="feed"] .feed-pagination {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+body[data-site="feed"] .feed-skeleton { padding: 8px 0; }
 
 /* ================= 广告平台：深色数据驾驶舱 ================= */
 body[data-site="platform"] .dash-card { position: relative; overflow: hidden; }

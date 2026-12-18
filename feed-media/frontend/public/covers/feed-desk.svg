@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs><linearGradient id="d" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#dbeafe"/><stop offset="1" stop-color="#bfdbfe"/></linearGradient></defs>
+  <rect width="640" height="360" fill="url(#d)"/>
+  <rect x="360" y="70" width="220" height="150" rx="10" fill="#1e293b"/>
+  <rect x="372" y="82" width="196" height="126" rx="4" fill="#3b82f6" opacity=".7"/>
+  <rect x="330" y="220" width="280" height="12" rx="6" fill="#94a3b8"/>
+  <rect x="70" y="110" width="150" height="100" rx="14" fill="#fff" opacity=".8"/>
+  <circle cx="145" cy="160" r="30" fill="#6d5efc" opacity=".5"/>
+  <text x="32" y="336" fill="#1e3a8a" font-family="sans-serif" font-size="20" font-weight="700">#效率好物</text>
+</svg>

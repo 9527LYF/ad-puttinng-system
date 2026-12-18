@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#a7f3d0"/><stop offset="1" stop-color="#6ee7b7"/></linearGradient></defs>
+  <rect width="640" height="360" fill="url(#s)"/>
+  <circle cx="510" cy="90" r="46" fill="#fde68a"/>
+  <path d="M0 300L170 130L300 260L430 120L640 300V360H0Z" fill="#34d399" opacity=".85"/>
+  <path d="M0 330L210 210L380 320L520 200L640 310V360H0Z" fill="#059669" opacity=".75"/>
+  <text x="32" y="336" fill="#064e3b" font-family="sans-serif" font-size="20" font-weight="700">#周末徒步</text>
+</svg>

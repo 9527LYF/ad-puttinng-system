@@ -186,7 +186,7 @@
   - 提交 `87955e5`：未登录访问 `/` 时 `HOME[user.role]` 在 `user=null` 上取值崩溃，改 `HomeRedirect` + `HOME[user?.role]` 可选链。
 - **下一期**：第 3 期 · 电商站生产化（搜索/筛选/排序、图片懒加载、表单校验、素材上传白名单 + 后端分页字段）。
 
-### 前端美化专项 · 四站差异化视觉 —— 已完成（本轮工作树，提交待填）
+### 前端美化专项 · 四站差异化视觉 —— 已完成（已随后续提交推送）
 
 - **目标**：在严守 R1–R13 与技术栈前提下，四站一次性做"强差异化"视觉升级（用户选：四站全做 + 差异化强风格）。
 - **四套美学**：
@@ -200,7 +200,7 @@
 - **口径说明**：本轮为纯前端视觉改造，未触碰任何后端接口、数据库、R1–R13 契约；视觉已由我用内置浏览器逐站实测（非仅静态自查）。线上未验。
 - **回滚**：异常时 `git revert <本轮提交>`；均为前端资源变更，无 DB 变更。
 
-### 第 3 期 · 电商站生产化 —— 已完成（本轮工作树，提交待填）
+### 第 3 期 · 电商站生产化 —— 已完成（提交 `a8261b4`）
 
 - **后端（只增不减）**：`Product` 追加 `brand/description/sales` 详情列（`ddl-auto:update`，`seed()` 对老库仅填空不覆盖）；`GET /api/products` 新增 `q/category/tag/minPrice/maxPrice/sort/page/size` 过滤排序分页 + `GET /api/products/categories`；新增 `GET /api/ads` 的 `status/page/size`、`GET /api/browse/history` 的 `page/size`——三者不传 `page` 时仍返回全量 List，旧调用兼容。素材上传加服务端类型白名单（jpg/png/gif/webp/bmp）+ 5MB 大小校验 + 安全文件名（防路径穿越）+ `MaxUploadSizeExceededException` 友好 413。nginx 两处 server 加 `client_max_body_size 6m`，让 ≤5MB 上传真正可达后端并由后端给友好错误。
 - **前端**：消费者商品页改服务端搜索/分类/价格区间/排序/分页（骨架屏 Skeleton + ErrorState 三态）、图片 `loading=lazy` + onError 显示品类占位、卡片 `role=button/tabIndex/onKeyDown` 键盘可达、详情页补品牌/描述/销量；商家广告页改服务端状态筛选+分页、表单完整校验（标题≤60、标签 1–10 个且单个≤20 字、预算 1–1,000,000、出价 0.1–10,000）、上传进度条+前后端双重类型/大小白名单。
@@ -216,7 +216,7 @@
 - **验证**：jar 含 8 张图；8 个 imageUrl 全部回填；`/shop/products/*.webp|jpg|png` 均返回 200 + 正确 MIME；浏览器消费者视图 8 件商品卡片全部显示实拍图，详情页图片正常，console error 0；搜索图临时目录已清理，不入库。
 - **回滚**：`git revert` 即撤；图片为静态资源，无 DB 结构变更。
 
-### 第 4 期 · 新闻站生产化 —— 已完成（本轮工作树，提交待填）
+### 第 4 期 · 新闻站生产化 —— 已完成（提交 `4a7fa27`）
 
 - **后端（只增不减）**：`Content` 追加 `body/coverUrl/author/source/publishedAt/views` 列（`ddl-auto:update`，`SeedData` 对老库仅填空不覆盖）；`GET /api/content` 新增 `q/category/page/size`（关键词匹配标题/摘要/标签/作者，分类按 tags 过滤，按发布时间倒序），不传 `page` 返回全量 List 兼容旧调用；新增 `GET /api/content/categories`。seed 扩充为 4 篇带完整正文/作者/来源/时间的报道，老库 backfill 按标签补题材匹配封面。
 - **前端**：新闻门户化——内容列表骨架屏/空态/错误态、关键词搜索、分类 Segmented、分页、封面/作者/来源/时间/阅读数展示、全文 Modal（键盘可达）、封面与广告素材 `onError` 兜底；广告位明确「广告 · SPONSORED」标识与 `matchReason`，曝光/点击上报失败可提示（不再静默吞），键盘可达；窄屏报头字号收敛、文章行转列、筛选控件纵向堆叠。
@@ -226,3 +226,18 @@
 - **已知限制**：线上未验；本地 DB 为老库，正文为 backfill 占位文案（新库 seed 为完整正文）。
 - **回滚**：`git revert` 即撤；新增列向后兼容，不删列。
 - **下一期**：第 5 期 · 信息流站生产化 + 全站联调收尾。
+
+### 第 5 期 · 信息流站生产化 + 全站联调 —— 已完成（本提交）
+
+- **后端（只增不减）**：feed `Content` 追加 `author/avatar/coverUrl/likes/comments` 结构化列，前端彻底去除 `title.split('：')` 约定；`GET /api/content` 新增 `q/tag/page/size`（无 `page` 仍返回全量 List 兼容旧调用）+ `GET /api/content/tags`；老库 backfill 按标签配封面、仅填空。feed 两个代理（广告/上报）与 news 两个代理的静默 `catch` 改为日志记录（feed 额外在响应中标注降级信号，成功响应形态与状态码不变）。
+- **前端**：信息流卡片结构化渲染（作者/时间/正文/摘要/封面/话题/互动）、骨架屏/空态/错误态、服务端搜索+话题筛选+分页、封面懒加载+onError 兜底；原生广告卡保留「推广」标识+匹配理由+键盘可达+上报失败提示；4 张自绘柔和社交风 SVG 封面。修复两处共性前端缺陷：①窄屏 `.site-content` 作为 flex 子项被内部宽内容撑破（共享 `styles.css` 加 `width:100%; min-width:0`，四站受益）；②`--accent` 变量未定义致信息流头像渐变失效透明（`:root` 补默认、feed 主题配 `#ec4899`）。
+- **全站端到端联调（真实 HTTP + 浏览器）**：
+  - 浏览→画像：U001 浏览商品 6（登山包/户外）后新增 户外/运动/旅行 兴趣；
+  - 精准投放：U001（news/feed）→ 数码广告；U002 → 文学广告；全新 U999 → `兴趣标签: 通用` 广告；两媒体一致；
+  - 改权重：管理员将 U001 户外权重调到 50（MANUAL，有审计记录）后，news 与 feed 均翻转为户外登山包广告（`matchReason=兴趣标签: 户外`），测后已恢复权重 1.0；
+  - 三角色：admin/advertiser/provider 登录均 200，admin 待审 0/全部 7、advertiser 广告 7/报表 7、provider 结算 5；advertiser/provider 访问 admin 接口均 403；四站 token 键独立（`shop_token`/`news_token`/`feed_token`/`platformToken`）；
+  - 计费主链（第 4 期已验）经 news 曝光 15→16、点击 0→1、重复 `requestId` 返回 `DUPLICATE`。
+- **验证**：四后端 `mvn package` + 四前端 `npm run build` + `docker compose config --quiet` 退出码 0；共享源与四站副本 `cmp` 一致；feed 内联色值 grep 0、`catch(() => {})` 仅剩分类字典次要与共享身份探测两处良性调用；四站 HTTP 200；信息流浏览器 console error 0、`scrollWidth 523 ≤ innerWidth 538` 无横向溢出、头像渐变恢复。
+- **已知限制**：本地仍以 jar 注入方式验证（完整镜像重建受本地基础镜像拉取网络慢影响）；**线上部署未执行**——公网服务器仍是更早版本，`a8261b4`/`9277b97`/`4a7fa27` 与本期均未上线，待用户执行 `scripts/deploy-update.sh` 后线上复验。
+- **回滚**：`git revert` 即撤；新增列向后兼容不删列。
+- **交付状态**：本地全站联调已完成；线上四子域名复验待部署后由用户执行回贴确认。

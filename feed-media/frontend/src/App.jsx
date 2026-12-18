@@ -1,39 +1,72 @@
 import React, { useEffect, useState } from 'react'
-import { Layout, Typography, Card, Avatar, Tag, Space, Spin, Empty, Button } from 'antd'
-import { UserOutlined, HeartOutlined, CommentOutlined, RetweetOutlined } from '@ant-design/icons'
+import {
+  Layout, Typography, Card, Avatar, Tag, Space, Skeleton, Empty, Button, Input,
+  Segmented, Select, message, Alert,
+} from 'antd'
+import { HeartOutlined, CommentOutlined, RetweetOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import IdentityLogin, { getToken, LoginPrompt } from './IdentityLogin'
+import { ErrorState } from './shared'
 
 const { Header, Content } = Layout
 const { Text, Paragraph } = Typography
 
+const timeAgo = (v) => {
+  if (!v) return ''
+  const diff = Date.now() - new Date(v).getTime()
+  if (isNaN(diff)) return String(v)
+  const m = Math.floor(diff / 60000)
+  if (m < 1) return '刚刚'
+  if (m < 60) return `${m} 分钟前`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h} 小时前`
+  return `${Math.floor(h / 24)} 天前`
+}
+
+/** 原生广告卡：融入信息流但保留「推广」标识、键盘可达、上报失败可提示 */
 function AdCard({ uid, token }) {
   const [ad, setAd] = useState(null)
+  const [imgBroken, setImgBroken] = useState(false)
+  const [reported, setReported] = useState(false)
+
   useEffect(() => {
+    setImgBroken(false)
+    setReported(false)
     axios.get('api/ads/serve', { params: { uid, token } }).then(r => {
-      const a = r.data.ad
-      setAd(a)
-      if (a && a.adId) {
-        axios.post('api/events/impression', { adId: a.adId, uid, slotId: 'feed-card-1' }).catch(() => {})
+      setAd(r.data.ad && r.data.ad.adId ? r.data.ad : null)
+      if (r.data.degraded) message.warning('个性化广告暂不可用，稍后再试')
+      if (r.data.ad && r.data.ad.adId) {
+        axios.post('api/events/impression', { adId: r.data.ad.adId, uid, slotId: 'feed-card-1' })
+          .then(res => { if (res.data?.result === 'FORWARD_FAILED') message.warning('曝光上报暂不可用，已本地记录') })
+          .catch(() => message.warning('曝光上报暂不可用，已本地记录'))
       }
-    }).catch(() => {})
+    }).catch(() => message.warning('广告服务暂不可用'))
   }, [uid, token])
-  if (!ad || !ad.creativeUrl) return null
+
+  if (!ad) return null
+
   const onAdClick = () => {
-    axios.post('api/events/click', { adId: ad.adId, uid, slotId: 'feed-card-1' }).catch(() => {})
+    if (reported) return
+    setReported(true)
+    axios.post('api/events/click', { adId: ad.adId, uid, slotId: 'feed-card-1' })
+      .then(res => { if (res.data?.result === 'FORWARD_FAILED') message.warning('点击上报暂不可用，已本地记录') })
+      .catch(() => message.warning('点击上报暂不可用，已本地记录'))
   }
+
   return (
-    <Card className="feed-ad" onClick={onAdClick} hoverable>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-        <Avatar className="feed-avatar" icon={<UserOutlined />} size={42} />
-        <div style={{ flex: 1, minWidth: 0 }}>
+    <Card className="feed-ad" onClick={onAdClick} hoverable role="button" tabIndex={0}
+      aria-label={`推广：${ad.title}`}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAdClick() } }}>
+      <div className="feed-ad-inner">
+        <Avatar className="feed-avatar" size={42}>{ad.title?.[0] || '广'}</Avatar>
+        <div className="feed-ad-body">
           <Space size={6} wrap>
             <Text strong>{ad.title}</Text>
-            <Tag color="purple" style={{ margin: 0 }}>推广</Tag>
+            <Tag color="purple" className="feed-ad-badge">推广</Tag>
           </Space>
-          {ad.creativeUrl.startsWith('data:image/svg')
-            ? <img alt={ad.title} src={ad.creativeUrl} className="feed-ad-image" />
-            : <Paragraph type="secondary" style={{ margin: '6px 0 0' }}>{ad.creativeUrl}</Paragraph>}
+          {ad.creativeUrl && !imgBroken
+            ? <img alt={ad.title} src={ad.creativeUrl} className="feed-ad-image" loading="lazy" onError={() => setImgBroken(true)} />
+            : <div className="feed-ad-image feed-ad-img-fallback">商业推广</div>}
           <div className="feed-match">{ad.matchReason}</div>
         </div>
       </div>
@@ -42,22 +75,30 @@ function AdCard({ uid, token }) {
 }
 
 function PostCard({ item }) {
-  // 不再依赖 title.split('：')：整段标题作为正文首句，summary 作为续文
+  const [coverBroken, setCoverBroken] = useState(false)
   return (
     <Card className="feed-card" hoverable>
       <Card.Meta
-        avatar={<Avatar icon={<UserOutlined />} size={42} />}
-        title={<Text strong>{item.title}</Text>}
+        avatar={<Avatar className="feed-avatar" size={42}>{item.avatar || item.author?.[0] || 'U'}</Avatar>}
+        title={<Space size={8} wrap><Text strong>{item.author || '微光用户'}</Text>
+          <Text type="secondary" className="feed-time">{timeAgo(item.publishedAt)}</Text></Space>}
         description={
           <>
-            <Paragraph className="feed-body" style={{ margin: '8px 0' }}>{item.summary}</Paragraph>
-            <Space size={6} wrap>{item.tags.split(',').filter(Boolean).map(t => <Tag key={t} color="blue">#{t}</Tag>)}</Space>
+            {/* 结构化字段：整段 title 作为正文首句，不再 title.split('：') */}
+            <Paragraph className="feed-body" style={{ margin: '8px 0', fontWeight: 600 }}>{item.title}</Paragraph>
+            <Paragraph className="feed-body" type="secondary" style={{ margin: '4px 0' }}>{item.summary}</Paragraph>
+            {item.coverUrl && !coverBroken && (
+              <img alt="" src={item.coverUrl} className="feed-cover" loading="lazy" onError={() => setCoverBroken(true)} />
+            )}
+            <Space size={6} wrap style={{ marginTop: 8 }}>
+              {(item.tags || '').split(',').filter(Boolean).map(t => <Tag key={t} color="blue">#{t}</Tag>)}
+            </Space>
           </>
         }
       />
       <div className="feed-actions">
-        <Button type="text" icon={<RetweetOutlined />}>转发</Button>
-        <Button type="text" icon={<CommentOutlined />}>评论</Button>
+        <Button type="text" icon={<RetweetOutlined />}>{item.likes ?? 0} 转发</Button>
+        <Button type="text" icon={<CommentOutlined />}>{item.comments ?? 0} 评论</Button>
         <Button type="text" icon={<HeartOutlined />}>赞</Button>
       </div>
     </Card>
@@ -66,14 +107,37 @@ function PostCard({ item }) {
 
 export default function App() {
   const [contents, setContents] = useState([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [q, setQ] = useState('')
+  const [tag, setTag] = useState('全部')
+  const [tags, setTags] = useState(['全部'])
+  const [page, setPage] = useState(0)
+  const [size, setSize] = useState(5)
   const [token, setToken] = useState(() => getToken('feed_token'))
   const [me, setMe] = useState(null)
   const effectiveUid = me ? me.uid : ''
 
   useEffect(() => {
-    axios.get('api/content').then(r => setContents(r.data)).catch(() => {}).finally(() => setLoading(false))
+    axios.get('api/content/tags').then(r => setTags(['全部', ...(r.data || [])])).catch(() => {})
   }, [])
+
+  const load = () => {
+    setLoading(true)
+    setError(null)
+    axios.get('api/content', { params: {
+      q: q || undefined,
+      tag: tag === '全部' ? undefined : tag,
+      page, size,
+    } })
+      .then(r => { setContents(r.data?.content || []); setTotal(r.data?.total || 0) })
+      .catch(() => setError('加载动态失败，请重试'))
+      .finally(() => setLoading(false))
+  }
+  useEffect(() => { load() }, [q, tag, page, size])
+
+  const resetPage = (setter) => (value) => { setter(value); setPage(0) }
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -87,12 +151,36 @@ export default function App() {
       <Content className="site-content">
         {!me ? <LoginPrompt feature="信息流与个性化广告" /> : <>
           <div className="feed-intro"><span className="dot" /><Text type="secondary">为你推荐</Text></div>
-          {loading ? <div style={{ textAlign: 'center', padding: 40 }}><Spin /></div> : contents.length === 0 ? <Empty description="暂无动态" /> : contents.map((item, idx) => (
-            <React.Fragment key={item.id}>
-              <PostCard item={item} />
-              {idx === 0 && <AdCard uid={effectiveUid} token={token} />}
-            </React.Fragment>
-          ))}
+          <div className="feed-filters">
+            <Input placeholder="搜索动态 / 作者 / 话题" value={q} onChange={e => resetPage(setQ)(e.target.value)} allowClear style={{ width: 240 }} />
+            <Segmented className="feed-tag-filter" value={tag} onChange={resetPage(setTag)} options={tags} />
+          </div>
+
+          {error ? <ErrorState message={error} onRetry={load} />
+            : loading ? (
+              <div className="feed-skeleton">
+                {Array.from({ length: 3 }).map((_, i) => <Card key={i} style={{ marginBottom: 12 }}><Skeleton active avatar paragraph={{ rows: 3 }} /></Card>)}
+              </div>
+            )
+            : contents.length === 0 ? <Empty description="暂无动态，试试放宽筛选" />
+            : (
+              <>
+                {contents.map((item, idx) => (
+                  <React.Fragment key={item.id}>
+                    <PostCard item={item} />
+                    {idx === 0 && <AdCard uid={effectiveUid} token={token} />}
+                  </React.Fragment>
+                ))}
+                <div className="feed-pagination">
+                  <Text type="secondary">共 {total} 条动态</Text>
+                  <Select value={size} onChange={v => { setSize(v); setPage(0) }} style={{ width: 110 }}
+                    options={[{ value: 5, label: '5 / 页' }, { value: 10, label: '10 / 页' }, { value: 20, label: '20 / 页' }]} />
+                  <Button disabled={page <= 0} onClick={() => setPage(p => p - 1)}>上一页</Button>
+                  <Text>{page + 1} / {Math.max(1, Math.ceil(total / size))}</Text>
+                  <Button disabled={(page + 1) * size >= total} onClick={() => setPage(p => p + 1)}>下一页</Button>
+                </div>
+              </>
+            )}
         </>}
       </Content>
     </Layout>
