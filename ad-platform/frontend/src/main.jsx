@@ -6,6 +6,7 @@ import App from './App.jsx'
 import themeFor from './shared/theme'
 import './shared/styles.css'
 import './shared/site-styles.css'
+import './console.css'
 
 document.body.setAttribute('data-site', 'platform')
 

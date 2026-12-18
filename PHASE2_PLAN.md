@@ -241,3 +241,13 @@
 - **已知限制**：本地仍以 jar 注入方式验证（完整镜像重建受本地基础镜像拉取网络慢影响）；**线上部署未执行**——公网服务器仍是更早版本，`a8261b4`/`9277b97`/`4a7fa27` 与本期均未上线，待用户执行 `scripts/deploy-update.sh` 后线上复验。
 - **回滚**：`git revert` 即撤；新增列向后兼容不删列。
 - **交付状态**：本地全站联调已完成；线上四子域名复验待部署后由用户执行回贴确认。
+
+### 广告平台前端重建 · 专业运营控制台 —— 已完成（本提交）
+
+- **根因**：平台主题此前只覆盖颜色 token、未启用 antd 暗色算法，Select/AutoComplete 等浮层沿用白底 + 浅色文字 token，导致下拉选项几乎不可见；整体壳层也只有顶栏 + 裸卡片，缺少专业控制台骨架。
+- **主题修复**：`shared/frontend/theme.js` 为 `platform` 启用 `antdTheme.darkAlgorithm` 并补齐弹层/表格/按钮/分段控件等 token；Select 下拉背景 `rgb(17,29,49)`、选项文字 `rgb(201,214,232)`，Modal/Drawer 同样为深色高对比；其余三站主题返回逻辑保持不变。
+- **壳层重建**：`App.jsx` 改为左侧分组导航（总览 / 运营管理 / 业务视图）+ 顶栏面包屑与状态 + 底部用户卡；≤1024px 自动折叠为抽屉导航；新增管理员 `/overview` 数据总览页（复用 `/report/summary`、`/report/timeseries`、`/admin/ads/pending|all`、`/admin/members`、`/identity/users`，无新后端接口）。管理端默认首页调整为 `/overview`，advertiser/provider 首页不变；角色守卫与登出仅清本站 key 的行为保持。
+- **页面重建**：`console.css` 定义控制台设计系统（KPI 卡、面板、表格、徽标、权重条、图表）；重建 Login（分栏品牌区 + 登录卡，保留演示账号折叠与默认演示值）、Dashboard、TrendChart（自绘 SVG 网格/刻度/悬浮提示，零新依赖）、MemberAdmin（新增会员弹窗 + 删除确认）、AdReview（状态筛选计数 + 预览/拒绝）、InterestAdmin（用户画像统计条、权重条、暗色下拉、审计抽屉）、AdvertiserWorkbench、ProviderWorkbench；保留全部既有接口、字段与操作路径。
+- **验证**：四前端 `npm run build` + `docker compose config --quiet` 通过、共享源四站副本 `cmp` 一致；平台 JSX 内联色值 0、`catch(() => {})` 仅剩共享身份探测一处。本地注入 jar 后浏览器实测：admin 登录进入总览（指标 135 / 7 / 5.19% / ¥11.00，待办与广告列表正常）；会员（3 行）、审核（7 行，筛选计数）、兴趣档案（10 行、13 标签 / 2 人工、暗色下拉可读、审计抽屉 3 行）、投放工作台（14 行）、结算中心（7 行）全部正常且无 console error；advertiser 登录仅见「我的投放」并访问 `/members` 被重定向回 `/ads`，provider 登录仅见「收益结算」且仅 5 条结算单；桌面 1440px 四列 KPI 单行、390px 窄屏各页 `scrollWidth == innerWidth` 无横向溢出、宽表格自带横向滚动。
+- **回滚**：`git revert` 即撤；纯前端与共享主题变更，无 DB/接口变更。
+- **交付状态**：本地验证完成；线上部署仍未执行。
