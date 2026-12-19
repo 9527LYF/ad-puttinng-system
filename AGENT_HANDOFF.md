@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-19（Asia/Shanghai）
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
-> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是 `a763b0f`（阶段二）
+> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是 `fb9d33a`（阶段二验收反馈）
 > 工作目录：`D:\proj\ad-system`（Windows）；工作树应保持干净。
 > **当前状态：第三轮阶段一已完成并修完用户验收反馈；阶段二（可信计费与接口边界加固）已完成并本地验证，等待用户验收；阶段三未开始。不要跳阶段。**
 
@@ -119,6 +119,7 @@ node scripts/sync-frontend-shared.mjs
 
 | 提交 | 内容 |
 |---|---|
+| `fb9d33a` | 阶段二验收反馈：兴趣档案 `allInterests` 按权重从大到小排序（同权重按 id 稳定） |
 | `a763b0f` | 阶段二：计费必填/状态/媒体校验/预算截断/事务锁与并发幂等；HMAC 强制（query 规范化 + ±5min）；无效 token 401；`PHASE3_PLAN §11` |
 | `0734e72` | 阶段一验收修复：四端口独立 origin 登录可用；news/feed 的 `mediaAssetUrl` 兼容直接端口的上传素材；`PHASE3_PLAN §10` |
 | `be5014b` | 阶段一验收修复：`Impression/Click.mediaMemberId`；`BillingService` 写归属；`ReportController.summary/timeseries` 对 provider 按媒体过滤；回填旧事件 |
@@ -167,6 +168,7 @@ node scripts/sync-frontend-shared.mjs
 | 结算中心只显示新闻头条、刷新数据没用 | 截图「共 9 条」是 `provider`（新闻头条）按设计只看自己媒体；刷新按钮本来正常调 `/api/report/settlements`；没有微光媒体主账号 | `0f4c1cc`：新增 `provider_feed`（member3）；登录页说明；Workbench 文案；实测 provider_feed 初始 8 条 → 新 feed click → 点刷新请求 +1、变 9 条；admin 17 条 |
 | 两个媒体账号数据一样（汇总/趋势） | provider `summary` 用 `countByAdId` 统计全网事件；`timeseries` 不过滤；事件无媒体归属 | `be5014b`：`mediaMemberId` 字段 + 写入 + 回填 + `summary/timeseries` 过滤；实测新闻 vs 微光点击日分布不同，新 feed click 只增微光 |
 | 保存一个网站账号，另三站也列出账号 | 四站都走 `localhost` 同 origin，Chrome 密码管理器按站点记；不是应用 token 串 | `0734e72`：本地推荐四端口（已实测登录、localStorage 隔离、跨端口上传素材 naturalWidth=700）；详见 `PHASE3_PLAN.md §10` |
+| 兴趣档案权重未按从大到小排序 | `findAllByPlatformUid` 无排序，`allInterests` 原样返回 | `fb9d33a`：`InterestService.allInterests` 按 weight 降序、同权重按 id 升序；实测 U009 `[10,2,2,2,1]`、U001 降序（§11.5） |
 
 ---
 
