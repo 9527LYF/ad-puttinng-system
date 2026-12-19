@@ -20,10 +20,10 @@ public class TrackingController {
     public ResponseEntity<?> impression(@RequestHeader(value = "X-Api-Key", required = false) String apiKey,
                                         @RequestBody Map<String, Object> body) {
         String result = billingService.recordImpression(
-            Long.valueOf(String.valueOf(body.get("adId"))),
-            String.valueOf(body.getOrDefault("uid", "")),
-            String.valueOf(body.getOrDefault("slotId", "")),
-            String.valueOf(body.getOrDefault("requestId", "")),
+            parseAdId(body),
+            str(body.get("uid")),
+            str(body.get("slotId")),
+            str(body.get("requestId")),
             apiKey
         );
         return ResponseEntity.ok(Map.of("result", result));
@@ -33,12 +33,26 @@ public class TrackingController {
     public ResponseEntity<?> click(@RequestHeader(value = "X-Api-Key", required = false) String apiKey,
                                    @RequestBody Map<String, Object> body) {
         String result = billingService.recordClick(
-            Long.valueOf(String.valueOf(body.get("adId"))),
-            String.valueOf(body.getOrDefault("uid", "")),
-            String.valueOf(body.getOrDefault("slotId", "")),
-            String.valueOf(body.getOrDefault("requestId", "")),
+            parseAdId(body),
+            str(body.get("uid")),
+            str(body.get("slotId")),
+            str(body.get("requestId")),
             apiKey
         );
         return ResponseEntity.ok(Map.of("result", result));
+    }
+
+    private Long parseAdId(Map<String, Object> body) {
+        Object raw = body.get("adId");
+        if (raw == null) return null;
+        try {
+            return Long.valueOf(String.valueOf(raw).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private String str(Object value) {
+        return value == null ? "" : String.valueOf(value);
     }
 }

@@ -20,8 +20,10 @@ public class CrossSiteClient {
     public <T> ResponseEntity<T> post(String url, Object body, Class<T> responseType) {
         String json = toJson(body);
         long ts = System.currentTimeMillis();
-        String path = java.net.URI.create(url).getPath();
-        String sig = ApiSigner.sign(secret, "POST", path, ts, json);
+        java.net.URI uri = java.net.URI.create(url);
+        String path = uri.getPath();
+        String query = uri.getRawQuery();
+        String sig = ApiSigner.sign(secret, "POST", path, query, ts, json);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("X-Api-Key", apiKey);
@@ -32,8 +34,10 @@ public class CrossSiteClient {
 
     public <T> ResponseEntity<T> get(String url, Class<T> responseType) {
         long ts = System.currentTimeMillis();
-        String path = java.net.URI.create(url).getPath();
-        String sig = ApiSigner.sign(secret, "GET", path, ts, "");
+        java.net.URI uri = java.net.URI.create(url);
+        String path = uri.getPath();
+        String query = uri.getRawQuery();
+        String sig = ApiSigner.sign(secret, "GET", path, query, ts, "");
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-Api-Key", apiKey);
         headers.set("X-Timestamp", String.valueOf(ts));

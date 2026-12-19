@@ -37,7 +37,7 @@ public class SignatureFilter extends OncePerRequestFilter {
         String ts = cached.getHeader("X-Timestamp");
         String sig = cached.getHeader("X-Signature");
         String secret = memberSecrets.getOrDefault(key, selfSecret);
-        if (!ApiSigner.verify(secret, cached.getMethod(), cached.getRequestURI(), ts, cached.bodyAsString(), sig)) {
+        if (!ApiSigner.verify(secret, cached.getMethod(), cached.getRequestURI(), cached.getQueryString(), ts, cached.bodyAsString(), sig)) {
             response.setStatus(401);
             response.getWriter().write("invalid signature");
             return;

@@ -30,10 +30,17 @@ public class EventController {
         if (request.getCategory() != null && !request.getCategory().isBlank() && !tags.contains(request.getCategory())) {
             tags.add(request.getCategory());
         }
-        String identity = identityService.resolveUid(token);
-        String effectiveUid = identity != null ? identity : request.getPlatformUid();
+        if (token != null && !token.isBlank()) {
+            String identity = identityService.resolveUid(token);
+            if (identity == null) {
+                return ResponseEntity.status(401).body(Map.of("ok", false, "error", "token 无效或已过期"));
+            }
+            interestService.addTags(identity, tags);
+            return ResponseEntity.ok(Map.of("ok", true, "uid", identity, "tags", tags, "identifiedBy", "token"));
+        }
+        // 空 token：保留旧的 uid 演示路径
+        String effectiveUid = request.getPlatformUid();
         interestService.addTags(effectiveUid, tags);
-        return ResponseEntity.ok(Map.of("ok", true, "uid", effectiveUid, "tags", tags,
-            "identifiedBy", identity != null ? "token" : "manual"));
+        return ResponseEntity.ok(Map.of("ok", true, "uid", effectiveUid, "tags", tags, "identifiedBy", "manual"));
     }
 }

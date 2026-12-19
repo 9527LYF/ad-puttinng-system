@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-19　基准提交：`7e22aa9`  
 > 依据：期末题目原文（截图）、`PLAN.md` R1–R13、`PHASE2_PLAN.md`、`AGENT_HANDOFF.md`  
-> 状态：阶段一已完成并修完验收反馈，**待用户验收**；阶段二只提前完成「曝光/点击媒体归属 + 报表过滤」（§9.4），其余待开始；阶段三待开始。最近业务提交：`0734e72`
+> 状态：阶段一已完成并修完验收反馈；**阶段二已完成，待用户验收**；阶段三待开始。最近业务提交见 `git log`
 
 ## 0. 目标与判断
 
@@ -125,7 +125,7 @@
 | 阶段 | 状态 | 提交 | 验证证据 |
 |---|---|---|---|
 | 阶段一 题目缺口补齐 | 已完成 + 验收修复（待用户验收） | `ba7fcfd`、`3b26d32`、`0f4c1cc`、`be5014b`、`0734e72` | 见 §8–§10 |
-| 阶段二 可信加固 | 仅提前完成报表归属（`be5014b`），其余待开始 | | 见 §9.4 |
+| 阶段二 可信加固 | 已完成，待用户验收（报表归属提前于 `be5014b`，本轮复验） | 阶段二提交（见 `git log`） | 见 §9.4、§11 |
 | 阶段三 回归交付 | 待开始 | | |
 
 ## 8. 阶段一验证记录（2026-12-19，待用户验收）
@@ -183,6 +183,42 @@
   已实测四个端口均能正常登录，浏览器 localStorage 互不可见：8081 只有 `shop_token`、8082 只有 `platformToken`、8083 只有 `news_token`、8084 只有 `feed_token`；console error 0。旧 `localhost`（80 端口）保存的混合账号可在 Chrome 密码管理器中删除。
 - **端口模式素材修复**：原来上传素材只由电商后端提供，新闻/信息流在 :8083/:8084 直接引用 `/uploads/...` 会 404。已在新闻/信息流前端加 `mediaAssetUrl`：仅直接端口模式把 `/uploads/...` 指向同一主机的电商 `:8081`；nginx 80 路径模式与生产子域名的相对路径不变。实测 8083/8084 的已审核上传素材广告图片地址为 `http://localhost:8081/uploads/…jpg`，两个站 `naturalWidth=700`。
 - **其他办法**：如果仍用 `http://localhost/shop/...` 路径模式，可用四个独立的 Chrome 用户配置（Profile）让密码库互不共享。线上若用子域名，Chrome 可能把同一可注册域的子域视为同站共享已保存凭据；需要浏览器层面隔离时用独立 Profile 或独立域名。
+
+## 11. 阶段二验证记录（2026-12-19，待用户验收）
+
+### 11.1 改动摘要
+
+- **计费一致性（`BillingService`、`TrackingController`）**：
+  - `requestId`、`slotId`、`adId` 必填并校验（缺失/非法 → `INVALID_REQUEST`）；新增 `AD_NOT_ACTIVE`（仅 APPROVED 可记账）、`INVALID_MEDIA`（`X-Api-Key` 必须对应 `MEDIA` 类型会员）、`BUDGET_EXHAUSTED`；保留 `OK` / `DUPLICATE` / `AD_NOT_FOUND`。
+  - `BillingService` 改为单实例 `billingLock` + `TransactionTemplate`：查重、写事件、扣费、写结算在同一事务内，锁覆盖到事务提交；`impression` / `click` 的 `request_id` 唯一约束作为兜底（捕获 `DataIntegrityViolationException` 返回 `DUPLICATE`）。
+  - 预算不足时按剩余预算截断 `amount`，广告预算永不为负；CPC 每次有效点击扣费，CPM 每累计 1000 次曝光触发一次结算；预算 ≤0 后拒绝新事件。事件写入 `mediaMemberId` 来自合法 MEDIA Key。
+- **身份与签名（`EventController`、`AdServeController`、平台 `SignatureFilter`、四站 `ApiSigner`/`CrossSiteClient`）**：
+  - `browse` 与 `serve`：token 非空但验签失败直接 `401`；空 token 保留旧 uid 演示路径。
+  - 平台 `SignatureFilter` 只保护 `POST /api/events/browse`、`GET /api/ads/serve`、`POST /api/events/impression`、`POST /api/events/click`（OPTIONS 放行；`identity/*` 等浏览器直连接口不要求签名）。secret 一律从 `MemberRepository.findByApiKey` 读取，未知/缺失 Key 返回 401，不再回退 `selfSecret`。
+  - `ApiSigner` 校验时间戳 ±5 分钟；签名串加入规范化 query string（参数 decode 后重新编码并按字典序排序），四站副本与四个 `CrossSiteClient` 同步。
+- **报表口径**：沿用 `be5014b` 的 `mediaMemberId` 归属与 `summary` / `timeseries` 媒体过滤，本轮复验。
+
+### 11.2 构建与部署
+
+- 四站前端未改动；四个后端 `mvn -q -DskipTests package` 均退出码 0。
+- 四个新 jar `docker cp` 注入并重启容器；`http://localhost/platform|shop|news|feed/` 均 200；应用日志无 ERROR。
+
+### 11.3 验证证据（Node 真实 HTTP 脚本，39/39 PASS）
+
+- **签名边界**：无签名/无 Key 调平台 serve → 401 `{error:"missing api key"}`；未知 Key → 401；过期时间戳（>5 分钟）→ 401 `{error:"invalid signature"}`；篡改 query → 401；合法签名 + 空 token → 200 `identifiedBy=manual`；`/api/identity/users` 不签名仍 200；`/api/identity/login` 不签名 200。
+- **token 边界**：平台 serve 带非空无效 token → 401 `token 无效或已过期`；平台 browse 带非空无效 token → 401；空 token browse → 200 `identifiedBy=manual`；有效消费者 token（`stage1_62n9o`，U009）→ 200 `identifiedBy=token, uid=U009`。
+- **计费校验**：空 requestId / 空 slotId / 非法 adId → `INVALID_REQUEST`；未知广告 999999 → `AD_NOT_FOUND`；未审核广告 → `AD_NOT_ACTIVE`；`ecommerce-key`（ECOMMERCE 会员，非 MEDIA）→ `INVALID_MEDIA`。
+- **CPC 幂等 + 预算截断**：预算 10、出价 3：首点 OK，重复 requestId → `DUPLICATE` 且预算仍 7、结算 1 笔 3；后续点击预算 7→4→1→0，4 笔结算金额 `[3,3,3,1]`、合计 10；再点击 → `BUDGET_EXHAUSTED`。
+- **并发幂等**：新广告预算 10 出价 3，10 个并发同 requestId 点击 → 1 个 `OK` + 9 个 `DUPLICATE`；预算 7、仅 1 条事件/1 笔结算 3。
+- **CPM 阈值 + 截断**：预算 7、出价 10；前 999 次曝光均 OK 且未结算（预算 7、0 笔结算）；第 1000 次曝光触发 1 笔 `CPM amount=7 impressions=1000`，预算 0；第 1001 次曝光 → `BUDGET_EXHAUSTED`。
+- **报表归属复验**：新增一条新闻媒体曝光 + 一条微光媒体点击（同一测试广告）：新闻媒体主 `impressions +1, clicks 不变`；微光媒体主 `clicks +1, impressions 不变`；管理员 `impressions +1, clicks +1`；spend 新闻 38→38、微光 14→16、管理员 52→54；两媒体主 `/report/timeseries` 均 200 且按本媒体过滤（2026-12-19：新闻 imp 1043/clk 10，微光 imp 62/clk 11，数字含本轮测试事件与后续链路测试增量）。
+- **真实跨站链路**：新闻/信息流前端代理 `/news|feed/api/ads/serve` 返回实际广告且非 degraded；经新闻代理 `POST /news/api/events/impression` → `{result:"OK"}`，经微光代理 `POST /feed/api/events/click` → `{result:"OK"}` 且生成 media=3 的结算；电商 `POST /shop/api/browse`（U009，产品 1，带消费者 token）→ `{ok:true, synced:true}`，证明四站 Java `CrossSiteClient` 与平台验签一致。
+
+### 11.4 测试残留（本地库）
+
+- 本轮新建广告（均为管理员 token 创建、用于测试，标题以「阶段二-」开头）：`阶段二-未审核广告`（PENDING）、`阶段二-CPC预算10`（已耗尽）、`阶段二-并发幂等`（预算 7）、`阶段二-CPM预算7`（已耗尽，含 1000 条曝光）、`阶段二-报表归属`（预算减少中）。
+- 额外兴趣标签：U001 增加 `stage2-manual-check`；U009 增加 `stage2-token-check`、`素材测试` 原有等；U009 新增浏览事件（productId=1）。
+- 新增请求均带北京时间（`created_at` 17:5x–18:0x 左右），未重复做时间迁移；`provider` / `provider_feed` / `admin` token 已因验证登录轮换。
 
 ## 附：答题框可直接使用的题目和内容简介
 

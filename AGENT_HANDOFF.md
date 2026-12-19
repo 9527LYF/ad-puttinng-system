@@ -2,23 +2,23 @@
 
 > 最后更新：2026-12-19（Asia/Shanghai）
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
-> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是 `0734e72`（随后会有一个只改文档的交接提交：本文件 + `PHASE3_PLAN.md` 状态行）
+> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是阶段二提交（见 §3.1）
 > 工作目录：`D:\proj\ad-system`（Windows）；工作树应保持干净。
-> **当前状态：第三轮阶段一已完成并修完用户验收反馈，等待用户验收；阶段二只「提前」做了曝光/点击媒体归属与报表过滤，其余未开始；阶段三未开始。不要跳阶段。**
+> **当前状态：第三轮阶段一已完成并修完用户验收反馈；阶段二（可信计费与接口边界加固）已完成并本地验证，等待用户验收；阶段三未开始。不要跳阶段。**
 
-本文档写给接手的 AI Agent：先读第 0 节、3.3 节、第 6 节与第 8 节；改任何东西前再看对应章节。完整的第三轮计划和验收记录在 `PHASE3_PLAN.md`（尤其 §9、§10）。
+本文档写给接手的 AI Agent：先读第 0 节、3.3 节、第 6 节与第 8 节；改任何东西前再看对应章节。完整的第三轮计划和验收记录在 `PHASE3_PLAN.md`（尤其 §9–§11）。
 
 ---
 
 ## 0. 接手速览（TL;DR）
 
 1. **项目**：模拟「电商商家 → 广告平台 → 媒体网站」三方生态的精准广告投放系统。四站 + 四独立 PostgreSQL + Nginx，Docker Compose 共 9 个容器。
-2. **已完成并推送**：第 1–5 期生产化、消费者三站独立登录页、广告平台「墨线 Focus」改版；**第三轮阶段一**（电商商家登录/商品管理、自动浏览上报、广告位真实 slotId、平台新建投放、上传素材跨站展示）以及多轮验收修复（信息流点击反馈、北京时间、微光媒体主账号、媒体报表归属）。详情见 §3。
-3. **当前阻塞**：用户尚未说“阶段一通过”。用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」，所以**不要先动阶段二剩余部分或阶段三**；先让用户验收阶段一。阶段一期间用户报的 bug 都已修（§3.4），不是未完成。
-4. **线上服务器尚未部署最新代码**：公网当前仍是早期版本；`bc721ce`、`7e22aa9`、`ba7fcfd`、`3b26d32`、`0f4c1cc`、`be5014b`、`0734e72` 都只在本地验证。无 SSH 私钥/凭据，部署由用户在服务器执行并回贴结果。**部署新版本时线上旧数据必须做一次性时间迁移与媒体归属回填，见 §7.2。**
+2. **已完成并推送**：第 1–5 期生产化、消费者三站独立登录页、广告平台「墨线 Focus」改版；**第三轮阶段一**（电商商家登录/商品管理、自动浏览上报、广告位真实 slotId、平台新建投放、上传素材跨站展示）及多轮验收修复；**第三轮阶段二**（计费必填校验/广告状态/媒体 Key/预算截断/事务锁与并发幂等、四站请求签名强制与 ±5 分钟时间窗、无效 token 401、报表归属复验）。详情见 §3、§1.4/§1.5 与 `PHASE3_PLAN.md` §9–§11。
+3. **当前阻塞**：用户尚未说阶段一/阶段二“通过”。用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」，所以**阶段二已完成，等待用户验收；不要开始阶段三（H2 自动化测试、README 文档更新等）**。若用户反馈阶段二 bug 先修再请其继续验收。
+4. **线上服务器尚未部署最新代码**：公网当前仍是早期版本；所有最新提交都只在本地验证。无 SSH 私钥/凭据，部署由用户在服务器执行并回贴结果。**部署新版本时线上旧数据必须做一次性时间迁移与媒体归属回填，见 §7.2；且阶段二改了四站签名协议，四个后端必须一起更新。**
 5. **硬约束不能破**：四站/四库独立、接口只增不减、`base:'./'`、token 决定 uid、localStorage 按站点独立、R1–R13 全保留；固定演示账号 `admin` / `advertiser` / `provider` 仍在（密码 123456），第三轮新增 `merchant` 与 `provider_feed` 同密码。详见 §2。
 6. **改完默认提交并推送**：验证通过后 `git add -A && git commit && git push origin main`；第三轮记录写在 `PHASE3_PLAN.md`（`PHASE2_PLAN.md` 是前两轮记录）。
-7. **本地验证方法**：本地 Docker 完整 `build` 易卡在拉基础镜像；本次都是 `npm run build` → `mvn -DskipTests package` → `docker cp jar` → `docker restart`（§4.3）。当前运行中的容器已经是 `0734e72` 对应 jar，但**不是由完整 docker build 生成的镜像**；以后若 `docker compose up -d` 可能会回到旧镜像，见 §4.3。
+7. **本地验证方法**：本地 Docker 完整 `build` 易卡在拉基础镜像；本次都是 `mvn -DskipTests package` → `docker cp jar` → `docker restart`（§4.3；阶段二前端未改，无需 npm build）。当前运行中的容器已经是阶段二新 jar，但**不是由完整 docker build 生成的镜像**；以后若 `docker compose up -d` 可能会回到旧镜像，见 §4.3。
 8. **浏览器“密码串站”**：四站走 `http://localhost/shop|platform|news|feed` 时同属一个 origin，Chrome 密码管理器共用已保存账号；这不是应用登录态串站。本地请用四端口（`http://localhost:8081/` 电商、`8082` 平台、`8083` 新闻、`8084` 信息流）；详见 §6 第 12 条与 `PHASE3_PLAN.md §10`。
 
 ---
@@ -85,9 +85,16 @@ node scripts/sync-frontend-shared.mjs
 - **广告位真实 slotId**：`news-media` 与 `feed-media` 新增 `controller/SlotController.java`（`GET /api/slots` 读取自己的 `AdSlot`）；`AdProxyController.serve` 新增 `slotId` 参数，空则取本媒体第一个 `platformSlotId`，URL encode 后传给平台；平台 `AdServeController.serve` 对空 `slotId` 返回 400（媒体代理仍补默认值）。新闻/信息流前端不再硬编码 `news-banner-1`/`feed-card-1`，先 GET `api/slots` 再用 `platformSlotId`，并在 serve/impression/click 中带 `slotId`。
 - **上传素材跨站展示**：`nginx/nginx.conf` 的线上子域名 server 与默认 server 都加了 `location /uploads/ { proxy_pass http://ecommerce:8081; }`；三个前端 Vite `server.proxy` 增加 `/uploads` → `:8081`。媒体直接端口模式（`localhost:8083/8084`）下 `mediaAssetUrl`（news/feed App 顶部局部函数）把 `/uploads/...` 重写到同主机 `:8081`；80 路径/生产子域名保持相对 URL（走 nginx）。上传时 `AdvertiserController.upload` 返回 `/uploads/<file>`，文件存在电商容器 `/app/uploads`（**没有卷，容器重建会丢**）。
 - **时间显示（见 3.4）**：四个 `*Application.java` 的 `main` 开头 `TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"))`；本地旧库的所有 timestamp 列已一次性 +8 小时（§9.2）。
-- **媒体归属（提前做的阶段二一小块）**：`Impression` / `Click` 新增可空 `mediaMemberId`；`BillingService` 在记录事件时用 `mediaApiKey → Member.id` 填；旧事件按 `slotId` 回填（news 2、feed 3）；`ReportController.summary` 的 provider 曝光/点击与 `timeseries` 用 `mediaMemberId==provider.memberId` 过滤（admin 全量、advertiser 不变）。`/api/report/settlements` 原本就对 provider 按 media 过滤。**阶段二其余加固尚未做**。
+- **媒体归属（阶段二提前完成，见 §1.5）**：`Impression` / `Click` 新增可空 `mediaMemberId`；`BillingService` 在记录事件时用 `mediaApiKey → Member.id` 填；旧事件按 `slotId` 回填（news 2、feed 3）；`ReportController.summary` 的 provider 曝光/点击与 `timeseries` 用 `mediaMemberId==provider.memberId` 过滤（admin 全量、advertiser 不变）。`/api/report/settlements` 原本就对 provider 按 media 过滤。阶段二其余加固也已完成，见 §1.5。
 - **微光媒体主账号**：`SeedData` 增加 `provider_feed / 123456`（SLOT_PROVIDER, memberId=3）；`provider`（memberId=2）仍是新闻头条。平台登录页演示说明已加。
 - **信息流点击反馈**：news/feed 的 `onAdClick` 改为检查 `res.data.result`：`OK` → `message.success('已记录点击')`；`DUPLICATE` → info；`FORWARD_FAILED`/其他失败 → 重置 `reported` 允许重试并提示「请稍后再点击广告重试」。**不是后端没记**，原来只是微光没有成功提示；并修了失败不可重试、文案错称「已本地记录」。
+
+### 1.5 第三轮阶段二（可信计费与接口边界，已完成待验收）
+
+- **计费一致性**：`ad-platform/.../service/BillingService.java`：`requestId/slotId/adId` 必填（`INVALID_REQUEST`）；仅 `APPROVED` 广告可记账（`AD_NOT_ACTIVE`）；`X-Api-Key` 必须对应 `MEDIA` 类型会员（`INVALID_MEDIA`）；预算不足/耗尽处理（`BUDGET_EXHAUSTED`，不足时只扣剩余预算、结算金额=实扣、预算不为负；CPM 每累计 1000 次曝光结算一次）。`billingLock` + `TransactionTemplate` 把查重/写事件/扣费/结算放同一事务并覆盖提交；`impression/click.request_id` 唯一约束兜底捕获 `DataIntegrityViolationException` 返回 `DUPLICATE`。`TrackingController` 安全解析 `adId`。
+- **token 与签名**：`EventController.browse`、`AdServeController.serve`：token 非空但验签失败 → 401；空 token 保留 uid 演示路径。平台 `SignatureFilter` 只保护 `POST /api/events/browse`、`GET /api/ads/serve`、`POST /api/events/impression`、`POST /api/events/click`（OPTIONS 放行），从 `MemberRepository.findByApiKey` 取 secret，未知/缺失 Key 401，不再回退 `selfSecret`；`identity/*`、登录、管理后台不要求签名。四站 `ApiSigner` + `CrossSiteClient` 同步：签名串加入规范化 query string、校验时间戳 ±5 分钟。**四个后端必须一起部署，不能只升一个。**
+- **报表口径**：沿用 `be5014b`：`summary/timeseries` 对 `SLOT_PROVIDER` 按事件 `mediaMemberId` 过滤；admin 全量、advertiser 自身不变；无归属旧事件只计 admin。
+- 验证记录见 `PHASE3_PLAN.md §11`。本地测试残留：新增多个「阶段二-*」测试广告（含 CPM 1000 条曝光）、U001/U009 的测试兴趣标签等。
 
 ---
 
@@ -95,14 +102,14 @@ node scripts/sync-frontend-shared.mjs
 
 来自 `PLAN.md` / `PHASE2_PLAN.md` / `README.md` / `DEPLOY.md` / 用户反复确认：
 
-1. **四站四库独立**：不合并数据库、不共享后台库；跨站只走 HTTP（当前不少跨站调用带 `X-Api-Key` / HMAC 头但签名校验尚未真正强制，属于阶段二；不要因此把数据库拼起来）。
+1. **四站四库独立**：不合并数据库、不共享后台库；跨站只走 HTTP。阶段二起服务端调用的 `POST /api/events/browse`、`GET /api/ads/serve`、`POST /api/events/impression`、`POST /api/events/click` 已强制 HMAC（`X-Api-Key/X-Timestamp/X-Signature`；secret 来自 `MemberRepository`；±5 分钟；含规范化 query）；`identity/*` 等浏览器直连接口不要求签名。不要因此把数据库拼起来。
 2. **部署契约**：后端端口 8081–8084；本地路径 `/shop/ /platform/ /news/ /feed/`；线上四子域名 + Nginx `map`；前端 `base:'./'`；构建输出到各后端 `static`——全部不改。直接端口是另外的本地入口，不要改坏路径模式。
 3. **R1–R13 一个不删**：三角色 RBAC；固定演示账号 `admin`/`advertiser`/`provider`（密码 123456）保持；第三轮新增 `merchant`（电商商家，ADVERTISER，memberId=1）与 `provider_feed`（微光媒体主，SLOT_PROVIDER，memberId=3），密码同 `123456`；广告状态机（仅 APPROVED 分发、拒绝带原因）；素材上传与媒体展示；管理员兴趣校准与审计；CPC/CPM 结算；`requestId` 幂等；媒体带 uid/token 请求广告并回传匹配理由。
 4. **身份契约**：`platformApiBase()` 推导逻辑、签名 token 决定 uid（禁手选 uid）保持；消费者三站各用 `shop_token`/`news_token`/`feed_token`，平台 `platformToken`，电商商家 `shop_merchant_token`，互不清空。
 5. **localStorage 按域名/key 隔离**；平台退出只清 `platformToken/platformRole/platformUsername`；不许 `localStorage.clear()`。商家退出只清 `shop_merchant_token`。
 6. **不做超纲**：不引入 CPA / SSO / OAuth2 / 消息队列；不引 Spring Security/BCrypt；不改固定演示密码；不换技术栈；图表不引入新图表库。新增依赖谨慎；`spring-boot-starter-test` 已在 `ad-platform/backend/pom.xml`（test scope），阶段三测试不新增依赖。
 7. **接口只增不减**：新增查询参数保持兼容（分页接口约定：**不传 `page` 返回全量 List；传 `page` 返回 `{content,total,page,size}`**）；新增 JPA 列用 `ddl-auto: update`，seed/backfill 只填空值不覆盖已有数据；不要 `docker compose down -v` 清库。
-8. **阶段验收节奏**：用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」。**当前是阶段一等待验收**；未获用户确认前不要开始阶段二剩余项或阶段三，也不要在回复里说阶段一已通过。用户报 bug 先修再请其继续验收。完整计划见 `PHASE3_PLAN.md` §2–4。
+8. **阶段验收节奏**：用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」。**当前阶段二已完成，等待验收**；未获用户确认前不要开始阶段三，也不要在回复里说阶段二已通过。用户报 bug 先修再请其继续验收。完整计划见 `PHASE3_PLAN.md` §3–4、§11。
 
 ---
 
@@ -112,6 +119,7 @@ node scripts/sync-frontend-shared.mjs
 
 | 提交 | 内容 |
 |---|---|
+| （阶段二提交） | 阶段二：计费必填/状态/媒体校验/预算截断/事务锁与并发幂等；HMAC 强制（query 规范化 + ±5min）；无效 token 401；`PHASE3_PLAN §11` |
 | `0734e72` | 阶段一验收修复：四端口独立 origin 登录可用；news/feed 的 `mediaAssetUrl` 兼容直接端口的上传素材；`PHASE3_PLAN §10` |
 | `be5014b` | 阶段一验收修复：`Impression/Click.mediaMemberId`；`BillingService` 写归属；`ReportController.summary/timeseries` 对 provider 按媒体过滤；回填旧事件 |
 | `0f4c1cc` | 阶段一验收修复：新增 `provider_feed / 123456`（微光媒体主）；平台登录说明；`ProviderWorkbench` 写明媒体归属过滤 |
@@ -136,21 +144,19 @@ node scripts/sync-frontend-shared.mjs
   - 本地本次已做：所有旧 timestamp +8h（§9.2）、`impression/click.media_member_id` 加列并回填（§9.4）。**不要再对本地库做一次同样的加 8 / 回填**。
   - 本地新增测试账号：`stage1_62n9o / Test123456`（uid U009，电商端注册）；平台测试账号 `merchant` / `provider_feed` 已 seed。旧测试账号 `lpcheck_3k497 / Test123456`（U008 等）也在。
   - 本地测试数据：广告 id 8（标题「阶段一平台投放-…」，PENDING，素材 `/uploads/…`）、id 9（标题「阶段一上传素材验收」，APPROVED，标签「素材测试」，素材 `/uploads/1797669565684_7-watch.jpg`）；U009 兴趣「素材测试」权重 10；ad 9 有多次测试点击/结算。`/uploads/1797669565684_7-watch.jpg` 只在运行中的电商容器 `/app/uploads` 里，**不在仓库**；电商容器重建就丢，需要就重新上传。
-  - 媒体结算归属：`provider` 只看到新闻头条（member2）；`provider_feed` 只看到微光信息流（member3）；`admin` 看全部。`/report/settlements` 原本就按媒体过滤；`summary`/`timeseries` 经 `be5014b` 后才按 `mediaMemberId` 过滤，两个媒体现在数据不同（新闻 imp94/clk9，微光 imp120/clk10 是 2026-12-19 17:44 左右的值，会随测试变化）。
+  - 阶段二测试残留：多个标题以「阶段二-」开头的测试广告（含 1 个 CPM 广告产生 1000 条曝光事件）、U001 的 `stage2-manual-check`、U009 的 `stage2-token-check` 等；报表数字因测试增长（约 admin imp≈1222+/click≈26+），属正常测试残留。**不要为了好看去清库或覆盖数据。**
+  - 媒体结算归属：`provider` 只看到新闻头条（member2）；`provider_feed` 只看到微光信息流（member3）；`admin` 看全部。`/report/settlements` 原本就按媒体过滤；`summary`/`timeseries` 经 `be5014b` 后按 `mediaMemberId` 过滤。数字会随测试增长，阶段二验证时点值见 `PHASE3_PLAN.md §11.3`。
 
 ### 3.3 待办与已知限制（接手第一件事看这里）
 
-1. **等用户验收阶段一**。用户已报的 bug 都修了、已推送；最新业务提交 `0734e72`。不要未经确认就继续。若用户又反馈，先按「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」处理，并记到 `PHASE3_PLAN.md`。
-2. **阶段二（只提前做了一小部分，其余未开始）**。`PHASE3_PLAN.md §3` 是完整范围，已完成的部分：`Impression/Click.mediaMemberId`、`BillingService` 写归属、`ReportController.summary/timeseries` 按媒体过滤、旧事件回填。**还没做**：
-   - `BillingService`：`requestId` / `slotId` 必填；只允许 APPROVED 广告；`X-Api-Key` 必须对应 MEDIA 会员（当前无效 key 只是 mediaMemberId 为空，仍会记账）；结果码 `INVALID_REQUEST / AD_NOT_ACTIVE / INVALID_MEDIA / BUDGET_EXHAUSTED`；查重+写事件+扣费+结算放同一事务并加锁（现在只有先查后写 `existsByRequestId`）；预算不足/预算=0 处理（当前仍会按全价 settlement，可能预算<结算）；CPM 累计 1000 一次；媒体归属及 API Key 校验。
-   - `EventController.browse`、`AdServeController.serve`：token 非空但验签失败 → 401（当前会静默回退请求 uid）；空 token 的旧 uid 路径保留。
-   - `SignatureFilter`/`ApiSigner`/四站 `CrossSiteClient`：当前签名 Filter 路径还是过时的 `/api/internal/**`（无 controller），并未强制校验四次服务端调用；计划要求只对 `/api/events/browse`、`/api/ads/serve`、`/api/events/impression`、`/api/events/click` 强制 HMAC，从 `MemberRepository.findByApiKey` 取 secret（未知 Key 401，别再回退 selfSecret），±5 分钟时间窗，签名串含规范化 query string，四个 CrossSiteClient 同步；`identity/*` 浏览器直连不要求签名。
-   - 阶段三：`ad-platform/backend/src/test` 仍不存在，需要写 H2 集成测试（幂等/并发/状态/预算/签名/token/provider 报表）；没开始。
-3. **线上部署未执行**：公网仍是早期版本。且见 §7.2：升级时必须做一次性时间+归属迁移。
-4. **文档未完全更新**：`README.md` 仍写旧「顶部演示用户 U001」和「跨站一律 HMAC 签名已生效」；`PHASE2_PLAN.md` 没有第三轮记录（第三轮都在 `PHASE3_PLAN.md`）。这些属于阶段三收尾，不要误以为已经做完。
-5. **上传素材持久化**：`/uploads` 在电商容器内 `/app/uploads`，`docker-compose.yml` 没有给它 volume，容器重建会丢（现有测试上传仅存在于当前容器）；若需要持久化，后续可加卷，但要留意不破坏部署；本轮没做。
-6. **完整 Docker build 未验证最新代码**：一直是 npm build + mvn package + jar 注入；`docker compose config --quiet` 可过。首次完整 build 注意网络慢。
-7. **`README` 之外的旧说法**：`PLAN.md` 的 R10 广告位管理未实现（只有 seed + GET 列表 + slotId 传递），已在第三轮明确推迟；不要当成阶段一已完成项。
+1. **等用户验收阶段二**。阶段一与阶段二代码均已完成并推送。用户已报的 bug 都修了。不要未经确认就继续阶段三。若用户又反馈，先按「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」处理，并记到 `PHASE3_PLAN.md`。
+2. **阶段三（待开始）**：`PHASE3_PLAN.md §4` 是范围——`ad-platform/backend/src/test` 写 H2 集成测试（计费幂等/并发/预算/CPM、token 三分支、签名篡改/过期/未知 key、报表归属）；四前端 build + `mvn test/package` + compose config；更新 `README.md` 旧说法（整页登录门、各站独立登录、签名已强制）与文档；端到端回归（四站浏览器主链、console error 0、390 无横向溢出）。不要提前做，先等阶段二验收。
+3. **阶段二已完成项（勿回退）**：`BillingService` 必填/APPROVED/MEDIA/预算截断/事务锁+唯一约束；四站 `ApiSigner`+`CrossSiteClient` query 签名与 ±5min；平台 `SignatureFilter` 仅保护 4 个服务端接口并查 `MemberRepository`；`browse/serve` 无效 token 401；`ReportController` 按 `mediaMemberId` 过滤（§9.4）。
+4. **线上部署未执行**：公网仍是早期版本。且见 §7.2：升级时必须做一次性时间+归属迁移；阶段二签名协议要求四个后端同时更新。
+5. **文档未完全更新**（阶段三收尾）：`README.md` 仍写旧「顶部演示用户 U001」和「跨站一律 HMAC 签名已生效」旧说明；阶段三再更新 README 与全部旧说法。`PHASE3_PLAN.md` 已记录阶段二（§11）；`AGENT_HANDOFF.md` 已同步阶段二状态。
+6. **上传素材持久化**：`/uploads` 在电商容器内 `/app/uploads`，`docker-compose.yml` 没有给它 volume，容器重建会丢（现有测试上传仅存在于当前容器）；若需要持久化，后续可加卷，但要留意不破坏部署；本轮没做。
+7. **完整 Docker build 未验证最新代码**：一直是 npm build（阶段一）/ 仅 mvn package（阶段二前端未改）+ jar 注入；`docker compose config --quiet` 可过。首次完整 build 注意网络慢；若 `docker compose up -d` 会把当前新 jar 覆盖回旧镜像，四个后端都要重新注入。
+8. **`README` 之外的旧说法**：`PLAN.md` 的 R10 广告位管理未实现（只有 seed + GET 列表 + slotId 传递），已在第三轮明确推迟；不要当成阶段一已完成项。
 
 ### 3.4 用户验收反馈与已做修复（不要回退）
 
@@ -201,7 +207,7 @@ done
 
 ### 4.2 本地 Docker 栈
 
-当前本地 9 个容器应在运行（`docker compose ps`：platform/ecommerce/news-media/feed-media + 4 DB + nginx）。本地最新 jar 是 2026-12-19 的 `0734e72` 代码，通过 §4.3 注入。
+当前本地 9 个容器应在运行（`docker compose ps`：platform/ecommerce/news-media/feed-media + 4 DB + nginx）。本地最新 jar 是 2026-12-19 的**阶段二**代码（四个后端均已注入），通过 §4.3 注入。
 
 ```bash
 docker compose ps
@@ -252,7 +258,7 @@ done
 4. **回归层**：
    - 用消费者账号（如 `stage1_62n9o / Test123456`，uid U009）登录电商三站；浏览商品 → 自动上报 → news/feed 返回相关广告（`matchReason`，带真实 slotId）。
    - 带 token 请求 `/news|feed/api/ads/serve?uid=…&token=…&slotId=news-banner-1|feed-card-1`；平台直连 `/api/ads/serve` 无 slotId 应 400。
-   - 上报曝光/点击后平台报表数字增加；重复 `requestId` 返回 `DUPLICATE`（当前只是先查后写，加固留阶段二）。
+   - 上报曝光/点击后平台报表数字增加；重复 `requestId` 返回 `DUPLICATE`（阶段二已加事务锁 + 唯一约束，并发同 requestId 只记一次）。
    - 三角色登录/越权（advertiser/provider 访问 admin 403）；provider 只看到本媒体，admin 全量。
    - 商家登录：`merchant / 123456` → 商品管理；无 token 写 product 返回 401。
    - 新记录时间应为北京时间（查 DB `created_at` 与 `Get-Date`；不要看容器 date）。
@@ -288,8 +294,8 @@ done
 ## 5. 关键实现逻辑（改代码前先看）
 
 - **兴趣匹配与广告投放**：`ad-platform/backend/.../service/AdServeService.java`。按用户兴趣标签与广告 `targetTags` 交集权重求和，得分最高胜出；无匹配回退通用广告；`matchReason` 如 `兴趣标签: 数码` 或 `兴趣标签: 通用`。改权重/兴趣立即影响投放。管理员改权重写 `interest_audits`。`AdServeController` 第三轮强制 `slotId` 非空（400），记录 `AdRequestLog.slotId`；广告位目前仅此程度（没有按 slot 差异化投放/CRUD）。
-- **计费现状**：`BillingService` 记录曝光/点击，`requestId` 先查后写去重；CPC 点击扣出价、CPM 每累计 1000 次曝光扣出价，生成 `Settlement`（有 `mediaMemberId`/`mediaName`）；`BillingService` 现在已用 `mediaApiKey→Member.id` 给新事件填 `mediaMemberId`（不存在则 null）。**仍未做（阶段二）**：requestId/slotId 必填、广告状态校验、媒体 Key 合法性校验、事务+锁、预算不足截断、预算≤0 处理；不要在新阶段二实现前声称这些已加固。
-- **媒体归属与报表口径**：`Impression`/`Click` 可空 `mediaMemberId`；历史事件按 slot 回填（news-banner-1→2，feed-card-1→3；无 slot 的 2 条曝光/1 条点击保持 null，只计 admin）。`ReportController.summary`：provider 曝光/点击用 mediaMemberId 过滤，settlements 本媒体；admin 全量；advertiser 自身。`timeseries`：provider 同 filter；admin/advertiser 原逻辑。`settlements` 原本就按 provider 的 mediaMemberId 过滤。旧 `readme` 里提到 "HMAC 签名" 还没有强制（阶段二）。
+- **计费现状（阶段二已加固）**：`BillingService` 要求 `adId/slotId/requestId` 必填，`X-Api-Key` 必须对应 `MEDIA` 类型会员，广告必须 `APPROVED`，预算 ≤0 返回 `BUDGET_EXHAUSTED`；`billingLock` + `TransactionTemplate` 保证查重/写事件/扣费/结算同事务，`impression/click.request_id` 唯一约束兜底捕获并发重复；预算不足时按剩余预算截断，`Settlement.amount` 等于实扣，预算不为负；CPC 每次有效点击扣费，CPM 每累计 1000 次曝光结算一次；结果码 `OK/DUPLICATE/AD_NOT_FOUND/INVALID_REQUEST/AD_NOT_ACTIVE/INVALID_MEDIA/BUDGET_EXHAUSTED`。
+- **媒体归属与报表口径**：`Impression`/`Click` 可空 `mediaMemberId`；历史事件按 slot 回填（news-banner-1→2，feed-card-1→3；无 slot 的 2 条曝光/1 条点击保持 null，只计 admin）。`ReportController.summary`：provider 曝光/点击用 `mediaMemberId` 过滤，settlements 本媒体；admin 全量；advertiser 自身。`timeseries`：provider 同 filter；admin/advertiser 原逻辑。`settlements` 原本就按 provider 的 mediaMemberId 过滤。跨站 HMAC 签名（阶段二）只在四个服务端接口强制；`README.md` 旧说明留待阶段三更新。
 - **时间**：四个 `*Application.main` 在 SpringApplication.run 前设 `TimeZone.setDefault("Asia/Shanghai")`；实体用 `LocalDateTime.now()`（无时区）。本地旧库已 +8h；容器 OS 时间仍是 UTC（`docker exec date` 会显示 UTC），不要因此以为修复失效；看 DB 新记录或 API 时间。**不要再对本地库做 +8h**。线上旧库部署时需要做一次（§7.2）。
 - **登录与身份**：消费者三站用签名 token（`/identity/login|register`）→ 本站 localStorage token；`useIdentitySession` 调 `/identity/me` 恢复；token 决定 uid。商家在电商 `MerchantLogin` 调平台 `/auth/login` 用 `merchant`，token 存 `shop_merchant_token`；平台 `GET /auth/me` 供恢复；电商商品写接口通过 `ProductController.isMerchant` 调平台 `/auth/me`（要求 role ADVERTISER + memberId=1）。平台用户 token 存 DB，登录轮换。
 - **上传**：电商 `AdvertiserController` 对广告图片做类型白名单（jpg/png/gif/webp/bmp）+ 5MB + 安全文件名 + 友好 413；nginx `client_max_body_size 6m`；上传文件在电商容器 `/app/uploads`（无卷，重建会丢）。`/uploads/**` 由 nginx 在 80 上（子域名与路径两种 server）以及直接端口前端 `mediaAssetUrl` 转发/重写到 8081；Vite dev 有 `/uploads` proxy。广告素材 seed 多数是 data URL，真实上传测试是 `/uploads/1797669565684_7-watch.jpg`。
@@ -312,7 +318,7 @@ done
 10. **时间不要二次迁移**：本地数据库已完成一次 +8h 与 media_member_id 回填；再次运行 UPDATE 会变成 +16h/重复。线上未迁移，§7.2 是给线上用的（需确认线上旧值确为 UTC）。`docker exec date` 仍 UTC 是正常的，因为只设了 JVM 默认时区，没有改容器 OS 时区。
 11. **媒体报表归属**：`provider`（新闻，member2）与 `provider_feed`（微光，member3）的 summary/timeseries/settlements 都按本媒体；`admin` 全部。若改 `ReportController` 别把 provider 过滤改回 `countByAdId`（那是修复前的 bug）。旧数据未归属的 2 条曝光/1 条点击（slotId 为空）只计 admin。
 12. **浏览器密码管理器/Multi-site account isolation**：`/shop/ /platform/ /news/ /feed/` 同 origin(80) → Chrome 密码保存列表会共享；用直接端口 `8081/8082/8083/8084`（已验证四个 origin 的 localStorage 互不可见）或四个 Chrome Profile。Chrome 即使子域名也可能同站共享凭据，别把子域名当严格隔离。端口模式上传广告素材已由 `mediaAssetUrl`（news/feed App）从 `/uploads/` 改指 `:8081`，实测 naturalWidth 700。详见 `PHASE3_PLAN.md §10`。
-13. **测试数据关键值（截至交接）**：消费者 `stage1_62n9o / Test123456`（uid U009）；账号 `merchant / 123456`（ecomm 商家）、`provider_feed / 123456`（微光媒体主）；`provider / 123456` 新闻媒体主；`admin / 123456` 管理员；`advertiser / 123456` 投放商。上传测试文件 `/uploads/1797669565684_7-watch.jpg`（当前电商容器内；重建会没）。不要依赖这些数据永远一致，点击/结算是测试残留会增长。
+13. **测试数据关键值（截至交接）**：消费者 `stage1_62n9o / Test123456`（uid U009）；账号 `merchant / 123456`（ecomm 商家）、`provider_feed / 123456`（微光媒体主）；`provider / 123456` 新闻媒体主；`admin / 123456` 管理员；`advertiser / 123456` 投放商。上传测试文件 `/uploads/1797669565684_7-watch.jpg`（当前电商容器内；重建会没）。阶段二新增多个「阶段二-*」测试广告与测试兴趣标签（见 §3.2）。不要依赖这些数据永远一致，点击/结算是测试残留会增长；不要为清理测试数据而重置本地库。
 
 ---
 
@@ -329,7 +335,7 @@ done
   ```
 
   找不到目录：`APP_DIR=/home/admin/ad-system bash ~/deploy-update.sh`（脚本不会 `down -v`）。仓库现在是 `0734e72`；公网仍是早期版本。
-- **部署后验证**：`docker compose ps` 9 个 Up；四子域名 HTTP 200；浏览器走登录/主链、商家登录、provider/provider_feed 结算归属、上传素材展示。回滚：旧 `.bak` 目录回退，DB 卷不动，不 `down -v`。旧备份清理：`sudo rm -rf /home/admin/ad-system.bak ~/.ad-system-update`。
+- **部署后验证**：`docker compose ps` 9 个 Up；四子域名 HTTP 200；浏览器走登录/主链、商家登录、provider/provider_feed 结算归属、上传素材展示。注意阶段二起跨站签名含 query 与 ±5min，**四个后端（platform/ecommerce/news-media/feed-media）必须同时更新**；`scripts/deploy-update.sh` 会整仓 replace 并整套 compose，符合要求。回滚：旧 `.bak` 目录回退，DB 卷不动，不 `down -v`。旧备份清理：`sudo rm -rf /home/admin/ad-system.bak ~/.ad-system-update`。
 
 ### 7.1 新账号/种子数据
 
@@ -361,7 +367,7 @@ done
 
 1. `git status` 必须干净；`git log --oneline -8`；重点读 `PHASE3_PLAN.md`（§0–4 计划、§9–10 最近验收修复）和本文件 §3.3/§3.4/§6.12/§7.2。
 2. 确认 Docker 9 容器在跑；四站路径和直接端口 200；平台 `http://localhost/platform/` 可打开。不要盲目 `docker compose up -d`/`--build`（旧镜像/网络）。`docker compose ps` 看状态。
-3. **当前状态是阶段一等待用户验收**。如果用户说“阶段一通过”，才按 `PHASE3_PLAN.md §3` 继续阶段二剩余项（计费校验/幂等/预算、签名、无效 token、自动化测试等）；阶段二/三完成后都要再等验收，不要一口气做完两阶段。
+3. **当前状态是阶段二等待用户验收**。如果用户说“阶段二通过”，再按 `PHASE3_PLAN.md §4` 开始阶段三（H2 自动化测试、回归、README/文档更新）；阶段三完成后同样要再等验收，不要一口气跳阶段。不要擅自开始阶段三。
 4. 要改哪一站：
    - 改公共前端 → 改 `shared/frontend/` → `node scripts/sync-frontend-shared.mjs` → 构建受影响各站；
    - 改某站前端 → 在该站 `frontend/` `npm run build` → 对应 `backend` `mvn -DskipTests package` → `docker cp jar` + `docker restart`；

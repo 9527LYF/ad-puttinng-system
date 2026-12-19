@@ -28,11 +28,22 @@ public class AdServeController {
         if (slotId == null || slotId.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "slotId 不能为空"));
         }
-        // 带 token 则以验签后的身份为准（登录用户），否则回退到 uid 参数（未登录演示）
-        String identity = identityService.resolveUid(token);
-        String effectiveUid = identity != null ? identity : uid;
+        // 带 token 则以验签后的身份为准（登录用户）；非空但无效一律 401，空 token 才回退到 uid 演示路径
+        String effectiveUid;
+        String identifiedBy;
+        if (token != null && !token.isBlank()) {
+            String identity = identityService.resolveUid(token);
+            if (identity == null) {
+                return ResponseEntity.status(401).body(Map.of("error", "token 无效或已过期"));
+            }
+            effectiveUid = identity;
+            identifiedBy = "token";
+        } else {
+            effectiveUid = uid;
+            identifiedBy = "manual";
+        }
         AdResponse ad = adServeService.serve(effectiveUid, slotId);
-        if (ad == null) return ResponseEntity.ok(Map.of("ad", null, "uid", effectiveUid, "identifiedBy", identity != null ? "token" : "manual"));
-        return ResponseEntity.ok(Map.of("ad", ad, "uid", effectiveUid, "identifiedBy", identity != null ? "token" : "manual"));
+        if (ad == null) return ResponseEntity.ok(Map.of("ad", null, "uid", effectiveUid, "identifiedBy", identifiedBy));
+        return ResponseEntity.ok(Map.of("ad", ad, "uid", effectiveUid, "identifiedBy", identifiedBy));
     }
 }
