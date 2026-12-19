@@ -105,6 +105,7 @@ public class ReportController {
         List<Settlement> settlements = settlementRepository.findAll();
         boolean advertiser = "ADVERTISER".equals(user.getRole());
         boolean provider = "SLOT_PROVIDER".equals(user.getRole());
+        final Long providerId = provider ? user.getMemberId() : null;
         if (advertiser && user.getMemberId() != null) {
             final Long mid = user.getMemberId();
             ads = ads.stream().filter(a -> mid.equals(a.getMemberId())).toList();
@@ -118,9 +119,17 @@ public class ReportController {
         }
 
         long imp = 0, clk = 0;
-        for (Ad ad : ads) {
-            imp += impressionRepository.countByAdId(ad.getId());
-            clk += clickRepository.countByAdId(ad.getId());
+        if (providerId != null) {
+            // 媒体主只看本媒体归属的事件（第三轮新增 mediaMemberId），而不是该广告在全网的曝光/点击
+            imp = impressionRepository.findAll().stream()
+                .filter(e -> providerId.equals(e.getMediaMemberId())).count();
+            clk = clickRepository.findAll().stream()
+                .filter(e -> providerId.equals(e.getMediaMemberId())).count();
+        } else {
+            for (Ad ad : ads) {
+                imp += impressionRepository.countByAdId(ad.getId());
+                clk += clickRepository.countByAdId(ad.getId());
+            }
         }
         double spend = settlements.stream().mapToDouble(s -> s.getAmount() == null ? 0 : s.getAmount()).sum();
         long activeAds = ads.stream().filter(a -> "APPROVED".equals(a.getStatus())).count();
@@ -149,14 +158,17 @@ public class ReportController {
             ads = ads.stream().filter(a -> mid.equals(a.getMemberId())).toList();
         }
         Set<Long> adIds = ads.stream().map(Ad::getId).collect(java.util.stream.Collectors.toSet());
+        final Long providerId = "SLOT_PROVIDER".equals(user.getRole()) ? user.getMemberId() : null;
 
         Map<LocalDate, long[]> byDay = new TreeMap<>();
         for (int i = 0; i < d; i++) byDay.put(start.plusDays(i), new long[]{0, 0});
         impressionRepository.findAll().stream()
-            .filter(e -> adIds.contains(e.getAdId()) && e.getCreatedAt() != null && !e.getCreatedAt().toLocalDate().isBefore(start))
+            .filter(e -> e.getCreatedAt() != null && !e.getCreatedAt().toLocalDate().isBefore(start)
+                && (providerId != null ? providerId.equals(e.getMediaMemberId()) : adIds.contains(e.getAdId())))
             .forEach(e -> byDay.computeIfAbsent(e.getCreatedAt().toLocalDate(), k -> new long[]{0, 0})[0]++);
         clickRepository.findAll().stream()
-            .filter(e -> adIds.contains(e.getAdId()) && e.getCreatedAt() != null && !e.getCreatedAt().toLocalDate().isBefore(start))
+            .filter(e -> e.getCreatedAt() != null && !e.getCreatedAt().toLocalDate().isBefore(start)
+                && (providerId != null ? providerId.equals(e.getMediaMemberId()) : adIds.contains(e.getAdId())))
             .forEach(e -> byDay.computeIfAbsent(e.getCreatedAt().toLocalDate(), k -> new long[]{0, 0})[1]++);
 
         List<Map<String, Object>> rows = new ArrayList<>();

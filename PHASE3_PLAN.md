@@ -164,6 +164,14 @@
 - **验证**：`provider`（新闻头条）仍只看到 9 条新闻头条记录；新增 `provider_feed` 登录后只看到微光信息流记录；浏览器以 `provider_feed` 登录结算中心，初始共 8 条，随后走微光 `/feed/api/events/click` 新增一条（result OK），点击「刷新数据」→ 结算请求次数 +1、列表变 9 条；管理员 API 仍返回全部 17 条（新闻 9 + 微光 8）。`console error = 0`。
 - **遗留（阶段二计划内）**：该页上方 Dashboard 的汇总卡片、趋势此时仍走旧的全平台口径（阶段一未改 `ReportController.summary/timeseries`），阶段二按 mediaMemberId 修正。
 
+### 9.4 两个媒体账号的汇总/趋势数据一样（提前修阶段二的报表口径）
+
+- **根因**：`ReportController.summary` 对 SLOT_PROVIDER 仍用 `countByAdId` 统计该广告在全网的曝光/点击；`timeseries` 的 provider 分支没有过滤，所有媒体都看到全平台趋势；事件表也缺媒体归属字段，无法按媒体分开。
+- **修复**：`Impression` / `Click` 增加可空 `mediaMemberId`；`BillingService` 用 `X-Api-Key → Member.id` 写入事件归属；历史事件按 `slotId` 回填（`news-banner-1→2`、`feed-card-1→3`；无 slotId 的 2 条曝光/1 条点击保持 null，只计入管理员）。`ReportController.summary` 的 provider 曝光/点击和 `timeseries` 的 provider 过滤都改为 `mediaMemberId == provider.memberId`；admin 全量、advertiser 自身口径不变。
+- **数据迁移**：`ALTER TABLE impression/click ADD COLUMN media_member_id bigint`；回填 impression 216 行、click 19 行。
+- **验证（API）**：修复后 admin imp=216 clk=20 spend=32；`provider`（新闻头条）imp=94 clk=9 spend=18；`provider_feed`（微光信息流）imp=120 clk=10 spend=14。点击日趋势：provider 12-14=2、12-18=2、12-19=5；provider_feed 仅 12-19=10；曝光日趋势也分别按媒体分开了。再走一次 `/feed/api/events/click` 后，只有 provider_feed 的 clk 从 9→10，admin 19→20，provider 不变（9），证明新事件归属也生效。
+- **说明**：这是阶段二「报表口径修正」的提前修复（否则阶段一无法验收）；阶段二其余部分（计费校验/幂等/预算、签名、无效 token、自动化测试）尚未开始。
+
 ## 附：答题框可直接使用的题目和内容简介
 
 **题目：多站点广告精准投放生态圈的设计与实现。**

@@ -37,6 +37,7 @@ public class BillingService {
         imp.setUid(uid);
         imp.setSlotId(slotId);
         imp.setRequestId(requestId);
+        mediaMemberId(mediaApiKey).ifPresent(imp::setMediaMemberId);
         impressionRepository.save(imp);
 
         // CPM: 每累计 1000 次曝光结算一次
@@ -61,6 +62,7 @@ public class BillingService {
         click.setUid(uid);
         click.setSlotId(slotId);
         click.setRequestId(requestId);
+        mediaMemberId(mediaApiKey).ifPresent(click::setMediaMemberId);
         clickRepository.save(click);
 
         // CPC: 每次有效点击扣费
@@ -87,5 +89,10 @@ public class BillingService {
             s.setMediaName(media.get().getName());
         }
         settlementRepository.save(s);
+    }
+
+    private Optional<Long> mediaMemberId(String mediaApiKey) {
+        if (mediaApiKey == null || mediaApiKey.isBlank()) return Optional.empty();
+        return memberRepository.findByApiKey(mediaApiKey).map(Member::getId);
     }
 }

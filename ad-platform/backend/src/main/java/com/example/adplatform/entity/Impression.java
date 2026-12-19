@@ -12,6 +12,8 @@ public class Impression {
     private Long adId;
     private String uid;
     private String slotId;
+    /** 第三轮：事件归属的媒体会员（由 X-Api-Key 解析；旧数据为 null） */
+    private Long mediaMemberId;
     @Column(name = "request_id")
     private String requestId;
     private LocalDateTime createdAt = LocalDateTime.now();
@@ -26,6 +28,8 @@ public class Impression {
     public void setUid(String uid) { this.uid = uid; }
     public String getSlotId() { return slotId; }
     public void setSlotId(String slotId) { this.slotId = slotId; }
+    public Long getMediaMemberId() { return mediaMemberId; }
+    public void setMediaMemberId(Long mediaMemberId) { this.mediaMemberId = mediaMemberId; }
     public String getRequestId() { return requestId; }
     public void setRequestId(String requestId) { this.requestId = requestId; }
     public LocalDateTime getCreatedAt() { return createdAt; }
