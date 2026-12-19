@@ -8,6 +8,14 @@ import axios from 'axios'
 import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading } from './IdentityLogin'
 import { ErrorState } from './shared'
 
+// 直接端口模式（如 :8084）下，上传素材仍由电商后端 :8081 提供；nginx 80 路径/子域名模式保持相对路径
+const mediaAssetUrl = (v) => {
+  if (typeof v !== 'string' || !v.startsWith('/uploads/')) return v
+  const { protocol, hostname, port } = window.location
+  if (port && port !== '80' && port !== '443') return `${protocol}//${hostname}:8081${v}`
+  return v
+}
+
 const { Header, Content } = Layout
 const { Text, Paragraph } = Typography
 
@@ -89,7 +97,7 @@ function AdCard({ uid, token }) {
             <Tag color="purple" className="feed-ad-badge">推广</Tag>
           </Space>
           {ad.creativeUrl && !imgBroken
-            ? <img alt={ad.title} src={ad.creativeUrl} className="feed-ad-image" loading="lazy" onError={() => setImgBroken(true)} />
+            ? <img alt={ad.title} src={mediaAssetUrl(ad.creativeUrl)} className="feed-ad-image" loading="lazy" onError={() => setImgBroken(true)} />
             : <div className="feed-ad-image feed-ad-img-fallback">商业推广</div>}
           <div className="feed-match">{ad.matchReason}</div>
         </div>

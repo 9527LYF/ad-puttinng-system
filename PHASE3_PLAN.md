@@ -172,6 +172,18 @@
 - **验证（API）**：修复后 admin imp=216 clk=20 spend=32；`provider`（新闻头条）imp=94 clk=9 spend=18；`provider_feed`（微光信息流）imp=120 clk=10 spend=14。点击日趋势：provider 12-14=2、12-18=2、12-19=5；provider_feed 仅 12-19=10；曝光日趋势也分别按媒体分开了。再走一次 `/feed/api/events/click` 后，只有 provider_feed 的 clk 从 9→10，admin 19→20，provider 不变（9），证明新事件归属也生效。
 - **说明**：这是阶段二「报表口径修正」的提前修复（否则阶段一无法验收）；阶段二其余部分（计费校验/幂等/预算、签名、无效 token、自动化测试）尚未开始。
 
+## 10. 本地多站浏览器账号隔离（2026-12-19）
+
+- **现象**：截图里 Chrome 密码保存提示同时列出 `admin / advertiser / merchant / provider / demo` 等所有账号。四个站都从 `http://localhost/shop|platform|news|feed` 访问，同属一个 origin；Chrome 密码管理器按站点保存，无法用 URL 路径隔离。应用自身的登录状态本来就是按站 key 分开的（`shop_token`、`news_token`、`feed_token`、`platformToken`），不是账号串站。
+- **本地推荐**：改用四个直接端口（不同 origin）：
+  - 电商 `http://localhost:8081/`
+  - 广告平台 `http://localhost:8082/`
+  - 新闻媒体 `http://localhost:8083/`
+  - 信息流 `http://localhost:8084/`
+  已实测四个端口均能正常登录，浏览器 localStorage 互不可见：8081 只有 `shop_token`、8082 只有 `platformToken`、8083 只有 `news_token`、8084 只有 `feed_token`；console error 0。旧 `localhost`（80 端口）保存的混合账号可在 Chrome 密码管理器中删除。
+- **端口模式素材修复**：原来上传素材只由电商后端提供，新闻/信息流在 :8083/:8084 直接引用 `/uploads/...` 会 404。已在新闻/信息流前端加 `mediaAssetUrl`：仅直接端口模式把 `/uploads/...` 指向同一主机的电商 `:8081`；nginx 80 路径模式与生产子域名的相对路径不变。实测 8083/8084 的已审核上传素材广告图片地址为 `http://localhost:8081/uploads/…jpg`，两个站 `naturalWidth=700`。
+- **其他办法**：如果仍用 `http://localhost/shop/...` 路径模式，可用四个独立的 Chrome 用户配置（Profile）让密码库互不共享。线上若用子域名，Chrome 可能把同一可注册域的子域视为同站共享已保存凭据；需要浏览器层面隔离时用独立 Profile 或独立域名。
+
 ## 附：答题框可直接使用的题目和内容简介
 
 **题目：多站点广告精准投放生态圈的设计与实现。**
