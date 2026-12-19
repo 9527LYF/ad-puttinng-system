@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-19（Asia/Shanghai）
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
-> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是阶段二提交（见 §3.1）
+> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是 `a763b0f`（阶段二）
 > 工作目录：`D:\proj\ad-system`（Windows）；工作树应保持干净。
 > **当前状态：第三轮阶段一已完成并修完用户验收反馈；阶段二（可信计费与接口边界加固）已完成并本地验证，等待用户验收；阶段三未开始。不要跳阶段。**
 
@@ -119,7 +119,7 @@ node scripts/sync-frontend-shared.mjs
 
 | 提交 | 内容 |
 |---|---|
-| （阶段二提交） | 阶段二：计费必填/状态/媒体校验/预算截断/事务锁与并发幂等；HMAC 强制（query 规范化 + ±5min）；无效 token 401；`PHASE3_PLAN §11` |
+| `a763b0f` | 阶段二：计费必填/状态/媒体校验/预算截断/事务锁与并发幂等；HMAC 强制（query 规范化 + ±5min）；无效 token 401；`PHASE3_PLAN §11` |
 | `0734e72` | 阶段一验收修复：四端口独立 origin 登录可用；news/feed 的 `mediaAssetUrl` 兼容直接端口的上传素材；`PHASE3_PLAN §10` |
 | `be5014b` | 阶段一验收修复：`Impression/Click.mediaMemberId`；`BillingService` 写归属；`ReportController.summary/timeseries` 对 provider 按媒体过滤；回填旧事件 |
 | `0f4c1cc` | 阶段一验收修复：新增 `provider_feed / 123456`（微光媒体主）；平台登录说明；`ProviderWorkbench` 写明媒体归属过滤 |
