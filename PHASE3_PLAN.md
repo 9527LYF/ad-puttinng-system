@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-19　基准提交：`7e22aa9`  
 > 依据：期末题目原文（截图）、`PLAN.md` R1–R13、`PHASE2_PLAN.md`、`AGENT_HANDOFF.md`  
-> 状态：阶段一已完成并修完验收反馈；**阶段二已完成 + 验收反馈已修，待用户验收**；阶段三待开始。最近业务提交：`8528230`
+> 状态：阶段一已完成并修完验收反馈；**阶段二已完成 + 验收反馈已修，待用户验收**；阶段三待开始。最近业务提交：`df4a3e7`
 
 ## 0. 目标与判断
 
@@ -232,6 +232,13 @@
 - **反馈**：投放工作台「新建投放」的素材字段需要同时支持填写 URL 或上传投放图片。
 - **修复（`8528230`）**：`AdvertiserWorkbench.jsx` 素材项文案改为「素材（URL 或投放图片）」，新增「上传投放图片」按钮（≤5MB，jpg/png/gif/webp/bmp），经 `ecommerceApiBase()/ads/upload` 上传到电商后端（复用 `POST /api/ads/upload`，无后端改动、无新依赖），上传成功后回填素材 URL 并显示预览；`console.css` 增加上传进度条样式 `c-upload-progress`。未改动共享前端源文件。
 - **验证**：`npm run build`（平台前端）+ `mvn -DskipTests package` 并注入平台 jar。API：8081 上传 200、nginx `/uploads/...` 200、跨域 OPTIONS 200。浏览器 CDP 实测：弹窗显示新文案与上传按钮；选择图片后素材输入框自动填入 `/uploads/1797675085530_pixel.png`，预览图片加载成功（naturalWidth>0），无 JS 异常。测试上传文件已删除。
+
+### 11.7 阶段二验收反馈（2026-12-19）
+
+- **反馈**：新建投放弹窗的「计费方式」点击 CPC/CPM 没有选中效果。
+- **根因**：`console.css` 把 `.ant-segmented-thumb { display: none; }` 隐藏了；antd Segmented 依赖 thumb 的过渡动画结束来清除 `thumbShow`，thumb 被 `display:none` 后过渡结束不触发，切换后 `ant-segmented-item-selected` 选中类一直缺失，下划线和加粗都不出现（表单值其实已更新）。
+- **修复（`df4a3e7`）**：不再隐藏 thumb，改为透明背景 + 底部 `2px` 墨色下划线的 thumb 样式，与选中项下划线一致，`pointer-events: none`；保留滑动动画。
+- **验证**：重建平台前端与 jar 并注入。CDP 实测点击 CPM 后 1s 选中类移到 CPM（颜色 `rgb(17,17,16)`、加粗 600、下划线可见），点回 CPC 再切 CPM 均正常；截取表单提交请求确认 `POST /api/advertiser/ads` 载荷 `billingType:"CPM"`（请求经 CDP 拦截中止，未创建测试广告）；无 JS 异常。
 
 ## 附：答题框可直接使用的题目和内容简介
 
