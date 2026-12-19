@@ -8,11 +8,11 @@ export const brand = {
     bg: '#fafaf8', surface: '#ffffff', ink: '#111110', muted: '#6c6c66', line: '#e5e5df',
     radius: 8, headerBg: '#0e0e0d',
   },
-  // 杂志感精品商城：暖米白 + 墨黑 + 朱砂
+  // 清新现代生活方式商城：薄荷冷白底 + 翡翠绿 + 暖橙点缀 + 大圆角
   ecommerce: {
-    name: '精选商城', color: '#c0392b', accent: '#b45309',
-    bg: '#faf8f4', surface: '#ffffff', ink: '#1c1917', muted: '#78716c', line: '#e8e2d8',
-    radius: 4, headerBg: '#1c1917',
+    name: '精选商城', color: '#0f8a5f', accent: '#ff7a3d',
+    bg: '#f2f7f4', surface: '#ffffff', ink: '#10251e', muted: '#63796f', line: '#dfeae4',
+    radius: 14, headerBg: '#ffffff',
   },
   // 报纸编辑风：纸白 + 深灰 + 经典红
   news: {
@@ -119,9 +119,70 @@ const platformTheme = (b) => ({
   },
 })
 
+// 电商：清新现代生活方式商城 —— 翡翠绿/暖橙、白底轻盈顶栏、大圆角与柔和阴影。
+const ecommerceTheme = (b) => ({
+  token: {
+    colorPrimary: b.color,
+    colorPrimaryHover: '#0c7551',
+    colorPrimaryActive: '#0a6345',
+    colorInfo: '#0f8a5f',
+    colorLink: b.color,
+    colorLinkHover: '#0c7551',
+    colorSuccess: '#15803d',
+    colorWarning: '#d97706',
+    colorError: '#dc2626',
+    colorBgBase: '#ffffff',
+    colorBgLayout: b.bg,
+    colorBgContainer: b.surface,
+    colorText: b.ink,
+    colorTextSecondary: b.muted,
+    colorTextTertiary: '#8ba096',
+    colorBorder: '#d7e5de',
+    colorBorderSecondary: b.line,
+    borderRadius: 12,
+    borderRadiusLG: 18,
+    borderRadiusSM: 8,
+    controlHeight: 36,
+    fontSize: 14,
+    boxShadow: '0 18px 44px -18px rgba(13, 74, 53, .28)',
+    boxShadowSecondary: '0 24px 48px -20px rgba(13, 74, 53, .32)',
+  },
+  components: {
+    Layout: { bodyBg: b.bg, headerBg: b.headerBg, headerColor: b.ink },
+    Card: { borderRadiusLG: 18, colorBgContainer: b.surface },
+    Table: {
+      headerBg: '#f2f8f5', headerColor: b.muted, borderColor: b.line,
+      rowHoverBg: '#f6fbf8', headerSplitColor: 'transparent',
+    },
+    Button: {
+      controlHeight: 36, borderRadius: 10,
+      primaryShadow: '0 10px 20px -12px rgba(15, 138, 95, .65)', defaultShadow: 'none',
+    },
+    Input: {
+      borderRadius: 10, activeShadow: '0 0 0 2px rgba(15, 138, 95, .12)',
+      hoverBorderColor: '#9fcbb9', activeBorderColor: b.color,
+    },
+    InputNumber: {
+      borderRadius: 10, activeShadow: '0 0 0 2px rgba(15, 138, 95, .12)',
+      hoverBorderColor: '#9fcbb9', activeBorderColor: b.color,
+    },
+    Select: { borderRadius: 10, optionSelectedBg: '#e9f5ef', optionSelectedColor: b.color },
+    Segmented: {
+      trackBg: '#eaf3ee', itemSelectedBg: '#ffffff',
+      itemSelectedColor: b.color, itemColor: b.muted, trackPadding: 3,
+    },
+    Modal: { contentBg: '#ffffff', headerBg: '#ffffff', borderRadiusLG: 20 },
+    Tag: { borderRadiusSM: 999 },
+    Pagination: { itemActiveBg: '#e9f5ef' },
+    Empty: { colorTextDescription: '#82988e' },
+    Dropdown: { colorBgElevated: '#ffffff' },
+  },
+})
+
 export const themeFor = (site) => {
   const b = brand[site] || brand.platform
   if (site === 'platform') return platformTheme(b)
+  if (site === 'ecommerce') return ecommerceTheme(b)
   return lightThemeFor(site, b)
 }
 

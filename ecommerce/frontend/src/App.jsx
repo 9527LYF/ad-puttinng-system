@@ -3,7 +3,7 @@ import {
   Layout, Typography, Card, Row, Col, Input, InputNumber, Empty, Skeleton, message,
   Button, Space, Tag, Table, Modal, Form, Upload, Descriptions, Segmented, Select,
 } from 'antd'
-import { UploadOutlined, ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
+import { UploadOutlined, ArrowLeftOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading, platformApiBase } from './IdentityLogin'
 import MerchantLogin from './MerchantLogin'
@@ -81,14 +81,26 @@ function ProductList({ onBrowse }) {
 
   return (
     <>
-      <div className="mag-head">
-        <div>
-          <div className="mag-kicker">CURATED SELECTION · 精选</div>
-          <Title className="mag-title">今日精选</Title>
-          <Paragraph type="secondary">点击商品查看详情再上报浏览行为，媒体站据此推荐相关广告。</Paragraph>
+      <section className="shop-hero">
+        <div className="shop-hero-copy">
+          <div className="shop-hero-kicker">FRESH PICKS · 今日精选</div>
+          <Title className="shop-hero-title">好物，<em>一眼心动</em></Title>
+          <Paragraph className="shop-hero-desc">点击商品查看详情，浏览行为会自动上报平台；媒体站会据此为你推荐更懂你的广告。</Paragraph>
+          <div className="shop-hero-perks">
+            <span>正品保障</span><span>品质精选</span><span>兴趣推荐</span>
+          </div>
         </div>
-        <div className="mag-filters">
-          <Input placeholder="搜索名称 / 品牌 / 标签" value={q} onChange={e => resetPage(setQ)(e.target.value)} allowClear style={{ width: 220 }} />
+        <div className="shop-hero-art" aria-hidden="true">
+          <div className="shop-art-card shop-art-card-a"><span>FRESH</span><b>今日精选</b></div>
+          <div className="shop-art-card shop-art-card-b"><span>TRENDING</span><b>人气好物</b></div>
+          <div className="shop-art-card shop-art-card-c"><span>FOR YOU</span><b>为你推荐</b></div>
+        </div>
+      </section>
+
+      <section className="shop-toolbar" aria-label="商品筛选">
+        <div className="shop-toolbar-row">
+          <Input className="shop-search" size="large" prefix={<SearchOutlined />} placeholder="搜索名称 / 品牌 / 标签"
+            value={q} onChange={e => resetPage(setQ)(e.target.value)} allowClear />
           <Select value={sort} onChange={resetPage(setSort)} style={{ width: 150 }}
             options={[
               { value: 'default', label: '综合排序' },
@@ -97,21 +109,24 @@ function ProductList({ onBrowse }) {
               { value: 'salesDesc', label: '销量优先' },
               { value: 'nameAsc', label: '名称排序' },
             ]} />
-          <Space size={6}>
+          <div className="shop-price-group">
             <InputNumber placeholder="最低价" min={0} value={minPrice} onChange={v => resetPage(setMinPrice)(v)} style={{ width: 100 }} />
             <Text type="secondary">—</Text>
             <InputNumber placeholder="最高价" min={0} value={maxPrice} onChange={v => resetPage(setMaxPrice)(v)} style={{ width: 100 }} />
-          </Space>
+          </div>
+        </div>
+        <div className="shop-cat-row">
+          <Text className="shop-filter-label">商品分类</Text>
           <Segmented value={cat} onChange={resetPage(setCat)} options={cats} />
         </div>
-      </div>
+      </section>
 
       {error ? <ErrorState message={error} onRetry={load} />
         : loading ? skeleton
         : products.length === 0 ? <Empty description="没有匹配的商品，试试放宽筛选条件" />
         : (
           <>
-            <Row gutter={[20, 24]}>
+            <Row gutter={[20, 24]} className="shop-grid">
               {products.map((p, i) => (
                 <Col key={p.id} xs={24} sm={12} md={8} lg={6}>
                   <Card hoverable className="product-card" role="button" tabIndex={0}
@@ -119,22 +134,20 @@ function ProductList({ onBrowse }) {
                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onBrowse(p) } }}
                     onClick={() => onBrowse(p)}
                     cover={<ProductCover product={p} index={i} broken={failedImages.has(p.id)} onFail={markImageFailed} />}>
-                    <Card.Meta title={<span className="product-name">{p.name}</span>}
-                      description={
-                        <>
-                          <div className="product-price">¥{Number(p.price).toLocaleString()}</div>
-                          <Space size={4} wrap>
-                            <Tag color="default">{p.category}</Tag>
-                            {p.brand && <Tag>{p.brand}</Tag>}
-                            {p.sales != null && <Text type="secondary" style={{ fontSize: 12 }}>已售 {p.sales}</Text>}
-                          </Space>
-                        </>
-                      } />
+                    <div className="shop-card-cat">{p.category}</div>
+                    <div className="product-name">{p.name}</div>
+                    <div className="shop-card-sub">
+                      {p.brand || '精选好物'}{p.sales != null ? ` · 已售 ${p.sales}` : ''}
+                    </div>
+                    <div className="shop-card-bottom">
+                      <div className="product-price">¥{Number(p.price).toLocaleString()}</div>
+                      <span className="shop-card-cta">查看详情 →</span>
+                    </div>
                   </Card>
                 </Col>
               ))}
             </Row>
-            <div className="mag-pagination">
+            <div className="shop-pagination">
               <Text type="secondary">共 {total} 件商品</Text>
               <Select value={size} onChange={v => { setSize(v); setPage(0) }} style={{ width: 100 }}
                 options={[{ value: 8, label: '8 / 页' }, { value: 12, label: '12 / 页' }, { value: 24, label: '24 / 页' }]} />
@@ -165,31 +178,32 @@ function ProductDetail({ product, uid, token, onBack }) {
     browse()
   }, [product.id])
   return (
-    <Card className="detail-card" title={<Button type="link" icon={<ArrowLeftOutlined />} onClick={onBack}>返回精选</Button>} extra={<Tag>{product.category}</Tag>}>
+    <Card className="detail-card shop-detail" title={<Button type="link" icon={<ArrowLeftOutlined />} onClick={onBack}>返回精选</Button>} extra={<Tag>{product.category}</Tag>}>
       <div className="detail-grid">
         <div className="detail-media">
           {product.imageUrl && !imgBroken
             ? <img alt={product.name} src={product.imageUrl} onError={() => setImgBroken(true)} />
             : <span>{product.category}</span>}
         </div>
-        <div>
-          <div className="mag-kicker">ITEM · {String(product.id).padStart(3, '0')}</div>
-          <Title level={2} className="mag-title">{product.name}</Title>
+        <div className="shop-detail-info">
+          <div className="shop-kicker">ITEM · {String(product.id).padStart(3, '0')}</div>
+          <Title level={2} className="shop-detail-title">{product.name}</Title>
           <div className="detail-price">¥{Number(product.price).toLocaleString()}</div>
-          <Descriptions column={1} bordered size="small" style={{ marginTop: 20 }}>
+          <div className="shop-detail-perks"><span>正品保障</span><span>品质精选</span><span>极速发货</span></div>
+          <Descriptions className="shop-descriptions" column={1} bordered size="small">
             <Descriptions.Item label="分类">{product.category}</Descriptions.Item>
             <Descriptions.Item label="品牌">{product.brand || '—'}</Descriptions.Item>
             <Descriptions.Item label="标签">{product.tags}</Descriptions.Item>
             <Descriptions.Item label="销量">{product.sales ?? '—'}</Descriptions.Item>
             <Descriptions.Item label="商品描述">{product.description || '暂无详细描述'}</Descriptions.Item>
           </Descriptions>
-          <Space style={{ marginTop: 20 }} wrap>
-            <Button type="primary" onClick={browse} loading={reportState === 'pending'} disabled={reportState === 'sent'}>
+          <div className="shop-detail-actions">
+            <Button type="primary" size="large" onClick={browse} loading={reportState === 'pending'} disabled={reportState === 'sent'}>
               {reportState === 'sent' ? '✓ 已自动上报浏览' : reportState === 'error' ? '上报失败，点击重试' : '正在上报浏览…'}
             </Button>
             {reportState === 'sent' && <Text type="success">现在去新闻站/信息流站看相关广告</Text>}
             {reportState === 'error' && <Text type="danger">上报失败，可点击按钮重试</Text>}
-          </Space>
+          </div>
         </div>
       </div>
     </Card>
@@ -286,6 +300,7 @@ function AdManage() {
     </Space>
     <Card title="我的广告" style={{ marginBottom: 16 }}>
       <Table rowKey="id" dataSource={ads} columns={adColumns} loading={listLoading} size="small"
+        scroll={{ x: 'max-content' }}
         pagination={{
           current: page + 1, pageSize: size, total,
           showSizeChanger: true, pageSizeOptions: ['5', '10', '20'],
@@ -294,7 +309,7 @@ function AdManage() {
         locale={{ emptyText: <Empty description="还没有广告，创建一条试试" /> }} />
     </Card>
     <Card title="投放数据">
-      <Table rowKey="adId" dataSource={report} columns={reportColumns} pagination={{ pageSize: 10, showSizeChanger: false }} size="small"
+      <Table rowKey="adId" dataSource={report} columns={reportColumns} scroll={{ x: 'max-content' }} pagination={{ pageSize: 10, showSizeChanger: false }} size="small"
         locale={{ emptyText: <Empty description="暂无投放数据" /> }} />
     </Card>
     <Modal title="创建广告" open={open} onCancel={() => setOpen(false)} onOk={() => form.submit()} width={560}
@@ -396,9 +411,19 @@ export default function App() {
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Header className="site-header">
-        <span className="logo">精选商城</span>
-        <Segmented value={identity} onChange={switchIdentity} options={[{ label: '消费者', value: 'consumer' }, { label: '商家', value: 'merchant' }]} style={{ marginLeft: 24 }} />
+      <div className="shop-announce">
+        <b>精选商城 · FRESH FINDS</b>
+        <span>登录后浏览商品，平台将根据你的兴趣推荐相关好物</span>
+      </div>
+      <Header className="site-header shop-header">
+        <div className="shop-brand">
+          <span className="shop-brand-mark" aria-hidden="true">精</span>
+          <span className="shop-brand-copy">
+            <span className="shop-brand-name">精选商城</span>
+            <span className="shop-brand-sub">FRESH FINDS</span>
+          </span>
+        </div>
+        <Segmented value={identity} onChange={switchIdentity} options={[{ label: '消费者', value: 'consumer' }, { label: '商家', value: 'merchant' }]} />
         <span className="spacer" />
         {identity === 'consumer'
           ? <div className="site-user">
@@ -418,11 +443,20 @@ export default function App() {
         {identity === 'consumer' && tab === 'products' && (detail
           ? <ProductDetail product={detail} uid={effectiveUid} token={token} onBack={() => setDetail(null)} />
           : <ProductList onBrowse={setDetail} />)}
-        {identity === 'merchant' && <>
-          <Segmented value={tab} onChange={setTab} style={{ marginBottom: 16 }}
-            options={[{ label: '商品管理', value: 'products' }, { label: '广告投放', value: 'ads' }]} />
-          {tab === 'products' ? <ProductManage token={merchant.token} /> : <AdManage />}
-        </>}
+        {identity === 'merchant' && (
+          <div className="shop-merchant">
+            <div className="shop-merchant-banner">
+              <div>
+                <span className="shop-eyebrow">MERCHANT CENTER · 商家后台</span>
+                <h3>商家工作台</h3>
+                <Text type="secondary">管理商品与广告投放；消费者端会立即看到商品变化。</Text>
+              </div>
+              <Segmented value={tab} onChange={setTab}
+                options={[{ label: '商品管理', value: 'products' }, { label: '广告投放', value: 'ads' }]} />
+            </div>
+            {tab === 'products' ? <ProductManage token={merchant.token} /> : <AdManage />}
+          </div>
+        )}
       </Content>
     </Layout>
   )

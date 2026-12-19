@@ -84,6 +84,7 @@ export default function ProductManage({ token }) {
       </Space>
       <Card title="商品管理" extra={<Text type="secondary">新增、编辑、删除商品后，消费者端会立即看到变化</Text>}>
         <Table rowKey="id" dataSource={rows} columns={columns} loading={loading} size="middle"
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 10, showSizeChanger: false }} />
       </Card>
 
