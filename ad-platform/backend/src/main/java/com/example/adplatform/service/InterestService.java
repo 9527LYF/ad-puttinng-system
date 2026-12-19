@@ -7,6 +7,7 @@ import com.example.adplatform.repository.UserInterestRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -41,7 +42,12 @@ public class InterestService {
     }
 
     public List<UserInterest> allInterests(String platformUid) {
-        return repository.findAllByPlatformUid(platformUid);
+        // 兴趣档案按权重从大到小展示；权重相同按 id 稳定排序
+        return repository.findAllByPlatformUid(platformUid).stream()
+            .sorted(Comparator.comparingDouble((UserInterest i) -> i.getWeight() == null ? 0.0 : i.getWeight())
+                .reversed()
+                .thenComparing(UserInterest::getId, Comparator.nullsLast(Long::compareTo)))
+            .toList();
     }
 
     /** 管理员人工校准：保留原签名，额外标记 MANUAL 并写审计 */
