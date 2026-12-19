@@ -55,8 +55,20 @@ function AdBanner({ uid, token }) {
     if (reported) return
     setReported(true)
     axios.post('api/events/click', { adId: ad.adId, uid, slotId })
-      .then(() => message.success('已记录点击'))
-      .catch(() => message.warning('点击上报暂不可用，已本地记录'))
+      .then(res => {
+        const result = res.data?.result
+        if (result === 'OK') message.success('已记录点击')
+        else if (result === 'DUPLICATE') message.info('该次点击已记录，无需重复上报')
+        else {
+          setReported(false)
+          if (result === 'FORWARD_FAILED') message.warning('点击上报暂不可用，请稍后再点击广告重试')
+          else message.warning(res.data?.error || '点击记录失败，请稍后再点击广告重试')
+        }
+      })
+      .catch(() => {
+        setReported(false)
+        message.warning('点击上报暂不可用，请稍后再点击广告重试')
+      })
   }
 
   return (

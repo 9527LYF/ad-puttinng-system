@@ -140,6 +140,22 @@
 - **控制台**：三组浏览器验收（商家/商品/自动浏览、新闻/信息流/平台投放、上传自然尺寸）console error 均为 0。测试产生数据：消费者账号 `stage1_62n9o / Test123456`（U009），广告 id 8（平台新建 PENDING）与 id 9（上传素材测试 APPROVED，标签「素材测试」），以及 U009 的「素材测试」权重 10；均属本轮验收用测试数据。
 - **实机截图**：`design-proposals/final/stage1-merchant-login.png`、`stage1-merchant-products.png`、`stage1-detail-auto-report.png`、`stage1-news-slot.png`、`stage1-platform-new-ad.png`。
 
+## 9. 阶段一验收反馈修复（2026-12-19）
+
+### 9.1 微光信息流广告点击
+
+- **复现**：Chrome 以 U009 登录微光 → 点击信息流广告（adId=9、slotId=feed-card-1）→ Network 记录 `POST /feed/api/events/click` 200；`click` 表新增 `feed-…` requestId 一行，ad 9 的预算从 50 扣到 49，确认后端已记录。
+- **问题**：微光前端缺少成功提示（新闻端有），点击后页面无任何反馈；且失败时 `reported` 被提前置 true，无法重试，提示文案还错误声称「已本地记录」。
+- **修复**：微光、新闻的 `onAdClick` 改为仅在 `result === 'OK'` 时提示「已记录点击」；`DUPLICATE` 单独提示；`FORWARD_FAILED` / 其他失败重置 `reported` 允许重试，文案统一为「请稍后再点击广告重试」。
+- **验证**：fresh Chrome profile 以 `stage1_62n9o` 登录 → 等登录提示消失 → 点击信息流广告 → toast 显示「已记录点击」；DB `click` 新增 id=14、`feed-card-1`、`created_at=2026-12-19 17:08:44.258694`；console error 0。
+
+### 9.2 记录时间与北京时间差 8 小时
+
+- **根因**：四个应用容器的系统时区是 UTC，实体用无语区的 `LocalDateTime.now()` 落库（09:xx）；浏览器把 `2026-12-19T09:xx` 当作本地时间显示，比北京时间 17:xx 少 8 小时。
+- **修复**：四个 `*Application.main` 在 `SpringApplication.run` 之前执行 `TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"))`；已有 UTC 时区数据一次性 `+ interval '8 hours'`（adplatform：ad_request_log 237、click 12、impression 210、interest_audit 4、settlement 12、user_interest 33 行；ecommerce browse_event 39；news/feed content 各 4 行）。
+- **验证**：本次修复后新生成的 ad_request_log = `2026-12-19 17:08:17.821743`（本机 17:08:17），新 click = `17:08:27.791`、`17:08:44.258`；`/platform/api/report/settlements` 最新一条 `createdAt=2026-12-19T17:08:44.260192`，与真实时间一致。
+- **注意**：本次只迁移了本地开发库；线上库若已有旧数据，部署这个提交时需要执行同样的一次性时间平移（四个库的 timestamp without time zone 列，各加 8 小时）。
+
 ## 附：答题框可直接使用的题目和内容简介
 
 **题目：多站点广告精准投放生态圈的设计与实现。**
