@@ -15,5 +15,7 @@ A / B / C 仅作为选型存档；样机中的数字为示意数据，实机数�
 - 选型截图：`screenshots/option-{a,b,c,d}.png`（1440 宽、整页）；`overview.png` 为对比页整页预览。
 - 重新生成选型截图（Windows + 本机 Chrome）：`node design-proposals/shot.mjs`（仅生成预览图）。
 - **实机截图（方案 D 落地后，来自本地运行中的平台）**：`final/overview-1440.png`、`final/login-1440.png`、`final/members-1440.png`、`final/review-1440.png`、`final/interests-1440.png`、`final/ads-1440.png`、`final/settlements-1440.png`、`final/overview-390.png`、`final/mobile-drawer-390.png`、`final/settlements-390.png`。
+- **消费者三站新登录页实机截图**：`final/login-ecommerce-1440.png`、`final/login-news-1440.png`、`final/login-feed-1440.png`，以及对应的 `final/login-*-390.png`（1440 与 390 两档）。
 - 落地范围：`shared/frontend/theme.js` 平台 token（浅色、黑主按钮、荧光绿点缀）+ `shared/frontend/styles.css` / `site-styles.css` 的平台分区 + `ad-platform/frontend/src/console.css` 全量重写 + `App.jsx` / `Login.jsx` / `Overview.jsx` / `Dashboard.jsx` / `TrendChart.jsx` / `ui.jsx` 及少量页面告警清理。接口、权限、token、数据与路由契约均未改。
+- 消费者三站登录页：`shared/frontend/IdentityLogin.jsx` 新增 `useIdentitySession` / `IdentityLoginPage` / `IdentityLoginLoading`，三站 `App.jsx` 以整页登录门接入；样式为 `shared/frontend/site-styles.css` 中的 `.idp*`（仅 `body[data-site="ecommerce|news|feed"]`）。电商保留商家演示入口；登录接口、token key、uid 规则未改。
 - 验证记录（构建、真实 HTTP、Chrome 1440 / 390 浏览器实测、三角色越权）见仓库根 `PHASE2_PLAN.md` 末尾「广告平台前端 · 墨线 Focus（方案 D）」一节。

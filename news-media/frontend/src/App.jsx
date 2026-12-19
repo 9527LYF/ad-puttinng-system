@@ -4,7 +4,7 @@ import {
   Button, Select, Input, Segmented, message, Modal, Alert,
 } from 'antd'
 import axios from 'axios'
-import IdentityLogin, { getToken, LoginPrompt } from './IdentityLogin'
+import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading } from './IdentityLogin'
 import { ErrorState } from './shared'
 
 const { Header, Content } = Layout
@@ -108,8 +108,7 @@ export default function App() {
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(5)
   const [detail, setDetail] = useState(null)
-  const [token, setToken] = useState(() => getToken('news_token'))
-  const [me, setMe] = useState(null)
+  const { token, me, checking, acceptSession, logout } = useIdentitySession('news_token')
   const effectiveUid = me ? me.uid : ''
 
   useEffect(() => {
@@ -132,18 +131,23 @@ export default function App() {
 
   const resetPage = (setter) => (value) => { setter(value); setPage(0) }
   const today = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
+  if (checking) return <IdentityLoginLoading site="news" />
+  if (!me) return <IdentityLoginPage site="news" onSuccess={acceptSession} />
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Header className="site-header">
         <span className="logo">新闻头条</span>
         <span className="spacer" />
-        <Space>
-          <IdentityLogin storageKey="news_token" onTokenChange={setToken} onIdentity={setMe} />
-        </Space>
+        <div className="site-user">
+          <span className="site-user-dot" aria-hidden="true" />
+          <span className="site-user-name">{me.username}</span>
+          <span className="site-user-uid">{me.uid}</span>
+          <Button size="small" onClick={logout}>退出</Button>
+        </div>
       </Header>
       <Content className="site-content">
-        {!me ? <LoginPrompt feature="新闻与个性化广告" /> : <>
+        <>
           <div className="news-masthead">
             <h1>THE DAILY BRIEF</h1>
             <div className="news-dateline"><span>{today}</span><span>第 01 版 · 今日要闻</span></div>
@@ -176,7 +180,7 @@ export default function App() {
                 </div>
               </>
             )}
-        </>}
+        </>
       </Content>
 
       <Modal title={null} open={!!detail} onCancel={() => setDetail(null)} footer={null} width={720}

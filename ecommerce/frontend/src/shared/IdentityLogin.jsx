@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react'
-import { Button, Modal, Input, Space, Typography, message, Card } from 'antd'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
+import { Button, Modal, Input, Space, Typography, Card, Form, Spin, App as AntdApp } from 'antd'
+import { UserOutlined, LockOutlined, ArrowRightOutlined, HeartOutlined, CommentOutlined, RetweetOutlined } from '@ant-design/icons'
 import axios from 'axios'
 
 const { Text, Paragraph } = Typography
@@ -21,6 +22,7 @@ export const getToken = (key) => localStorage.getItem(key) || ''
 
 /** 登录/注册入口。登录后签发带签名的 token，跨站请求携带它即可被平台识别为同一用户。 */
 export default function IdentityLogin({ storageKey, onTokenChange, onIdentity }) {
+  const { message } = AntdApp.useApp()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState('login')
   const [username, setUsername] = useState('')
@@ -101,5 +103,312 @@ export function LoginPrompt({ feature }) {
       </Paragraph>
       <Text type="secondary">请点击页面右上角的「登录 / 注册」</Text>
     </Card>
+  )
+}
+
+/* ============================================================================
+   消费者三站（电商 / 新闻 / 信息流）统一登录页 + 会话钩子
+   ----------------------------------------------------------------------------
+   - 身份接口与 platformApiBase() 完全沿用原有约定；token 决定 uid，页面不提供手填 uid。
+   - IdentityLoginPage 只负责账号 / 密码（登录或注册），成功后通过 onSuccess 交回 token；
+     useIdentitySession 负责写入本站 key（shop_token / news_token / feed_token）并恢复登录态。
+   - 视觉由 body[data-site="..."] 作用域下的 idp-* 样式定义（shared/site-styles.css）。
+   ============================================================================ */
+
+/**
+ * 站内会话：用本站 localStorage key 保存 token，挂载 / 刷新时调 /identity/me 恢复登录态。
+ * 无效或过期的 token（401）会被清掉并回到登录页；网络抖动时保留 token 但停在登录页。
+ */
+export function useIdentitySession(storageKey) {
+  const [token, setToken] = useState(() => getToken(storageKey))
+  const [me, setMe] = useState(null)
+  const [checking, setChecking] = useState(() => !!getToken(storageKey))
+  const verifiedTokenRef = useRef('')
+
+  useEffect(() => {
+    if (!token) { setMe(null); setChecking(false); return undefined }
+    if (verifiedTokenRef.current === token) { setChecking(false); return undefined }
+    let alive = true
+    setChecking(true)
+    axios.get(`${platformApiBase()}/identity/me`, { params: { token } })
+      .then(r => {
+        if (!alive) return
+        if (r.data?.ok) {
+          verifiedTokenRef.current = token
+          setMe({ uid: r.data.uid, username: r.data.username })
+        } else {
+          localStorage.removeItem(storageKey)
+          setToken('')
+          setMe(null)
+        }
+      })
+      .catch(e => {
+        if (!alive) return
+        if (e.response?.status === 401) {
+          localStorage.removeItem(storageKey)
+          setToken('')
+          setMe(null)
+        }
+      })
+      .finally(() => { if (alive) setChecking(false) })
+    return () => { alive = false }
+  }, [token, storageKey])
+
+  const acceptSession = useCallback((data) => {
+    if (!data?.token) return false
+    localStorage.setItem(storageKey, data.token)
+    verifiedTokenRef.current = data.token
+    setToken(data.token)
+    setMe({ uid: data.uid, username: data.username })
+    setChecking(false)
+    return true
+  }, [storageKey])
+
+  const logout = useCallback(() => {
+    localStorage.removeItem(storageKey)
+    verifiedTokenRef.current = ''
+    setToken('')
+    setMe(null)
+    setChecking(false)
+  }, [storageKey])
+
+  return { token, me, checking, acceptSession, logout }
+}
+
+/** 有 token 但仍在向身份中心确认时的占位屏，避免登录页闪现 */
+export function IdentityLoginLoading({ site }) {
+  return (
+    <div className={`idp-loading idp-loading-${site}`} role="status" aria-live="polite">
+      <Spin size="large" />
+      <p>正在确认登录状态…</p>
+    </div>
+  )
+}
+
+const IDP_COPY = {
+  ecommerce: {
+    brand: '精选商城', brandSub: 'CURATED GOODS', seal: '精',
+    loginEyebrow: 'MEMBER ACCESS', registerEyebrow: 'JOIN THE EDIT',
+    loginTitle: '欢迎回来', registerTitle: '加入精选会员',
+    loginDesc: '登录后，继续慢慢挑你喜欢的好物。',
+    registerDesc: '创建平台消费者账号，把喜欢的风格慢慢收进生活。',
+    submitLogin: '进入精选商城', submitRegister: '创建会员账号',
+    helper: '账号由平台身份中心签发，登录后自动识别你的 uid，无需手填。',
+    copyright: '精选商城 · 认真挑选每一件好物',
+  },
+  news: {
+    brand: '新闻头条', brandSub: 'THE DAILY BRIEF', seal: '闻',
+    loginEyebrow: 'SUBSCRIBER ACCESS', registerEyebrow: 'NEW READER',
+    loginTitle: '读者登录', registerTitle: '新读者登记',
+    loginDesc: '登录后，继续今天的阅读。',
+    registerDesc: '登记成为读者，让新闻更贴近你的兴趣。',
+    submitLogin: '开始阅读', submitRegister: '成为读者',
+    helper: '账号由平台身份中心签发，登录后自动识别你的 uid，无需手填。',
+    copyright: '新闻头条 · THE DAILY BRIEF',
+  },
+  feed: {
+    brand: '微光 · 信息流', brandSub: 'WEIGUANG FEED', seal: '光',
+    loginEyebrow: 'WELCOME BACK', registerEyebrow: 'JOIN WEIGUANG',
+    loginTitle: '欢迎来到微光', registerTitle: '加入微光',
+    loginDesc: '登录后，发现更多与你同频的内容。',
+    registerDesc: '创建平台消费者账号，分享此刻，也发现同好。',
+    submitLogin: '进入微光', submitRegister: '加入微光',
+    helper: '账号由平台身份中心签发，登录后自动识别你的 uid，无需手填。',
+    copyright: '微光 · 让内容更懂你',
+  },
+}
+
+function IdentityBrand({ site }) {
+  const c = IDP_COPY[site] || IDP_COPY.ecommerce
+  return (
+    <div className="idp-brand">
+      <span className="idp-brand-seal" aria-hidden="true">{c.seal}</span>
+      <div>
+        <div className="idp-brand-name">{c.brand}</div>
+        <div className="idp-brand-sub">{c.brandSub}</div>
+      </div>
+    </div>
+  )
+}
+
+/** 左侧品牌宣言区：三站共用骨架，内容与装饰各自定制 */
+function IdentityShowcase({ site }) {
+  if (site === 'news') {
+    const today = new Date().toLocaleDateString('zh-CN', {
+      year: 'numeric', month: 'long', day: 'numeric', weekday: 'long',
+    })
+    return (
+      <>
+        <div className="news-login-top">
+          <span>今日刊 · {today}</span>
+          <span>第 01 版 · 今日要闻</span>
+        </div>
+        <div className="idp-showcase">
+          <div className="idp-kicker">LEAD STORY · 今日头条</div>
+          <h1>每天的头条，<br /><em>值得被认真读。</em></h1>
+          <p className="idp-lead">不追着热点跑，只把重要的事讲清楚。登录后，新闻与推荐都会更贴近你的兴趣。</p>
+          <div className="news-login-byline">本报编辑部 <span>·</span> 每日更新</div>
+        </div>
+        <div className="news-login-sections">
+          <div><span>01</span><b>今日要闻</b><small>重要的事，先看这里</small></div>
+          <div><span>02</span><b>深度报道</b><small>多问一步，多想一层</small></div>
+          <div><span>03</span><b>个性推荐</b><small>你关心的，值得被看见</small></div>
+        </div>
+      </>
+    )
+  }
+
+  if (site === 'feed') {
+    return (
+      <>
+        <div className="idp-showcase">
+          <div className="idp-kicker">WELCOME TO WEIGUANG</div>
+          <h1>在这里，<br /><em>遇见同频的内容。</em></h1>
+          <p className="idp-lead">把生活里的小发现分享出来，也看看别人的今天。登录微光，让每一次刷到都刚刚好。</p>
+        </div>
+        <div className="fd-login-cards" aria-hidden="true">
+          <div className="fd-post fd-post-main">
+            <div className="fd-post-head">
+              <span className="fd-post-avatar">光</span>
+              <div><b>微光用户</b><small>刚刚</small></div>
+            </div>
+            <p>今天的咖啡，和一本读到一半的书。</p>
+            <div className="fd-post-tags"><span>#咖啡</span><span>#阅读</span></div>
+            <div className="fd-post-actions">
+              <span><HeartOutlined /> 12</span>
+              <span><CommentOutlined /> 3</span>
+              <span><RetweetOutlined /> 1</span>
+            </div>
+          </div>
+          <div className="fd-post fd-post-side">
+            <div className="fd-post-head">
+              <span className="fd-post-avatar fd-post-avatar--alt">书</span>
+              <div><b>阅读同好</b><small>刚刚加入</small></div>
+            </div>
+            <p>把今天读到的一句话，分享给懂的人。</p>
+            <div className="fd-post-people"><span>光</span><span>书</span><span>咖</span><span>+</span></div>
+          </div>
+        </div>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <div className="idp-showcase">
+        <div className="idp-kicker">MEMBERSHIP · 会员入口</div>
+        <h1>好东西，<br /><em>值得慢慢挑。</em></h1>
+        <p className="idp-lead">从一日三餐到出行装备，精选经得起比较的好物。登录后，我们会记住你偏爱的风格。</p>
+      </div>
+      <div className="ec-login-gallery">
+        <figure className="ec-shot ec-shot--tall">
+          <img src="products/3-earbuds.jpg" alt="" loading="lazy" />
+          <figcaption><span>01</span>数码 · 无线耳机</figcaption>
+        </figure>
+        <figure className="ec-shot ec-shot--top">
+          <img src="products/5-coffee.webp" alt="" loading="lazy" />
+          <figcaption><span>02</span>食品 · 手冲咖啡</figcaption>
+        </figure>
+        <figure className="ec-shot ec-shot--bottom">
+          <img src="products/6-backpack.jpg" alt="" loading="lazy" />
+          <figcaption><span>03</span>户外 · 登山包</figcaption>
+        </figure>
+      </div>
+    </>
+  )
+}
+
+/**
+ * 消费者三站专用登录页。onSuccess 收到 { token, uid, username }，由调用方写入会话；
+ * merchantEntry 仅电商站传入：点击进入不要求消费者登录的商家演示身份。
+ */
+export function IdentityLoginPage({ site = 'ecommerce', onSuccess, merchantEntry }) {
+  const c = IDP_COPY[site] || IDP_COPY.ecommerce
+  const { message } = AntdApp.useApp()
+  const [mode, setMode] = useState('login')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [form] = Form.useForm()
+
+  const switchMode = (next) => {
+    if (next === mode) return
+    setMode(next)
+    setError('')
+  }
+
+  const submit = async (values) => {
+    setBusy(true)
+    setError('')
+    try {
+      const r = await axios.post(`${platformApiBase()}/identity/${mode}`, {
+        username: (values.username || '').trim(),
+        password: values.password || '',
+      })
+      if (r.data?.ok && r.data.token) {
+        message.success(mode === 'login' ? '登录成功，正在进入…' : '注册成功，已自动登录')
+        onSuccess && onSuccess({ token: r.data.token, uid: r.data.uid, username: r.data.username })
+      } else {
+        setError(r.data?.error || '操作失败，请稍后重试')
+      }
+    } catch (e) {
+      setError(e.response?.data?.error || '连接身份中心失败，请确认平台已启动')
+    } finally { setBusy(false) }
+  }
+
+  const foot = site === 'news'
+    ? ['THE DAILY BRIEF', '第 01 版 / 今日要闻']
+    : site === 'feed'
+      ? ['WEIGUANG · 微光', '分享此刻，遇见同频']
+      : ['JINGXUAN · CURATED GOODS', '优选好物 / 认真生活']
+
+  return (
+    <div className={`idp idp-${site}`}>
+      <aside className="idp-visual">
+        <IdentityBrand site={site} />
+        <IdentityShowcase site={site} />
+        <div className="idp-foot"><span>{foot[0]}</span><span>{foot[1]}</span></div>
+      </aside>
+
+      <main className="idp-main">
+        <div className="idp-card">
+          <div className="idp-mobile-brand"><IdentityBrand site={site} /></div>
+          <div className="idp-eyebrow">{mode === 'login' ? c.loginEyebrow : c.registerEyebrow}</div>
+          <h2>{mode === 'login' ? c.loginTitle : c.registerTitle}</h2>
+          <p className="idp-desc">{mode === 'login' ? c.loginDesc : c.registerDesc}</p>
+
+          <div className="idp-tabs" role="tablist" aria-label="登录或注册">
+            <button type="button" role="tab" aria-selected={mode === 'login'}
+              className={mode === 'login' ? 'is-active' : ''} onClick={() => switchMode('login')}>登录</button>
+            <button type="button" role="tab" aria-selected={mode === 'register'}
+              className={mode === 'register' ? 'is-active' : ''} onClick={() => switchMode('register')}>注册</button>
+          </div>
+
+          <Form form={form} layout="vertical" requiredMark={false} onFinish={submit}
+            onValuesChange={() => { if (error) setError('') }}>
+            <Form.Item label="账号" name="username" rules={[{ required: true, whitespace: true, message: '请输入账号' }]}>
+              <Input size="large" prefix={<UserOutlined />} placeholder="请输入账号"
+                autoComplete="username" />
+            </Form.Item>
+            <Form.Item label="密码" name="password" rules={[{ required: true, message: '请输入密码' }]}>
+              <Input.Password size="large" prefix={<LockOutlined />} placeholder="请输入密码"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
+            </Form.Item>
+            {error && <div className="idp-error" role="alert">{error}</div>}
+            <Button type="primary" size="large" htmlType="submit" block loading={busy} className="idp-submit">
+              {mode === 'login' ? c.submitLogin : c.submitRegister}<ArrowRightOutlined />
+            </Button>
+          </Form>
+
+          {merchantEntry && (
+            <button type="button" className="idp-merchant" onClick={merchantEntry}>
+              我是商家，直接进入商家后台<ArrowRightOutlined />
+            </button>
+          )}
+
+          <div className="idp-helper">{c.helper}</div>
+        </div>
+        <div className="idp-copy">{c.copyright}</div>
+      </main>
+    </div>
   )
 }

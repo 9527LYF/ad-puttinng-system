@@ -5,7 +5,7 @@ import {
 } from 'antd'
 import { HeartOutlined, CommentOutlined, RetweetOutlined } from '@ant-design/icons'
 import axios from 'axios'
-import IdentityLogin, { getToken, LoginPrompt } from './IdentityLogin'
+import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading } from './IdentityLogin'
 import { ErrorState } from './shared'
 
 const { Header, Content } = Layout
@@ -115,8 +115,7 @@ export default function App() {
   const [tags, setTags] = useState(['全部'])
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(5)
-  const [token, setToken] = useState(() => getToken('feed_token'))
-  const [me, setMe] = useState(null)
+  const { token, me, checking, acceptSession, logout } = useIdentitySession('feed_token')
   const effectiveUid = me ? me.uid : ''
 
   useEffect(() => {
@@ -138,18 +137,23 @@ export default function App() {
   useEffect(() => { load() }, [q, tag, page, size])
 
   const resetPage = (setter) => (value) => { setter(value); setPage(0) }
+  if (checking) return <IdentityLoginLoading site="feed" />
+  if (!me) return <IdentityLoginPage site="feed" onSuccess={acceptSession} />
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Header className="site-header">
         <span className="logo">微光 · 信息流</span>
         <span className="spacer" />
-        <Space>
-          <IdentityLogin storageKey="feed_token" onTokenChange={setToken} onIdentity={setMe} />
-        </Space>
+        <div className="site-user">
+          <span className="site-user-dot" aria-hidden="true" />
+          <span className="site-user-name">{me.username}</span>
+          <span className="site-user-uid">{me.uid}</span>
+          <Button size="small" onClick={logout}>退出</Button>
+        </div>
       </Header>
       <Content className="site-content">
-        {!me ? <LoginPrompt feature="信息流与个性化广告" /> : <>
+        <>
           <div className="feed-intro"><span className="dot" /><Text type="secondary">为你推荐</Text></div>
           <div className="feed-filters">
             <Input placeholder="搜索动态 / 作者 / 话题" value={q} onChange={e => resetPage(setQ)(e.target.value)} allowClear style={{ width: 240 }} />
@@ -181,7 +185,7 @@ export default function App() {
                 </div>
               </>
             )}
-        </>}
+        </>
       </Content>
     </Layout>
   )

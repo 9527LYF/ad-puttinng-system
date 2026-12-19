@@ -5,7 +5,7 @@ import {
 } from 'antd'
 import { UploadOutlined, ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import axios from 'axios'
-import IdentityLogin, { getToken, LoginPrompt } from './IdentityLogin'
+import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading } from './IdentityLogin'
 import { ErrorState } from './shared'
 
 const { Header, Content } = Layout
@@ -320,12 +320,18 @@ export default function App() {
   const [identity, setIdentity] = useState(() => localStorage.getItem('shop_identity') || 'consumer')
   const [tab, setTab] = useState(() => (localStorage.getItem('shop_identity') || 'consumer') === 'merchant' ? 'ads' : 'products')
   const [detail, setDetail] = useState(null)
-  const [token, setToken] = useState(() => getToken('shop_token'))
-  const [me, setMe] = useState(null)
+  const { token, me, checking, acceptSession, logout } = useIdentitySession('shop_token')
   const effectiveUid = me ? me.uid : ''
 
   useEffect(() => { localStorage.setItem('shop_identity', identity) }, [identity])
   const switchIdentity = (v) => { setIdentity(v); setDetail(null); setTab(v === 'merchant' ? 'ads' : 'products') }
+
+  // 消费者需先登录；商家演示身份不要求消费者登录（登录页提供“商家入口”）
+  if (identity === 'consumer' && checking) return <IdentityLoginLoading site="ecommerce" />
+  if (identity === 'consumer' && !me) {
+    return <IdentityLoginPage site="ecommerce" onSuccess={acceptSession}
+      merchantEntry={() => switchIdentity('merchant')} />
+  }
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -334,15 +340,18 @@ export default function App() {
         <Segmented value={identity} onChange={switchIdentity} options={[{ label: '消费者', value: 'consumer' }, { label: '商家', value: 'merchant' }]} style={{ marginLeft: 24 }} />
         <span className="spacer" />
         {identity === 'consumer'
-          ? <IdentityLogin storageKey="shop_token" onTokenChange={setToken} onIdentity={setMe} />
+          ? <div className="site-user">
+              <span className="site-user-dot" aria-hidden="true" />
+              <span className="site-user-name">{me.username}</span>
+              <span className="site-user-uid">{me.uid}</span>
+              <Button size="small" onClick={logout}>退出</Button>
+            </div>
           : <Space><Text className="header-text-white">当前商家</Text><Tag color="blue">{MERCHANT.name}（{MERCHANT.id}）</Tag></Space>}
       </Header>
       <Content className="site-content">
-        {identity === 'consumer' && tab === 'products' && (!me
-          ? <LoginPrompt feature="商品（记录浏览行为）" />
-          : (detail
-            ? <ProductDetail product={detail} uid={effectiveUid} token={token} onBack={() => setDetail(null)} />
-            : <ProductList onBrowse={setDetail} />))}
+        {identity === 'consumer' && tab === 'products' && (detail
+          ? <ProductDetail product={detail} uid={effectiveUid} token={token} onBack={() => setDetail(null)} />
+          : <ProductList onBrowse={setDetail} />)}
         {identity === 'merchant' && tab === 'ads' && <AdManage />}
       </Content>
     </Layout>

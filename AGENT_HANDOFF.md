@@ -65,6 +65,16 @@ node scripts/sync-frontend-shared.mjs
 - 专属样式：`ad-platform/frontend/src/console.css`（墨线 Focus 设计系统，全量重写），在 `main.jsx` 中于 shared 样式之后引入；只作用于 `body[data-site="platform"]`。选型样机与实机截图为 `design-proposals/`（`index.html`、`final/`），不要与产品代码混淆。
 - 验收习惯：JSX 内不要写内联 hex 色值（`style={{ color:'#xxx' }}` grep 应为 0；用 CSS class），不要留业务 `catch(() => {})`（共享 `IdentityLogin.jsx` 里那处探测属良性）。
 
+### 1.3 消费者三站登录页（电商 / 新闻 / 信息流）
+
+- `shared/frontend/IdentityLogin.jsx` 保留旧 `IdentityLogin` 弹窗与 `LoginPrompt` 导出兼容，并新增：
+  - `useIdentitySession(storageKey)`：读取本站 token（`shop_token` / `news_token` / `feed_token`）→ `GET {platformApiBase()}/identity/me` 恢复 `me`；401 清 token 回登录页；`acceptSession({token,uid,username})` 写入本站 key；`logout()` 只清本站 key。token 决定 uid，不手填 uid；`platformApiBase()` 推导逻辑不动。
+  - `IdentityLoginPage({ site, onSuccess, merchantEntry })`：三站共用登录 / 注册表单（账号 + 密码），成功后 `onSuccess({token,uid,username})`；`site = ecommerce | news | feed` 决定左侧品牌宣言与配色。样式在 `shared/frontend/site-styles.css` 的 `.idp*` 块，均以 `body[data-site=...]` 限定。
+  - `IdentityLoginLoading({ site })`：有 token 时身份校验的占位屏。
+- 三站 `App.jsx` 改为「登录门」：无有效登录态直接渲染整页登录页（不再显示 `LoginPrompt` 引导卡）；登录后头部 `div.site-user` 显示状态点 / 用户名 / uid / 退出。三站不新增前端路由。电商 `shop_identity === 'merchant'` 时仍不要求消费者登录；登录页 `merchantEntry()` 是「我是商家，直接进入商家后台」入口（切回消费者且未登录会回登录页）。
+- 登录页 `message` 与旧 `IdentityLogin` 弹窗都改用 `App.useApp()`（不要再从 antd 静态导入 message）。空的提示占位 `IdentityLoginLoading` 依赖 `useIdentitySession` 的 `checking` 状态。
+- 实机截图：`design-proposals/final/login-{ecommerce,news,feed}-{1440,390}.png`；本轮验证记录见 `PHASE2_PLAN.md` 末节。
+
 ---
 
 ## 2. 不可触碰的硬约束
@@ -87,7 +97,8 @@ node scripts/sync-frontend-shared.mjs
 
 | 提交 | 内容 |
 |---|---|
-| 本轮 | 广告平台前端「墨线 Focus」（方案 D）：浅色主题 + 黑色顶栏横向导航 + 重写 `console.css` / `Login` / `Overview`；`design-proposals/final/` 实机截图 |
+| 本轮 | 消费者三站独立登录页（IdentityLoginPage + useIdentitySession + site-styles `.idp*`）；电商 / 新闻 / 信息流各自主题 |
+| `bc721ce` | 广告平台前端「墨线 Focus」（方案 D）：浅色主题 + 黑色顶栏横向导航 + 重写 `console.css` / `Login` / `Overview`；`design-proposals/final/` 实机截图 |
 | `2e46b58` | 广告平台前端重建：深色运营控制台、暗色弹层修复、`/overview` 总览、全部页面重写、`console.css` |
 | `fbc5d87` | 第 5 期：信息流站生产化 + 全站联调收尾（feed 结构化字段、分页筛选、代理日志化、全站主链/三角色/计费幂等验证） |
 | `4a7fa27` | 第 4 期：新闻站生产化（门户化列表、广告位、分页/筛选、自绘 SVG 封面、计费主链验证） |
@@ -226,7 +237,7 @@ done
 - **新闻** `http://localhost/news/api`：`GET /content?q&category&page&size`、`GET /content/categories`、`GET /ads/serve?uid|token&slotId`、`POST /events/impression|click`
 - **信息流** `http://localhost/feed/api`：`GET /content?q&tag&page&size`、`GET /content/tags`、`GET /ads/serve?uid|token&slotId`、`POST /events/impression|click`
 
-平台 demo 账号：`admin` / `advertiser` / `provider`，密码均 `123456`。消费者三站通过共享登录组件注册/登录拿到签名 token（格式如 `C.U003.<ts>.<hmac>`），uid 由 token 决定，不接受手选 uid。
+平台 demo 账号：`admin` / `advertiser` / `provider`，密码均 `123456`。消费者三站未登录时显示整页登录页（`IdentityLoginPage`，共享于 `shared/frontend/IdentityLogin.jsx`），注册 / 登录拿到签名 token（格式如 `C.U003.<ts>.<hmac>`）后由 `useIdentitySession` 恢复会话；uid 由 token 决定，不接受手选 uid。（测试中留下的 `lpcheck_*` 账号与 U004–U008 属正常测试数据。）
 
 ---
 

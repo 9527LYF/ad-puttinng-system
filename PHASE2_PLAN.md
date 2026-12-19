@@ -265,3 +265,16 @@
 - **已知限制**：本轮仍未做完整 `docker compose up --build`（沿用既有 jar 注入验证；本地重建受基础镜像拉取网络影响）；其他三站构建已通过但未做视觉回归；线上未部署。
 - **回滚**：`git revert <本提交>` 即撤；属于纯前端样式 + 共享 theme / styles 的平台分区 + 文档，无后端、接口、字段、数据或数据库变更。
 - **交付状态**：方案 D 已落地，本地构建与 L0 / 三角色回归通过；线上未验证（部署仍由用户执行 `~/deploy-update.sh`）。
+
+### 消费者三站 · 独立登录页面（电商 / 新闻 / 信息流）—— 已完成（本提交）
+
+- **需求**：平台站已有独立登录页，其他三个消费者站此前只有「登录 / 注册」弹窗 + 未登录提示卡。本轮为三站各做一张与本站气质一致的整页登录页：电商（暖纸杂志感 + 三张实拍商品图册）、新闻（报纸刊头 + 日期刊号 + 导读栏目）、信息流（柔光渐变 + 社交卡片预览）；三站统一支持登录 / 注册切换、空值校验、错误内联提示、加载状态、键盘可达。
+- **共享实现**（`shared/frontend/IdentityLogin.jsx`，保留原 `IdentityLogin` 弹窗与 `LoginPrompt` 导出兼容）：
+  - 新增 `useIdentitySession(storageKey)`：读取本站 token（`shop_token` / `news_token` / `feed_token`）→ `GET {platformApiBase()}/identity/me` 验签恢复 `me`；401 清 token 回登录页；`acceptSession({token,uid,username})` 写入本站 key；`logout()` 只清本站 key。原有 `platformApiBase()` 推导逻辑与「token 决定 uid」未改。
+  - 新增 `IdentityLoginPage({ site, onSuccess, merchantEntry })`：同一账号 / 密码登录 / 注册表单，成功回调交回 `{token,uid,username}`，不手填 uid、不新增接口；左侧品牌宣言与装饰按站定制。新增 `IdentityLoginLoading` 作 token 校验占位屏。样式统一加在 `shared/frontend/site-styles.css` 的 `.idp*` 与 `body[data-site=...]` 作用域（约 250 行，仅消费者三站）。
+- **接入**：三站 `App.jsx` 改为「登录门」：无有效登录态直接整页登录页（不再使用 `LoginPrompt` 卡片）；登录后头部显示 `site-user`（状态点 / 用户名 / uid / 退出）并调用 hook 的 logout。`IdentityLogin` 旧弹窗与所有 `message` 改用 `App.useApp()`，无静态 message 警告。电商保留 `shop_identity` 的「商家」演示身份：登录页提供「我是商家，直接进入商家后台」入口，切回消费者且未登录时仍回登录页；商家不要求消费者登录。其余业务页面、接口、字段与 `localStorage` key 均未改。
+- **验证（构建）**：`node scripts/sync-frontend-shared.mjs` 成功；四前端 `npm run build` 退出码 0；`mvn -f {ecommerce,news-media,feed-media}/backend/pom.xml -DskipTests package` 成功；三站 jar 经 `docker cp` + `docker restart` 注入后 `http://localhost/shop|news|feed/` 均 200，9 容器 Up；`docker compose config --quiet` 通过。
+- **验证（Chrome 真实交互，dev 与本地 Nginx 生产路径各跑）**：三站未登录页在 1440×1000 渲染正常、390×844 无横向溢出（`scrollWidth == innerWidth`），1440 / 390 截图见 `design-proposals/final/login-{ecommerce,news,feed}-{1440,390}.png`。空提交出现「请输入账号 / 请输入密码」；错误账号内联提示「用户不存在」；用 `lpcheck_3k497 / Test123456` 在电商注册（新 uid `U008`）后主页面正常（8 个商品卡），刷新后自动恢复登录态（无登录页闪现）；同一账号在新闻 / 信息流登录后得到同一 uid `U008`（新闻 4 条、信息流 4 条）；退出后对应 key 为 null 且回登录页；手工写入无效 token 后刷新被 401 清除并回登录页；电商点「商家入口」→「创建新广告」商家页可进、切「消费者」回登录页；三站流程 console error 0。Nginx 路径 `/shop/`、`/news/`、`/feed/` 下同样完成 登录 → 内容加载 → 退出 → 登录页，`/platform/api/identity/login` 与各站 content / ads 接口全 200、console error 0。
+- **失败模式**：身份中心不可用 → 登录按钮 loading 结束并内联显示「连接身份中心失败，请确认平台已启动」，不写 token；空值 → 表单校验拦截；token 过期 / 无效 → 401 清除 token、回登录页；有效 token 刷新 → `IdentityLoginLoading` 占位后恢复。测试期间创建了若干 `lpcheck_*` 消费者账号（U004–U008），属既有测试账号习惯；无清库、无 DB 结构变更。
+- **回滚**：`git revert <本提交>` 即撤；纯前端 + 共享前端源码（新增 hook / 登录页 / 样式），无后端接口或数据库变更。
+- **交付状态**：本地 dev 与 Nginx 生产路径验证完成；线上仍未部署（需用户执行 `~/deploy-update.sh` 后复验）。
