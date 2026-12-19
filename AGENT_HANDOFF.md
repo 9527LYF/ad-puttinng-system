@@ -2,9 +2,11 @@
 
 > 最后更新：2026-12-19（Asia/Shanghai）
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
-> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是 `f97f070`（电商顶栏去掉身份切换 + 首页 Hero 压缩为紧凑横幅）
-> 工作目录：`D:\proj\ad-system`（Windows）；工作树应保持干净。
-> **当前状态：第三轮阶段一已完成并修完用户验收反馈；阶段二（可信计费与接口边界加固）已完成并本地验证，等待用户验收；阶段三未开始。不要跳阶段。**
+> 当前最新提交：以接手时的 `git log -1` 为准；本交接文档更新前的最新提交为 `c10b754`，业务修复最近为 `f97f070`（电商顶栏去身份切换 + Hero 紧凑化）。
+> 工作目录：`D:\proj\ad-system`（Windows）；交接时工作树应保持干净。
+> **当前状态：第三轮阶段一、阶段二及阶段二验收反馈修复均已完成并本地验证；阶段二等待用户验收；阶段三尚未开始。任何新 Agent 接手前先以只读方式核验，不要自行推进阶段三。**
+>
+> **交接前置条件**：用户明确要求“一个阶段一个阶段执行、每阶段验收一次”。只有用户明确说“阶段二通过/继续阶段三”后，才可进入阶段三；用户提出阶段二新问题时，只修该反馈并重新提交、验收，不得顺带推进下一阶段。
 
 本文档写给接手的 AI Agent：先读第 0 节、3.3 节、第 6 节与第 8 节；改任何东西前再看对应章节。完整的第三轮计划和验收记录在 `PHASE3_PLAN.md`（尤其 §9–§11）。
 
@@ -346,7 +348,7 @@ done
   bash ~/deploy-update.sh
   ```
 
-  找不到目录：`APP_DIR=/home/admin/ad-system bash ~/deploy-update.sh`（脚本不会 `down -v`）。仓库现在是 `0734e72`；公网仍是早期版本。
+  找不到目录：`APP_DIR=/home/admin/ad-system bash ~/deploy-update.sh`（脚本不会 `down -v`）。接手时以仓库最新 `main` 为准，不要假定服务器已部署当前提交；公网仍需用户部署并回贴验证结果。
 - **部署后验证**：`docker compose ps` 9 个 Up；四子域名 HTTP 200；浏览器走登录/主链、商家登录、provider/provider_feed 结算归属、上传素材展示。注意阶段二起跨站签名含 query 与 ±5min，**四个后端（platform/ecommerce/news-media/feed-media）必须同时更新**；`scripts/deploy-update.sh` 会整仓 replace 并整套 compose，符合要求。回滚：旧 `.bak` 目录回退，DB 卷不动，不 `down -v`。旧备份清理：`sudo rm -rf /home/admin/ad-system.bak ~/.ad-system-update`。
 
 ### 7.1 新账号/种子数据
@@ -377,13 +379,35 @@ done
 
 ## 8. 新 Agent 上手清单
 
-1. `git status` 必须干净；`git log --oneline -8`；重点读 `PHASE3_PLAN.md`（§0–4 计划、§9–10 最近验收修复）和本文件 §3.3/§3.4/§6.12/§7.2。
-2. 确认 Docker 9 容器在跑；四站路径和直接端口 200；平台 `http://localhost/platform/` 可打开。不要盲目 `docker compose up -d`/`--build`（旧镜像/网络）。`docker compose ps` 看状态。
-3. **当前状态是阶段二等待用户验收**。如果用户说“阶段二通过”，再按 `PHASE3_PLAN.md §4` 开始阶段三（H2 自动化测试、回归、README/文档更新）；阶段三完成后同样要再等验收，不要一口气跳阶段。不要擅自开始阶段三。
-4. 要改哪一站：
-   - 改公共前端 → 改 `shared/frontend/` → `node scripts/sync-frontend-shared.mjs` → 构建受影响各站；
-   - 改某站前端 → 在该站 `frontend/` `npm run build` → 对应 `backend` `mvn -DskipTests package` → `docker cp jar` + `docker restart`；
-   - 改后端 → 同上 build/inject。改平台 seed 后新 jar 启动即可补账号。
-5. 验证按 §4.4（构建/真实 HTTP/浏览器/主链/时间/账号隔离/console error）；新问题记录到 `PHASE3_PLAN.md`；提交 push。
-6. 若要上线：让用户执行 `bash ~/deploy-update.sh`（先更新脚本），**提醒用户做 §7.2 的一次性迁移**，回贴结果；做完才可把对应提交标为“线上已验证”。
-7. 用户若有新验收 bug：先复现拿到 HTTP/DB 证据 → 找根因 → 小修 → 验证 → 更新 `PHASE3_PLAN` → commit push → 请用户再验收。不要靠清库/改数据掩盖问题；不要回退已修好的 §3.4 内容。
+### 8.1 接手后第一步（只读核验，不自动改代码）
+
+1. 执行 `git status --porcelain=v1 && git log -5 --oneline && git branch --show-current`；确认分支是 `main`、工作树干净、并以实际提交为准更新交接状态。
+2. 读取 `PHASE3_PLAN.md` 的 §0–4、§7、§11 和本文件的 §3.3、§3.4、§6、§7.2；不要只看文件名或提交摘要。
+3. 执行 `docker compose ps`；确认四应用、四数据库、Nginx 共 9 容器中应用与数据库是否运行；先核验，不要重建容器。
+4. 核验四站入口：`/shop/`、`/platform/`、`/news/`、`/feed/` 或 `8081/8082/8083/8084` HTTP 200；确认共享前端副本一致。
+5. 在没有收到明确阶段验收指令前，只做只读核验、复现用户反馈或修复已明确的验收问题；不要开始阶段三、不要部署线上、不要清库、不要迁移时间、不要重建旧镜像。
+
+### 8.2 阶段推进规则
+
+- **当前状态是阶段二等待用户验收**。如果用户说“阶段二通过”或明确要求继续阶段三，再按 `PHASE3_PLAN.md §4` 开始阶段三（H2 自动化测试、回归、README/文档更新）。阶段三完成后仍需再等验收。
+- 用户反馈阶段二问题：复现并保存证据 → 定位根因 → 小范围修复 → 真实 HTTP/CDP 验证 → 更新本文件与 `PHASE3_PLAN.md` → 提交并 push → 请用户再次验收该反馈。
+- 不要把提交、文档、运行状态、线上部署混为同一含义；只有用户回贴线上验证结果后才能标记线上已部署/已验收。
+
+### 8.3 修改执行清单
+
+1. 改公共前端：修改 `shared/frontend/` → 运行 `node scripts/sync-frontend-shared.mjs` → 构建受影响站点并核验四站副本哈希/`cmp`。
+2. 改某站前端：该站 `frontend/` 执行 `npm run build` → 对应 `backend/` 执行 `mvn -DskipTests package` → `docker cp jar` + `docker restart`；仅在需要持久化或用户明确要求时考虑完整镜像 build。
+3. 改后端：打包对应后端 jar、注入运行容器并重启；需要跨站签名的改动必须同时核验四个后端。
+4. 验证按 §4.4（构建、真实 HTTP、浏览器、主链、时间、账号隔离、console error、390 窄屏）；不要用本地测试残留替代真实验收。
+5. 新问题记录到 `PHASE3_PLAN.md` 或本文件对应验收反馈表；同步相关提交说明。
+6. 提交前执行 `git diff --check`、`git status --short`，确认临时目录已删除；默认提交并 push：`git add -A && git commit -m "..." && git push origin main`。
+7. 若要上线：只能让用户执行/授权部署；先更新服务器脚本，再提醒执行 `bash ~/deploy-update.sh`，并要求用户完成 `§7.2` 的一次性迁移及回贴结果。没有回贴前不得声称线上已验证。
+
+### 8.4 禁止动作与数据保护
+
+- 禁止 `docker compose down -v`、删除数据库卷、清库或为好看重置测试数据。
+- 禁止重复执行本地时间 +8h、重复执行媒体归属回填或重复迁移已迁移字段。
+- 禁止在未获用户阶段验收前开始阶段三，禁止把“本地验证通过”说成“用户验收通过”。
+- 禁止用 `docker compose up -d` 或完整 build 随意覆盖正在运行的阶段二 jar 注入状态；先确认目标镜像包含当前提交。
+- 禁止修改固定演示账号密码、合并四库、引入新安全框架/队列/图表库、改动前端 `base:'./'` 或破坏跨站签名协议。
+- 禁止回退已记录验收修复（§3.4、§11.5–§11.9）；修复新问题时保留原行为并做回归。
