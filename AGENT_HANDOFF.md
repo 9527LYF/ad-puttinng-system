@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-19（Asia/Shanghai）
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
-> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是 `f37be72`（电商前端换风格：清新翡翠绿生活方式商城）
+> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是 `f97f070`（电商顶栏去掉身份切换 + 首页 Hero 压缩为紧凑横幅）
 > 工作目录：`D:\proj\ad-system`（Windows）；工作树应保持干净。
 > **当前状态：第三轮阶段一已完成并修完用户验收反馈；阶段二（可信计费与接口边界加固）已完成并本地验证，等待用户验收；阶段三未开始。不要跳阶段。**
 
@@ -76,6 +76,7 @@ node scripts/sync-frontend-shared.mjs
 - 三站 `App.jsx` 是登录门：没有有效 token 直接整页登录页，登录后头部 `.site-user` 显示用户名/uid/退出。uid 由 token 决定，不手填 uid。
 - **电商商家入口第三轮已改**：`IdentityLoginPage` 上的按钮是「我是商家，前往商家登录」（不再直接进入）。点击后 `shop_identity='merchant'`，若没有有效商家 token 就显示 `ecommerce/frontend/src/MerchantLogin.jsx` 整页商家登录。商家账号来自平台 `POST /api/auth/login`，要求返回 `role=ADVERTISER && memberId=1`；账号是 `merchant / 123456`。token 存在 `shop_merchant_token`，与消费者 `shop_token`、平台 `platformToken` 分离；退出商家只清 `shop_merchant_token`。刷新用平台 `GET /api/auth/me` 校验恢复。
 - 电商商家登录还依赖平台新增的 `GET /api/auth/me`（X-Token；返回 username/role/memberId；无效 401）。
+- 电商顶栏不提供「消费者 / 商家」身份切换（`f97f070` 已移除）：消费者登录页保留「我是商家，前往商家登录」，商家登录页保留「我是消费者，前往消费者登录」；商家退出后回到商家登录页。
 - `merchant` 只做一家店，未加 `Product.memberId` 归属；一个商家账号对应「精选商城」memberId=1。不要复用 `advertiser` 作电商商家登录（平台每次登录会轮换该账号 token，会互踢）。
 
 ### 1.4 第三轮阶段一 + 已完成的验收修复：改了什么（按文件/行为）
@@ -119,6 +120,7 @@ node scripts/sync-frontend-shared.mjs
 
 | 提交 | 内容 |
 |---|---|
+| `f97f070` | 阶段二验收反馈：电商顶栏移除「消费者/商家」切换；首页 Hero 压缩为紧凑横幅（桌面 168px / 移动 127px，装饰卡缩为两张小卡） |
 | `f37be72` | 阶段二验收反馈：电商前端换风格为「清新现代生活方式商城」（薄荷冷白 + 翡翠绿 + 暖橙、白色轻盈顶栏、大圆角胶囊、绿色渐变 Hero/登录页）；商家表格补 `scroll.x` 防 390 溢出；仅 `ecommerce` 作用域 |
 | `df4a3e7` | 阶段二验收反馈：修复计费方式 CPC/CPM 切换无选中反馈（保留 Segmented thumb 动画并改为下划线样式） |
 | `8528230` | 阶段二验收反馈：投放工作台素材支持 URL 或上传投放图片（≤5MB，回填 `creativeUrl` + 预览） |
@@ -175,6 +177,8 @@ node scripts/sync-frontend-shared.mjs
 | 投放工作台新建投放的素材字段只能手填 URL | 只有文本输入 `creativeUrl` | `8528230`：`AdvertiserWorkbench` 新增「上传投放图片」（≤5MB，经电商 `POST /api/ads/upload`），上传成功回填 URL 并预览；CDP 实测上传、预览、无 JS 异常（§11.6） |
 | 计费方式点 CPC/CPM 没效果 | `console.css` 隐藏 `.ant-segmented-thumb` 导致动画结束事件不触发、选中类不出现 | `df4a3e7`：保留 thumb 并改成下划线样式；CDP 实测切换选中态正常、提交载荷 `billingType:"CPM"`（§11.7） |
 | 电商和新闻前端风格没有区分度，电商换个风格 | 原电商「杂志感精品商城」暖米白 + 衬线标题 + 朱砂红，与新闻「报纸编辑风」纸白 + 衬线 + 经典红过于接近 | `f37be72`：电商改为薄荷冷白 + 翡翠绿 + 暖橙、白色顶栏、大圆角胶囊与深绿渐变 Hero/登录页，新增 `ecommerceTheme`；仅 `body[data-site="ecommerce"]` 作用域；商家表格加 `scroll.x` 防溢出并修品牌标记行高；CDP 验证桌面/390 无溢出、console error 0（§11.8） |
+| 商城顶栏「消费者 / 商家」切换多余 | 顶栏 Segmented 允许直接切换身份；商城以消费者为主，商家入口可由登录页承担 | `f97f070`：移除顶栏切换及 `.shop-header .ant-segmented` 样式；保留登录页「我是商家」入口与商家登录页「我是消费者」链接；CDP 验证退出/进入两向流程（§11.9） |
+| 首页绿色 Hero 太大、喧宾夺主 | 原 Hero padding 42×46、标题最大 52px、196px 装饰卡，整体约 300px 高 | `f97f070`：Hero 压缩（桌面 168px / 390 移动 127px），标题 clamp 24–30px、说明 12.5px、胶囊缩小、装饰卡缩为两张小卡，移动端隐藏权益与装饰；商品列表回到首屏主体（§11.9） |
 
 ---
 
