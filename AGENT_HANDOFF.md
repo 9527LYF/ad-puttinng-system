@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-19（Asia/Shanghai）
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
-> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是 `df4a3e7`（修复计费方式切换选中态）
+> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是 `f37be72`（电商前端换风格：清新翡翠绿生活方式商城）
 > 工作目录：`D:\proj\ad-system`（Windows）；工作树应保持干净。
 > **当前状态：第三轮阶段一已完成并修完用户验收反馈；阶段二（可信计费与接口边界加固）已完成并本地验证，等待用户验收；阶段三未开始。不要跳阶段。**
 
@@ -13,7 +13,7 @@
 ## 0. 接手速览（TL;DR）
 
 1. **项目**：模拟「电商商家 → 广告平台 → 媒体网站」三方生态的精准广告投放系统。四站 + 四独立 PostgreSQL + Nginx，Docker Compose 共 9 个容器。
-2. **已完成并推送**：第 1–5 期生产化、消费者三站独立登录页、广告平台「墨线 Focus」改版；**第三轮阶段一**（电商商家登录/商品管理、自动浏览上报、广告位真实 slotId、平台新建投放、上传素材跨站展示）及多轮验收修复；**第三轮阶段二**（计费必填校验/广告状态/媒体 Key/预算截断/事务锁与并发幂等、四站请求签名强制与 ±5 分钟时间窗、无效 token 401、报表归属复验）。详情见 §3、§1.4/§1.5 与 `PHASE3_PLAN.md` §9–§11。
+2. **已完成并推送**：第 1–5 期生产化、消费者三站独立登录页、广告平台「墨线 Focus」改版；**第三轮阶段一**（电商商家登录/商品管理、自动浏览上报、广告位真实 slotId、平台新建投放、上传素材跨站展示）及多轮验收修复；**第三轮阶段二**（计费必填校验/广告状态/媒体 Key/预算截断/事务锁与并发幂等、四站请求签名强制与 ±5 分钟时间窗、无效 token 401、报表归属复验）及验收修复（含电商前端风格重做为清新翡翠绿商城）。详情见 §3、§1.4/§1.5 与 `PHASE3_PLAN.md` §9–§11。
 3. **当前阻塞**：用户尚未说阶段一/阶段二“通过”。用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」，所以**阶段二已完成，等待用户验收；不要开始阶段三（H2 自动化测试、README 文档更新等）**。若用户反馈阶段二 bug 先修再请其继续验收。
 4. **线上服务器尚未部署最新代码**：公网当前仍是早期版本；所有最新提交都只在本地验证。无 SSH 私钥/凭据，部署由用户在服务器执行并回贴结果。**部署新版本时线上旧数据必须做一次性时间迁移与媒体归属回填，见 §7.2；且阶段二改了四站签名协议，四个后端必须一起更新。**
 5. **硬约束不能破**：四站/四库独立、接口只增不减、`base:'./'`、token 决定 uid、localStorage 按站点独立、R1–R13 全保留；固定演示账号 `admin` / `advertiser` / `provider` 仍在（密码 123456），第三轮新增 `merchant` 与 `provider_feed` 同密码。详见 §2。
@@ -119,6 +119,7 @@ node scripts/sync-frontend-shared.mjs
 
 | 提交 | 内容 |
 |---|---|
+| `f37be72` | 阶段二验收反馈：电商前端换风格为「清新现代生活方式商城」（薄荷冷白 + 翡翠绿 + 暖橙、白色轻盈顶栏、大圆角胶囊、绿色渐变 Hero/登录页）；商家表格补 `scroll.x` 防 390 溢出；仅 `ecommerce` 作用域 |
 | `df4a3e7` | 阶段二验收反馈：修复计费方式 CPC/CPM 切换无选中反馈（保留 Segmented thumb 动画并改为下划线样式） |
 | `8528230` | 阶段二验收反馈：投放工作台素材支持 URL 或上传投放图片（≤5MB，回填 `creativeUrl` + 预览） |
 | `fb9d33a` | 阶段二验收反馈：兴趣档案 `allInterests` 按权重从大到小排序（同权重按 id 稳定） |
@@ -173,6 +174,7 @@ node scripts/sync-frontend-shared.mjs
 | 兴趣档案权重未按从大到小排序 | `findAllByPlatformUid` 无排序，`allInterests` 原样返回 | `fb9d33a`：`InterestService.allInterests` 按 weight 降序、同权重按 id 升序；实测 U009 `[10,2,2,2,1]`、U001 降序（§11.5） |
 | 投放工作台新建投放的素材字段只能手填 URL | 只有文本输入 `creativeUrl` | `8528230`：`AdvertiserWorkbench` 新增「上传投放图片」（≤5MB，经电商 `POST /api/ads/upload`），上传成功回填 URL 并预览；CDP 实测上传、预览、无 JS 异常（§11.6） |
 | 计费方式点 CPC/CPM 没效果 | `console.css` 隐藏 `.ant-segmented-thumb` 导致动画结束事件不触发、选中类不出现 | `df4a3e7`：保留 thumb 并改成下划线样式；CDP 实测切换选中态正常、提交载荷 `billingType:"CPM"`（§11.7） |
+| 电商和新闻前端风格没有区分度，电商换个风格 | 原电商「杂志感精品商城」暖米白 + 衬线标题 + 朱砂红，与新闻「报纸编辑风」纸白 + 衬线 + 经典红过于接近 | `f37be72`：电商改为薄荷冷白 + 翡翠绿 + 暖橙、白色顶栏、大圆角胶囊与深绿渐变 Hero/登录页，新增 `ecommerceTheme`；仅 `body[data-site="ecommerce"]` 作用域；商家表格加 `scroll.x` 防溢出并修品牌标记行高；CDP 验证桌面/390 无溢出、console error 0（§11.8） |
 
 ---
 
@@ -306,7 +308,7 @@ done
 - **登录与身份**：消费者三站用签名 token（`/identity/login|register`）→ 本站 localStorage token；`useIdentitySession` 调 `/identity/me` 恢复；token 决定 uid。商家在电商 `MerchantLogin` 调平台 `/auth/login` 用 `merchant`，token 存 `shop_merchant_token`；平台 `GET /auth/me` 供恢复；电商商品写接口通过 `ProductController.isMerchant` 调平台 `/auth/me`（要求 role ADVERTISER + memberId=1）。平台用户 token 存 DB，登录轮换。
 - **上传**：电商 `AdvertiserController` 对广告图片做类型白名单（jpg/png/gif/webp/bmp）+ 5MB + 安全文件名 + 友好 413；nginx `client_max_body_size 6m`；上传文件在电商容器 `/app/uploads`（无卷，重建会丢）。`/uploads/**` 由 nginx 在 80 上（子域名与路径两种 server）以及直接端口前端 `mediaAssetUrl` 转发/重写到 8081；Vite dev 有 `/uploads` proxy。广告素材 seed 多数是 data URL，真实上传测试是 `/uploads/1797669565684_7-watch.jpg`。
 - **数据补水约定**：各站 `SeedData`/`ProductService` 的 seed 只在空库执行，`backfill()` 只填空值；新增列 `ddl-auto:update`；保持相对路径静态资源（`products/xxx`、`covers/xxx`）同时适配 `/shop/` 与 `shop.` 子域名。`SeedData` 新账号用 `findByUsername(...).isEmpty()` 后补，不覆盖已有。
-- **前端视觉**：四站风格隔离——电商暖米白编辑感、新闻报纸编辑风、信息流柔和社交风、平台墨线 Focus 浅色 + 黑顶栏 + 荧光绿；改 shared 样式用 `body[data-site="..."]` 限定。平台 `console.css` 仅平台用，不复制。
+- **前端视觉**：四站风格隔离——电商「清新现代生活方式商城」（薄荷冷白底、翡翠绿主色、暖橙点缀、白色轻盈顶栏、大圆角与胶囊控件、绿色渐变 Hero；`theme.js` 有独立 `ecommerceTheme`）、新闻「报纸编辑风」（纸白、衬线报头、经典红）、信息流柔和社交风、平台墨线 Focus 浅色 + 黑顶栏 + 荧光绿；改 shared 样式用 `body[data-site="..."]` 限定。平台 `console.css` 仅平台用，不复制。
 
 ---
 
