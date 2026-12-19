@@ -123,4 +123,4 @@ java -jar ecommerce/backend/target/ecommerce-0.0.1-SNAPSHOT.jar --spring.profile
 
 ## 项目设计文档
 
-完整的需求分析、架构设计、数据模型与实施计划见 `PLAN.md`。
+完整的需求分析、架构设计、数据模型与实施计划见 `PLAN.md`；各期进度与验证证据见 `PHASE2_PLAN.md`；Agent 协作用交接说明见 `AGENT_HANDOFF.md`。
