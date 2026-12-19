@@ -28,27 +28,39 @@ function AdCard({ uid, token }) {
   const [ad, setAd] = useState(null)
   const [imgBroken, setImgBroken] = useState(false)
   const [reported, setReported] = useState(false)
+  const [slotId, setSlotId] = useState('')
 
   useEffect(() => {
+    let alive = true
+    // 第三轮：广告位从本媒体的广告位接口读取，不在前端硬编码 slotId
+    axios.get('api/slots').then(r => {
+      const first = Array.isArray(r.data) ? r.data[0] : null
+      if (alive && first && first.platformSlotId) setSlotId(first.platformSlotId)
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [])
+
+  useEffect(() => {
+    if (!slotId) return
     setImgBroken(false)
     setReported(false)
-    axios.get('api/ads/serve', { params: { uid, token } }).then(r => {
+    axios.get('api/ads/serve', { params: { uid, token, slotId } }).then(r => {
       setAd(r.data.ad && r.data.ad.adId ? r.data.ad : null)
       if (r.data.degraded) message.warning('个性化广告暂不可用，稍后再试')
       if (r.data.ad && r.data.ad.adId) {
-        axios.post('api/events/impression', { adId: r.data.ad.adId, uid, slotId: 'feed-card-1' })
+        axios.post('api/events/impression', { adId: r.data.ad.adId, uid, slotId })
           .then(res => { if (res.data?.result === 'FORWARD_FAILED') message.warning('曝光上报暂不可用，已本地记录') })
           .catch(() => message.warning('曝光上报暂不可用，已本地记录'))
       }
     }).catch(() => message.warning('广告服务暂不可用'))
-  }, [uid, token])
+  }, [uid, token, slotId])
 
   if (!ad) return null
 
   const onAdClick = () => {
     if (reported) return
     setReported(true)
-    axios.post('api/events/click', { adId: ad.adId, uid, slotId: 'feed-card-1' })
+    axios.post('api/events/click', { adId: ad.adId, uid, slotId })
       .then(res => { if (res.data?.result === 'FORWARD_FAILED') message.warning('点击上报暂不可用，已本地记录') })
       .catch(() => message.warning('点击上报暂不可用，已本地记录'))
   }

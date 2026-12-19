@@ -17,6 +17,19 @@ public class AuthController {
         this.authService = authService;
     }
 
+    /** 第三轮：供电商商家登录门 / 其他站校验平台账号 token 的轻量接口（只增）。 */
+    @GetMapping("/me")
+    public ResponseEntity<?> me(@RequestHeader(value = "X-Token", required = false) String token) {
+        PlatformUser user = authService.requireRole(token, "ADMIN", "ADVERTISER", "SLOT_PROVIDER");
+        if (user == null) return ResponseEntity.status(401).body(Map.of("error", "未登录或登录已失效"));
+        return ResponseEntity.ok(Map.of(
+            "ok", true,
+            "username", user.getUsername(),
+            "role", user.getRole(),
+            "memberId", user.getMemberId() == null ? "" : String.valueOf(user.getMemberId())
+        ));
+    }
+
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody Map<String, String> body) {
         try {

@@ -1,6 +1,8 @@
 package com.example.newsmedia.controller;
 
 import com.example.newsmedia.config.CrossSiteClient;
+import com.example.newsmedia.entity.AdSlot;
+import com.example.newsmedia.repository.AdSlotRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,18 +18,32 @@ import java.util.Map;
 public class AdProxyController {
     private static final Logger log = LoggerFactory.getLogger(AdProxyController.class);
     private final CrossSiteClient crossSiteClient;
+    private final AdSlotRepository slotRepository;
 
     @Value("${platform.url}")
     private String platformUrl;
 
-    public AdProxyController(CrossSiteClient crossSiteClient) {
+    public AdProxyController(CrossSiteClient crossSiteClient, AdSlotRepository slotRepository) {
         this.crossSiteClient = crossSiteClient;
+        this.slotRepository = slotRepository;
     }
 
     @GetMapping("/serve")
     public ResponseEntity<?> serve(@RequestParam(defaultValue = "U001") String uid,
-                                   @RequestParam(defaultValue = "") String token) {
-        String url = platformUrl + "/api/ads/serve?uid=" + uid + "&slotId=news-banner-1";
+                                   @RequestParam(defaultValue = "") String token,
+                                   @RequestParam(defaultValue = "") String slotId) {
+        // 第三轮：使用前端传来的真实广告位；旧调用不传 slotId 时回退到本媒体的第一个广告位
+        String effectiveSlotId = slotId;
+        if (effectiveSlotId == null || effectiveSlotId.isBlank()) {
+            effectiveSlotId = slotRepository.findAll().stream()
+                .sorted(java.util.Comparator.comparing(AdSlot::getId))
+                .map(AdSlot::getPlatformSlotId)
+                .filter(s -> s != null && !s.isBlank())
+                .findFirst().orElse("");
+        }
+        String url = platformUrl + "/api/ads/serve?uid="
+            + java.net.URLEncoder.encode(uid, java.nio.charset.StandardCharsets.UTF_8)
+            + "&slotId=" + java.net.URLEncoder.encode(effectiveSlotId, java.nio.charset.StandardCharsets.UTF_8);
         if (token != null && !token.isBlank()) {
             url += "&token=" + java.net.URLEncoder.encode(token, java.nio.charset.StandardCharsets.UTF_8);
         }

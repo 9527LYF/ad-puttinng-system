@@ -2,8 +2,13 @@ package com.example.ecommerce.controller;
 
 import com.example.ecommerce.entity.Product;
 import com.example.ecommerce.service.ProductService;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
 
 import java.util.List;
 import java.util.Map;
@@ -13,14 +18,18 @@ import java.util.Map;
 @CrossOrigin(origins = "*")
 public class ProductController {
     private final ProductService productService;
+    private final RestTemplate restTemplate = new RestTemplate();
+
+    @Value("${platform.url}")
+    private String platformUrl;
 
     public ProductController(ProductService productService) {
         this.productService = productService;
     }
 
     /**
-     * 商品列表：新增 q/category/tag/minPrice/maxPrice/sort/page/size 过滤与分页。
-     * 不传 page 时返回全量 List，兼容旧前端（只增不减）。
+     * 商品列表：q/category/tag/minPrice/maxPrice/sort/page/size 过滤与分页。
+     * 不传 page 时返回全量 List，兼容旧前端。
      */
     @GetMapping
     public ResponseEntity<?> list(@RequestParam(required = false) String q,
@@ -45,7 +54,7 @@ public class ProductController {
         return ResponseEntity.ok(result);
     }
 
-    /** 可选的分类字典，供前端筛选控件使用 */
+    /** 可选分类字典，供前端筛选控件使用 */
     @GetMapping("/categories")
     public List<String> categories() {
         return productService.categories();
@@ -54,5 +63,61 @@ public class ProductController {
     @GetMapping("/{id}")
     public Product get(@PathVariable Long id) {
         return productService.get(id);
+    }
+
+    // ===== 第三轮：商家商品管理（写接口需要商家登录 token，读取保持公开） =====
+
+    @PostMapping
+    public ResponseEntity<?> create(@RequestHeader(value = "X-Token", required = false) String token,
+                                    @RequestBody Map<String, Object> body) {
+        if (!isMerchant(token)) return unauthorized();
+        try {
+            return ResponseEntity.ok(productService.create(body));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<?> update(@RequestHeader(value = "X-Token", required = false) String token,
+                                    @PathVariable Long id, @RequestBody Map<String, Object> body) {
+        if (!isMerchant(token)) return unauthorized();
+        try {
+            return ResponseEntity.ok(productService.update(id, body));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> delete(@RequestHeader(value = "X-Token", required = false) String token,
+                                    @PathVariable Long id) {
+        if (!isMerchant(token)) return unauthorized();
+        try {
+            productService.delete(id);
+            return ResponseEntity.ok(Map.of("ok", true));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    private ResponseEntity<?> unauthorized() {
+        return ResponseEntity.status(401).body(Map.of("error", "请先登录商家账号"));
+    }
+
+    /** 商家账号 = 平台 ADVERTISER 且 memberId=1（精选商城）。token 每次登录轮换，交由平台校验。 */
+    private boolean isMerchant(String token) {
+        if (token == null || token.isBlank()) return false;
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.set("X-Token", token);
+            ResponseEntity<Map> resp = restTemplate.exchange(
+                platformUrl + "/api/auth/me", HttpMethod.GET, new HttpEntity<>(headers), Map.class);
+            Map<?, ?> user = resp.getBody();
+            return user != null && "ADVERTISER".equals(user.get("role"))
+                && "1".equals(String.valueOf(user.get("memberId")));
+        } catch (Exception e) {
+            return false;
+        }
     }
 }

@@ -41,6 +41,10 @@ public class SeedData {
                 new PlatformUser("provider", "123456", "SLOT_PROVIDER", 2L)
             ));
         }
+        // 第三轮：电商商家登录账号（与 精选商城 memberId=1 绑定）。只补缺，不覆盖已有用户。
+        if (userRepository.findByUsername("merchant").isEmpty()) {
+            userRepository.save(new PlatformUser("merchant", "123456", "ADVERTISER", 1L));
+        }
         if (adRepository.count() == 0) {
             adRepository.saveAll(List.of(
                 ad("旗舰手机 Pro 限时特惠", "手机,数码,拍照", "CPC", 1000.0, 2.0,

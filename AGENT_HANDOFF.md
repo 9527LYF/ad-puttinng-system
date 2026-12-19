@@ -32,7 +32,7 @@
 - 数据库容器：`ad-system-{ecommerce,platform,news,feed}-db-1`；Nginx：`ad-system-nginx-1`（本地 `http://localhost/...` 经 Nginx 按路径反代；线上按 `Host` 的 `map` 分发，见 `nginx/nginx.conf`）。
 - 技术栈：Spring Boot 3.2.5 + Java 17（本机 JDK 21 编译可过）+ Spring Data JPA；PostgreSQL 16（Docker）；React 18 + Vite 5 + Ant Design 5 + `react-router-dom` 6 + `@ant-design/icons`；axios。
 - 前端构建：`outDir: ../backend/src/main/resources/static`，`base: './'`（不要改）。Vite 构建会清空 static，因此前端构建后再 `mvn package` 才能把新静态资源打进 jar。
-- 重要文档：`README.md`（功能/演示步骤）、`PLAN.md`（需求与 R1–R13 定义）、`PHASE2_PLAN.md`（每期进度与验证证据）、`DEPLOY.md`（线上部署指南）、`AGENT_HANDOFF.md`（本文件）。
+- 重要文档：`README.md`（功能/演示步骤）、`PLAN.md`（需求与 R1–R13 定义）、`PHASE2_PLAN.md`（每期进度与验证证据）、`PHASE3_PLAN.md`（第三轮三阶段改良计划与阶段验收记录）、`DEPLOY.md`（线上部署指南）、`AGENT_HANDOFF.md`（本文件）。
 
 ### 1.1 前端公共包机制（关键）
 

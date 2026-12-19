@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   Layout, Typography, Card, Row, Col, Input, InputNumber, Empty, Skeleton, message,
   Button, Space, Tag, Table, Modal, Form, Upload, Descriptions, Segmented, Select,
 } from 'antd'
 import { UploadOutlined, ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import axios from 'axios'
-import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading } from './IdentityLogin'
+import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading, platformApiBase } from './IdentityLogin'
+import MerchantLogin from './MerchantLogin'
+import ProductManage from './ProductManage'
 import { ErrorState } from './shared'
 
 const { Header, Content } = Layout
@@ -147,13 +149,21 @@ function ProductList({ onBrowse }) {
 }
 
 function ProductDetail({ product, uid, token, onBack }) {
-  const [browsed, setBrowsed] = useState(false)
+  const [reportState, setReportState] = useState('pending')
   const [imgBroken, setImgBroken] = useState(false)
+  const reportedFor = useRef(null)
   const browse = () => {
+    setReportState('pending')
     axios.post('api/browse', { uid, productId: product.id, token })
-      .then(r => { setBrowsed(true); message.success(r.data?.identifiedBy === 'token' ? '已按登录身份上报浏览行为' : '浏览行为已上报平台') })
-      .catch(() => message.error('上报失败，请稍后重试'))
+      .then(() => setReportState('sent'))
+      .catch(() => setReportState('error'))
   }
+  // 进入详情即自动上报一次；ref 防止 React StrictMode 的双重 effect 重复累加兴趣权重
+  useEffect(() => {
+    if (reportedFor.current === product.id) return
+    reportedFor.current = product.id
+    browse()
+  }, [product.id])
   return (
     <Card className="detail-card" title={<Button type="link" icon={<ArrowLeftOutlined />} onClick={onBack}>返回精选</Button>} extra={<Tag>{product.category}</Tag>}>
       <div className="detail-grid">
@@ -174,8 +184,11 @@ function ProductDetail({ product, uid, token, onBack }) {
             <Descriptions.Item label="商品描述">{product.description || '暂无详细描述'}</Descriptions.Item>
           </Descriptions>
           <Space style={{ marginTop: 20 }} wrap>
-            <Button type="primary" onClick={browse} disabled={browsed}>{browsed ? '✓ 已上报浏览' : '浏览此商品（上报平台）'}</Button>
-            {browsed && <Text type="success">现在去新闻站/信息流站看相关广告</Text>}
+            <Button type="primary" onClick={browse} loading={reportState === 'pending'} disabled={reportState === 'sent'}>
+              {reportState === 'sent' ? '✓ 已自动上报浏览' : reportState === 'error' ? '上报失败，点击重试' : '正在上报浏览…'}
+            </Button>
+            {reportState === 'sent' && <Text type="success">现在去新闻站/信息流站看相关广告</Text>}
+            {reportState === 'error' && <Text type="danger">上报失败，可点击按钮重试</Text>}
           </Space>
         </div>
       </div>
@@ -315,22 +328,70 @@ function AdManage() {
 }
 
 const MERCHANT = { id: 'M001', name: '精选商城' }
+const MERCHANT_TOKEN_KEY = 'shop_merchant_token'
+
+/** 商家会话：平台账号 merchant（ADVERTISER / memberId=1），token 单独保存，和消费者 shop_token 互不影响。 */
+function useMerchantSession() {
+  const [token, setToken] = useState(() => localStorage.getItem(MERCHANT_TOKEN_KEY) || '')
+  const [me, setMe] = useState(null)
+  const [checking, setChecking] = useState(() => !!localStorage.getItem(MERCHANT_TOKEN_KEY))
+
+  useEffect(() => {
+    let alive = true
+    if (!token) { setMe(null); setChecking(false); return () => { alive = false } }
+    setChecking(true)
+    axios.get(`${platformApiBase()}/auth/me`, { headers: { 'X-Token': token } })
+      .then(r => {
+        if (!alive) return
+        if (r.data?.ok && r.data.role === 'ADVERTISER' && String(r.data.memberId) === '1') {
+          setMe({ username: r.data.username, role: r.data.role, memberId: r.data.memberId })
+        } else {
+          localStorage.removeItem(MERCHANT_TOKEN_KEY); setToken(''); setMe(null)
+        }
+      })
+      .catch(e => {
+        if (!alive) return
+        if (e.response?.status === 401) {
+          localStorage.removeItem(MERCHANT_TOKEN_KEY); setToken(''); setMe(null)
+        }
+      })
+      .finally(() => { if (alive) setChecking(false) })
+    return () => { alive = false }
+  }, [token])
+
+  const accept = (data) => {
+    localStorage.setItem(MERCHANT_TOKEN_KEY, data.token)
+    setToken(data.token)
+    setMe({ username: data.username, role: data.role, memberId: data.memberId })
+    setChecking(false)
+  }
+  const logout = () => {
+    localStorage.removeItem(MERCHANT_TOKEN_KEY)
+    setToken(''); setMe(null); setChecking(false)
+  }
+  return { token, me, checking, accept, logout }
+}
 
 export default function App() {
   const [identity, setIdentity] = useState(() => localStorage.getItem('shop_identity') || 'consumer')
-  const [tab, setTab] = useState(() => (localStorage.getItem('shop_identity') || 'consumer') === 'merchant' ? 'ads' : 'products')
+  const [tab, setTab] = useState('products')
   const [detail, setDetail] = useState(null)
   const { token, me, checking, acceptSession, logout } = useIdentitySession('shop_token')
+  const merchant = useMerchantSession()
   const effectiveUid = me ? me.uid : ''
 
   useEffect(() => { localStorage.setItem('shop_identity', identity) }, [identity])
-  const switchIdentity = (v) => { setIdentity(v); setDetail(null); setTab(v === 'merchant' ? 'ads' : 'products') }
+  const switchIdentity = (v) => { setIdentity(v); setDetail(null); setTab('products') }
 
-  // 消费者需先登录；商家演示身份不要求消费者登录（登录页提供“商家入口”）
+  // 消费者需先登录；商家必须使用平台商家账号（merchant）登录，两套 token 分开
   if (identity === 'consumer' && checking) return <IdentityLoginLoading site="ecommerce" />
   if (identity === 'consumer' && !me) {
     return <IdentityLoginPage site="ecommerce" onSuccess={acceptSession}
       merchantEntry={() => switchIdentity('merchant')} />
+  }
+  if (identity === 'merchant' && merchant.checking) return <IdentityLoginLoading site="ecommerce" />
+  if (identity === 'merchant' && !merchant.me) {
+    return <MerchantLogin onSuccess={merchant.accept} onConsumer={() => switchIdentity('consumer')} />
   }
 
   return (
@@ -346,13 +407,22 @@ export default function App() {
               <span className="site-user-uid">{me.uid}</span>
               <Button size="small" onClick={logout}>退出</Button>
             </div>
-          : <Space><Text className="header-text-white">当前商家</Text><Tag color="blue">{MERCHANT.name}（{MERCHANT.id}）</Tag></Space>}
+          : <Space wrap>
+              <Text className="header-text-white">当前商家</Text>
+              <Tag color="blue">{MERCHANT.name}（{MERCHANT.id}）</Tag>
+              <span className="site-user-name">{merchant.me.username}</span>
+              <Button size="small" onClick={merchant.logout}>退出商家</Button>
+            </Space>}
       </Header>
       <Content className="site-content">
         {identity === 'consumer' && tab === 'products' && (detail
           ? <ProductDetail product={detail} uid={effectiveUid} token={token} onBack={() => setDetail(null)} />
           : <ProductList onBrowse={setDetail} />)}
-        {identity === 'merchant' && tab === 'ads' && <AdManage />}
+        {identity === 'merchant' && <>
+          <Segmented value={tab} onChange={setTab} style={{ marginBottom: 16 }}
+            options={[{ label: '商品管理', value: 'products' }, { label: '广告投放', value: 'ads' }]} />
+          {tab === 'products' ? <ProductManage token={merchant.token} /> : <AdManage />}
+        </>}
       </Content>
     </Layout>
   )

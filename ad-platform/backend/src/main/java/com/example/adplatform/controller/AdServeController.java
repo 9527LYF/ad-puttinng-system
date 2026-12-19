@@ -24,6 +24,10 @@ public class AdServeController {
     public ResponseEntity<?> serve(@RequestParam(defaultValue = "U001") String uid,
                                    @RequestParam(defaultValue = "") String slotId,
                                    @RequestParam(defaultValue = "") String token) {
+        // 第三轮：广告位成为必填上下文（媒体前端从自己的广告位列表读取）
+        if (slotId == null || slotId.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "slotId 不能为空"));
+        }
         // 带 token 则以验签后的身份为准（登录用户），否则回退到 uid 参数（未登录演示）
         String identity = identityService.resolveUid(token);
         String effectiveUid = identity != null ? identity : uid;

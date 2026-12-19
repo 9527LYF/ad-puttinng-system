@@ -6,9 +6,11 @@ import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ProductService {
@@ -126,5 +128,76 @@ public class ProductService {
 
     public Product get(Long id) {
         return productRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("商品不存在: " + id));
+    }
+
+    // ===== 第三轮：商家商品管理（写接口由 ProductController 校验商家 token） =====
+
+    @Transactional
+    public Product create(Map<String, Object> body) {
+        Product p = new Product();
+        apply(p, body);
+        return productRepository.save(p);
+    }
+
+    @Transactional
+    public Product update(Long id, Map<String, Object> body) {
+        Product p = productRepository.findById(id)
+            .orElseThrow(() -> new IllegalArgumentException("商品不存在: " + id));
+        apply(p, body);
+        return productRepository.save(p);
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        if (!productRepository.existsById(id)) throw new IllegalArgumentException("商品不存在: " + id);
+        productRepository.deleteById(id);
+    }
+
+    private void apply(Product p, Map<String, Object> body) {
+        String name = text(body.get("name"));
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("商品名称不能为空");
+        if (name.length() > 80) throw new IllegalArgumentException("商品名称不超过 80 字");
+        String category = text(body.get("category"));
+        if (category == null || category.isBlank()) throw new IllegalArgumentException("商品分类不能为空");
+        if (category.length() > 40) throw new IllegalArgumentException("商品分类不超过 40 字");
+        double price;
+        try {
+            price = Double.parseDouble(String.valueOf(body.get("price")).trim());
+        } catch (Exception e) {
+            throw new IllegalArgumentException("请输入有效价格");
+        }
+        if (!Double.isFinite(price) || price < 0) throw new IllegalArgumentException("价格需大于等于 0");
+        int sales = 0;
+        Object salesObj = body.get("sales");
+        if (salesObj != null && !String.valueOf(salesObj).isBlank()) {
+            try {
+                sales = Integer.parseInt(String.valueOf(salesObj).trim());
+            } catch (Exception e) {
+                throw new IllegalArgumentException("销量需为非负整数");
+            }
+            if (sales < 0) throw new IllegalArgumentException("销量需为非负整数");
+        }
+        String tags = text(body.get("tags"));
+        if (tags != null && tags.length() > 200) throw new IllegalArgumentException("标签不超过 200 字");
+        String description = text(body.get("description"));
+        if (description != null && description.length() > 2000) throw new IllegalArgumentException("描述不超过 2000 字");
+        String brand = text(body.get("brand"));
+        String imageUrl = text(body.get("imageUrl"));
+        if (imageUrl != null && imageUrl.length() > 500) throw new IllegalArgumentException("图片地址过长");
+
+        p.setName(name.trim());
+        p.setCategory(category.trim());
+        p.setPrice(price);
+        p.setSales(sales);
+        p.setTags(tags == null ? "" : tags);
+        p.setDescription(description == null ? "" : description);
+        p.setBrand(brand == null ? "" : brand);
+        p.setImageUrl(imageUrl == null || imageUrl.isBlank() ? null : imageUrl);
+    }
+
+    private static String text(Object value) {
+        if (value == null) return null;
+        String s = String.valueOf(value).trim();
+        return s.isEmpty() ? null : s;
     }
 }

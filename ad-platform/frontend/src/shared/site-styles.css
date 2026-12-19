@@ -270,6 +270,8 @@ body[data-site="ecommerce"] .idp-merchant {
   background: transparent; color: var(--muted); font-family: var(--font-sans); font-size: 12px; cursor: pointer;
 }
 body[data-site="ecommerce"] .idp-merchant .anticon { font-size: 11px; }
+body[data-site="ecommerce"] .merchant-login-links { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+body[data-site="ecommerce"] .merchant-login-links .idp-merchant { margin-top: 0; }
 body[data-site="ecommerce"] .site-user-dot { background: #d45a4b; }
 body[data-site="ecommerce"] .site-user-name { color: #faf6ef; }
 body[data-site="ecommerce"] .site-user-uid { color: #faf6ef; }

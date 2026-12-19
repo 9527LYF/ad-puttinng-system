@@ -8,6 +8,7 @@ export default defineConfig({
     port: 5181,
     proxy: {
       '/api': 'http://localhost:8081',
+      '/uploads': 'http://localhost:8081',
     },
   },
   build: {

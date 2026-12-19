@@ -1,0 +1,147 @@
+# 第三轮改良计划：题目缺口补齐 → 可信加固 → 验证交付
+
+> 更新日期：2026-12-19　基准提交：`7e22aa9`  
+> 依据：期末题目原文（截图）、`PLAN.md` R1–R13、`PHASE2_PLAN.md`、`AGENT_HANDOFF.md`  
+> 状态：阶段一已完成（待用户验收）；阶段二 / 阶段三待开始
+
+## 0. 目标与判断
+
+前两轮完成了核心功能、四站生产化、平台深色→墨线 Focus 改版，以及电商/新闻/信息流的独立登录页。当前项目“能演示”，但严格按题目原文对照，仍有**明确的题目缺口**和几处**表面有、实际上不牢的功能**。
+
+第三轮分三个阶段推进：
+
+| 阶段 | 主题 | 核心目标 |
+|---|---|---|
+| **阶段一** | 题目缺口补齐 | 商品可管理、浏览自动上报、素材跨站可见、平台端可新建投放、广告位真正参与请求 |
+| **阶段二** | 可信计费与接口边界 | 让“按媒体上报结算”“按用户标识返回相关广告”经得起伪造、重复、并发与越权追问 |
+| **阶段三** | 自动化回归与交付 | 把验收固化为可重复执行的测试，更新文档并完成本地交付 |
+
+## 1. 严格审题后的不足清单
+
+| 题目要求 | 当前实现 | 判定 |
+|---|---|---|
+| 至少三类独立网站、媒体至少 2 个、各自独立数据库 | 电商、广告平台、新闻、信息流 4 站，4 个应用容器 + 4 个独立 PostgreSQL | 达标 |
+| 电商是广告平台会员，**管理商品** | `ProductController` 只有 GET；`ProductService` 只有 seed/query/get；商家视图只有 `AdManage`，无商品新增/编辑/删除 | **明确缺口** |
+| 创建广告（素材、预算）提交平台审核 | 电商商家可创建、上传图片、填预算/出价/标签；平台管理员可审核 | 达标（服务端校验偏弱） |
+| **实时**上报商品浏览行为 | 进详情后要用户再点一次「浏览此商品（上报平台）」；失败只记 `synced=false`，无重试 | **偏弱：不是自动实时上报** |
+| 三角色、管理员管理会员/审核广告/维护兴趣档案 | 三种角色与三个管理模块均有页面和接口 | 达标 |
+| 媒体网站提供广告位；广告位提供者账号属于媒体网站 | 两个媒体各有一个 seed `AdSlot`；provider 的 memberId=2（新闻头条）；但 provider 只有结算页，没有广告位管理；media 请求里 `slotId` 硬编码（news-banner-1 / feed-card-1）；`AdServeService` 收到 slotId 后只写日志 | **偏弱：广告位仅停留在种子数据** |
+| 媒体带用户标识请求广告，平台根据浏览内容返回相关广告 | 兴趣权重→匹配→`matchReason` 主链已通；但 token 无效时静默回退请求里的 uid，所有 slot 同池 | 主体达标，边界有漏洞 |
+| 按媒体上报的曝光、点击结算费用 | CPC/CPM、幂等、结算单已有；但签名 Filter 只覆盖不存在的 `/api/internal/**`，`registerMember` 从未调用；可对非 APPROVED 广告记账；预算不足仍按全价结算；并发同 requestId 有竞态 | **功能有，可信度不足** |
+| 广告投放商属于电商商家，可在平台投放、查询数据 | advertiser 的 memberId=1，可查自己的广告和报表；但平台「投放工作台」只读，没有新建/管理投放入口；电商创建广告是后台用固定 advertiser 账号自动取 token | **偏弱：能查，平台内不能真正投放** |
+| 素材在媒体端展示 | 上传接口返回 `/uploads/<file>`，但 `/uploads/**` 静态映射只在 ecommerce 后端注册，nginx 与媒体 dev 代理未转发该路径；媒体页面引用同源 `/uploads` 很可能 404（seed 的 data URL 素材不受影响） | **高风险，需要实测** |
+| 答题框写题目和内容简介 | 属于提交动作，不是代码功能 | 见文末文案 |
+
+文档偏差：`README.md` 演示步骤仍写「顶部演示用户保持 U001」（现在是整页登录门）；README 声称跨站调用均通过 HMAC 签名，实际未校验。
+
+## 2. 阶段一｜题目缺口补齐
+
+**目标**：题面原文里看得见、能演示的缺口先补齐；不碰计费边界和推荐算法。
+
+### 2.0 电商商家登录（阶段一前置项）
+
+- **只新增 1 个商家账号**：`merchant / 123456`，`role=ADVERTISER`、`memberId=1`（精选商城）。用 `findByUsername` 判不存在再补 seed，不改原 `admin` / `advertiser` / `provider`，不新增第四种角色。
+- 不复用现有 `advertiser`：平台登录每次轮换 token，两边共用会互相踢下线；`AdvertiserTokenProvider` 仍用 `advertiser`。
+- 平台增加 `GET /api/auth/me`（读 `X-Token`，返回 `username/role/memberId`，无效 401），供电商恢复商家登录态及校验商家 token。
+- 电商新增「商家登录门」：未登录时展示商家登录页，调用 `/api/auth/login`，只接受 `role=ADVERTISER && memberId=1`；token 存新的 `shop_merchant_token`，与消费者 `shop_token`、平台 `platformToken` 分开；退出只清商家 key。`IdentityLoginPage` 的「我是商家，直接进入商家后台」改为「前往商家登录」。
+- 商品写接口 `POST/PUT/DELETE /api/products` 要求 `X-Token`（电商后端向平台 `/api/auth/me` 校验为 ADVERTISER、memberId=1）；GET 商品列表/详情保持公开，供消费者端使用。商家视图头部显示 `merchant` + 退出。
+- 不做多商家隔离：暂不加 `Product.memberId`；以后要多商家时再加归属字段与按商家过滤。
+
+### 2.1 商品管理
+
+- 后端：`ProductController` 新增 `POST /api/products`、`PUT /api/products/{id}`、`DELETE /api/products/{id}`；`ProductService` 增加 create/update/delete 与字段校验（名称/分类必填、价格 ≥ 0、标签、品牌、描述、销量、图片地址可空）。沿用现有 `Product` 字段，不加表列；`seed()` 只在空库执行，不覆盖已有商品。
+- 前端：商家视图增加 `商品管理 / 广告投放` 子页；商品管理用 Antd Table + Modal（新增/编辑/删除确认），改动后刷新消费者端商品列表。图片可复用现有上传接口或先允许素材 URL，缺图走现有分类占位。
+- 验收：商家新增一个商品 → 切回消费者能看到列表与详情 → 编辑价格/标签生效 → 删除后消失；服务重启后仍存在。
+
+### 2.2 浏览行为自动上报
+
+- 进入商品详情后自动上报一次（`useEffect` + ref 防 StrictMode 重复触发），不再要求用户额外点按钮；上报成功/失败给可见状态，失败可重试。保留手动重试而非重复加权重。现有 `/api/browse` 与平台 `/api/events/browse` 接口不变。
+- 验收：点击进入「旗舰智能手机 Pro」不做其他操作，平台兴趣标签已更新；随后新闻/信息流能看到对应投放。
+
+### 2.3 广告位最小闭环
+
+- 媒体站提供 `GET /api/slots`（读本媒体 `AdSlot`），前端不再硬编码 slotId，改为取当前广告位并沿请求链传到平台；平台 `serve` 校验 slotId 必填并写入请求日志。
+- 不改广告位表结构、不新增广告位 CRUD/管理界面——那是 `PLAN.md` R10 的自定扩展，截图原文只要求“媒体网站提供广告位”。完整广告位管理列为下一轮。
+
+### 2.4 平台投放商最小「新建投放」
+
+- 复用已有 `POST /api/advertiser/ads`：AdvertiserWorkbench 增加「新建投放」Modal（标题、素材 URL、定向标签、CPC/CPM、预算、出价），提交后状态 PENDING 并刷新列表。
+- 不新增后端接口；素材上传仍走电商站，平台表单先填素材 URL。
+
+### 2.5 上传素材跨站展示（实测后修）
+
+- 用真实上传文件走一遍：电商上传→创建广告→审核通过→在新闻/信息流查看 `<img>` 是否加载。若 `/uploads` 404，在 nginx 两个 server 块及媒体 Vite 代理中把 `/uploads/` 转发到 ecommerce:8081；保证 `products/...` 和 `uploads/...` 在 `/shop/` 与子域名模式都可用。以图片 `naturalWidth > 0` 为验收。
+
+**阶段一退出条件**：上述 1、2、4 可用浏览器完整演示；3 的 slotId 不再硬编码；5 有结论（修好并验证，或记录已确认的失败方式与原因）。
+
+## 3. 阶段二｜可信计费与接口边界加固
+
+**目标**：让题目里的“按媒体上报”“按用户标识”“按浏览内容返回”在非正常输入下仍然成立。
+
+1. **计费事件一致性（ad-platform）**
+   - `BillingService.recordImpression/recordClick`：`requestId`、`slotId` 必填；仅 `APPROVED` 广告可记账；`X-Api-Key` 必须对应 MEDIA 类型会员；新增结果码 `INVALID_REQUEST / AD_NOT_ACTIVE / INVALID_MEDIA / BUDGET_EXHAUSTED`，保留 `OK / DUPLICATE / AD_NOT_FOUND`。
+   - 查重 + 写事件 + 扣费 + 写结算放同一事务，单实例服务内加锁（DB `request_id` 唯一约束兜底）；同 requestId 并发只产生一条事件一笔结算。
+   - 预算不足只扣剩余预算，结算金额=实扣，预算永不为负；CPM 仍每累计 1000 次曝光结算一次。
+   - `Impression` / `Click` 加可空 `mediaMemberId`（`ddl-auto:update` 自动加列），由媒体 API Key 归属；旧数据保持 null，不猜归属。
+2. **身份与签名真正生效**
+   - `EventController.browse`、`AdServeController.serve`：token 非空但验签失败 → 401，不再回退请求 uid；token 为空保留旧 uid 演示路径。
+   - 仅对服务端调用的 `POST /api/events/browse`、`GET /api/ads/serve`、`POST /api/events/impression`、`POST /api/events/click` 强制 HMAC 校验；`identity/*` 等浏览器直连接口不要求签名。
+   - `SignatureFilter` 从 `MemberRepository.findByApiKey` 取 secret，未知 Key 401；不再回退 selfSecret。`ApiSigner.verify` 加 ±5 分钟时间窗；签名串加入规范化 query string（现在只签 path）；四站 `CrossSiteClient` 同步修改，保持原来的 header 名不变。
+3. **报表口径修正**
+   - `ReportController.timeseries` 对 SLOT_PROVIDER 按 `mediaMemberId` 过滤；`summary` 的 provider 曝光/点击/CTR 也只统计本媒体事件；admin 全量、advertiser 自身不变。`spend` 继续按本媒体 Settlement 求和。
+   - 旧数据（无归属）只计入管理员全量；此口径写入文档。
+
+**阶段二退出条件**：并发重复 requestId 不重复计费；预算≥0 且 `sum(settlement) ≤ 初始预算`；非 APPROVED 广告 / 非法媒体 Key / 空 requestId 被拒；无效 token 401（空 token 旧演示路径仍可用）；签名篡改/过期/未知 Key 401；provider 报表只含本媒体。
+
+## 4. 阶段三｜自动化回归与交付
+
+1. **后端测试**（`ad-platform/backend/src/test`，复用已有 `spring-boot-starter-test` + `application-dev.yml` H2，不新增依赖）：
+   - 计费：同 requestId 顺序/并发重复、未知广告、非 APPROVED、缺失/未知媒体 Key、空 requestId、预算不足、预算正好用完、CPM 阈值。
+   - 身份：有效 token、无效 token、空 token 三分支。
+   - 签名：合法签名通过；改 query/body、过期时间戳、未知 key 返回 401；identity 接口不受过滤影响。
+   - 报表：同广告跨两媒体事件下，provider 只含本媒体，admin 全量，advertiser 正常。
+2. **端到端回归**：四前端 `npm run build`、`mvn test` / `mvn package`、`docker compose config --quiet`；浏览器跑核心主链：登录 → 电商浏览（无需额外点上报）→ 两媒体看到相关广告 → 曝光/点击 → 结算/报表；console error 0；390 宽无横向溢出。
+3. **文档**：更新 `PHASE2_PLAN.md` 或新增本轮验收记录（改了什么、证据、回滚、交付状态）；更新 `README.md` 的演示步骤（整页登录门、同账号在各站分别登录、U001 旧说法删除）和签名说明；同步 `AGENT_HANDOFF.md`。
+4. **提交**：阶段验证通过后 `git add -A && git commit && git push origin main`；线上部署不包含在本轮，仍由用户执行部署脚本或在授权 SSH 后进行。
+
+## 5. 跨阶段约束（不得破坏）
+
+- 四站四库独立，跨站只通过 HTTP，不允许直接共享后台库。
+- R1–R13 全部保留；接口只增不减（不传 page 仍返回全量 List，传 page 返回分页对象）。
+- 固定演示账号 admin/advertiser/provider 及密码 123456 不变；token 仍决定 uid，禁手选 uid。
+- `base:'./'`、`platformApiBase()`、`localStorage` 按站隔离、`platformToken/platformRole/platformUsername` 退出只清本站 key。
+- 不引入 OAuth2/SSO/CPA/消息队列/Spring Security/BCrypt/新图表库。
+- 新增 JPA 列用 `ddl-auto:update`，seed/backfill 只填空不覆盖已有数据；不执行 `docker compose down -v`。
+- 每轮改完同步 `PHASE2_PLAN.md` 的验证记录；共享前端改动后必须运行 `node scripts/sync-frontend-shared.mjs`。
+
+## 6. 回滚与失败模式
+
+- 全为前端/后端源码改动与文档，无破坏性 DB 操作；异常时 `git revert <本阶段提交>`。
+- 新增列（`mediaMemberId`）为空时旧查询不受影响；旧数据不猜测归属。
+- 签名校验若误伤前端直连接口，回退过滤器路径清单并补测试；媒体代理的 degraded / FORWARD_FAILED 降级行为保留。
+
+## 7. 进度记录
+
+| 阶段 | 状态 | 提交 | 验证证据 |
+|---|---|---|---|
+| 阶段一 题目缺口补齐 | 已完成（待用户验收） | 本提交 | 见 §8 |
+| 阶段二 可信加固 | 待开始 | | |
+| 阶段三 回归交付 | 待开始 | | |
+
+## 8. 阶段一验证记录（2026-12-19，待用户验收）
+
+- **构建/部署**：`node scripts/sync-frontend-shared.mjs` 成功；四前端 `npm run build` 通过；四后端 `mvn -q -DskipTests package` 通过；四个新 jar 注入容器并重启；`nginx -t` 通过并 reload；`http://localhost/platform|shop|news|feed/` 均 200。
+- **商家登录**：电商消费者登录页的「我是商家，前往商家登录」→ 商家登录页（演示账号 `merchant / 123456`，ADVERTISER / memberId=1）→ 进入「商品管理」。验证了：商家 token 存在 `shop_merchant_token`、消费者 `shop_token` 为空、`/api/auth/me` 200；退出商家只清商家 key，消费者 token 与页面仍保留。`POST /shop/api/products` 不带商家 token 返回 401。
+- **商品 CRUD（浏览器真实操作）**：商家新增商品「阶段一测试商品-…」（分类数码、价格 123.45、标签手机,数码,拍照、销量 7）→ 表格从 8 行变 9 行；编辑名称为「…-已改」、价格 456.78 成功；切到消费者（新注册 `stage1_62n9o`，uid U009）能看到该商品；切回商家删除后表格与消费者列表均消失。
+- **自动浏览上报**：消费者点击商品卡进入详情后不点任何上报按钮，网络记录 `/api/browse` 从 0 次变 1 次，详情显示「已自动上报浏览」；随后新闻/信息流均匹配到「旗舰手机 Pro 限时特惠」，`matchReason=兴趣标签: 手机`。
+- **广告位**：`GET /news/api/slots`、`GET /feed/api/slots` 返回本媒体 seed 广告位；浏览器中广告请求的资源 query 分别为 `slotId=news-banner-1` 与 `slotId=feed-card-1`（不再硬编码在请求代码里，`api/slots` 各请求 1 次）；平台 `serve` 对空 slotId 返回 400。
+- **平台广告主新建投放**：广告主登录平台 → `#/ads` →「新建投放」Modal → 提交「阶段一平台投放-…」（素材 URL、标签、预算 88、出价 1.5）→ Modal 关闭，广告计划列表出现该标题，状态为待审核。
+- **上传素材跨站**：`curl -F file=@…` 调 `/shop/api/ads/upload` 返回 `/uploads/1797669565684_7-watch.jpg`；`http://localhost/uploads/...`、`Host: news.liyifei22529.xyz` 子域名路由均 200 `image/jpeg` 35903 字节；管理员通过 id=9 的素材测试广告（creativeUrl=该相对路径）并给 U009 设置 `素材测试` 兴趣后，`/news/api/ads/serve` 返回该广告；浏览器 `new Image()` 加载 `naturalWidth=700, naturalHeight=700`。
+- **控制台**：三组浏览器验收（商家/商品/自动浏览、新闻/信息流/平台投放、上传自然尺寸）console error 均为 0。测试产生数据：消费者账号 `stage1_62n9o / Test123456`（U009），广告 id 8（平台新建 PENDING）与 id 9（上传素材测试 APPROVED，标签「素材测试」），以及 U009 的「素材测试」权重 10；均属本轮验收用测试数据。
+- **实机截图**：`design-proposals/final/stage1-merchant-login.png`、`stage1-merchant-products.png`、`stage1-detail-auto-report.png`、`stage1-news-slot.png`、`stage1-platform-new-ad.png`。
+
+## 附：答题框可直接使用的题目和内容简介
+
+**题目：多站点广告精准投放生态圈的设计与实现。**
+
+本项目基于 Spring Boot、React 与 PostgreSQL，实现电商网站、广告平台、新闻媒体与信息流媒体四个相互独立的站点，各站独立数据库、通过 HTTP 接口协作。电商商家可管理商品并创建广告（素材、预算）提交审核；管理员可管理会员、审核广告并维护用户兴趣档案；平台按用户浏览兴趣完成精准分发并按 CPC/CPM 计费结算。媒体网站携用户标识请求广告并回传曝光、点击，用户在电商浏览商品后可在媒体站看到相关广告，形成完整可演示、可验证的精准投放闭环。

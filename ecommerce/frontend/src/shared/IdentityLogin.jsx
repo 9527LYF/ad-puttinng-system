@@ -401,7 +401,7 @@ export function IdentityLoginPage({ site = 'ecommerce', onSuccess, merchantEntry
 
           {merchantEntry && (
             <button type="button" className="idp-merchant" onClick={merchantEntry}>
-              我是商家，直接进入商家后台<ArrowRightOutlined />
+              我是商家，前往商家登录<ArrowRightOutlined />
             </button>
           )}
 
