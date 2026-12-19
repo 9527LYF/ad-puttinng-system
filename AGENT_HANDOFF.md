@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-19（Asia/Shanghai）
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
-> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是 `fb9d33a`（阶段二验收反馈）
+> 当前最新提交：以 `git log -1` 为准；交接前最近业务提交是 `8528230`（投放工作台素材支持 URL 或上传图片）
 > 工作目录：`D:\proj\ad-system`（Windows）；工作树应保持干净。
 > **当前状态：第三轮阶段一已完成并修完用户验收反馈；阶段二（可信计费与接口边界加固）已完成并本地验证，等待用户验收；阶段三未开始。不要跳阶段。**
 
@@ -119,6 +119,7 @@ node scripts/sync-frontend-shared.mjs
 
 | 提交 | 内容 |
 |---|---|
+| `8528230` | 阶段二验收反馈：投放工作台素材支持 URL 或上传投放图片（≤5MB，回填 `creativeUrl` + 预览） |
 | `fb9d33a` | 阶段二验收反馈：兴趣档案 `allInterests` 按权重从大到小排序（同权重按 id 稳定） |
 | `a763b0f` | 阶段二：计费必填/状态/媒体校验/预算截断/事务锁与并发幂等；HMAC 强制（query 规范化 + ±5min）；无效 token 401；`PHASE3_PLAN §11` |
 | `0734e72` | 阶段一验收修复：四端口独立 origin 登录可用；news/feed 的 `mediaAssetUrl` 兼容直接端口的上传素材；`PHASE3_PLAN §10` |
@@ -169,6 +170,7 @@ node scripts/sync-frontend-shared.mjs
 | 两个媒体账号数据一样（汇总/趋势） | provider `summary` 用 `countByAdId` 统计全网事件；`timeseries` 不过滤；事件无媒体归属 | `be5014b`：`mediaMemberId` 字段 + 写入 + 回填 + `summary/timeseries` 过滤；实测新闻 vs 微光点击日分布不同，新 feed click 只增微光 |
 | 保存一个网站账号，另三站也列出账号 | 四站都走 `localhost` 同 origin，Chrome 密码管理器按站点记；不是应用 token 串 | `0734e72`：本地推荐四端口（已实测登录、localStorage 隔离、跨端口上传素材 naturalWidth=700）；详见 `PHASE3_PLAN.md §10` |
 | 兴趣档案权重未按从大到小排序 | `findAllByPlatformUid` 无排序，`allInterests` 原样返回 | `fb9d33a`：`InterestService.allInterests` 按 weight 降序、同权重按 id 升序；实测 U009 `[10,2,2,2,1]`、U001 降序（§11.5） |
+| 投放工作台新建投放的素材字段只能手填 URL | 只有文本输入 `creativeUrl` | `8528230`：`AdvertiserWorkbench` 新增「上传投放图片」（≤5MB，经电商 `POST /api/ads/upload`），上传成功回填 URL 并预览；CDP 实测上传、预览、无 JS 异常（§11.6） |
 
 ---
 

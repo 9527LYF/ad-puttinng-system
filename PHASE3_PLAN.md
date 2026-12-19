@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-19　基准提交：`7e22aa9`  
 > 依据：期末题目原文（截图）、`PLAN.md` R1–R13、`PHASE2_PLAN.md`、`AGENT_HANDOFF.md`  
-> 状态：阶段一已完成并修完验收反馈；**阶段二已完成 + 验收反馈已修，待用户验收**；阶段三待开始。最近业务提交：`fb9d33a`
+> 状态：阶段一已完成并修完验收反馈；**阶段二已完成 + 验收反馈已修，待用户验收**；阶段三待开始。最近业务提交：`8528230`
 
 ## 0. 目标与判断
 
@@ -226,6 +226,12 @@
 - **复现**：`GET /api/admin/users/U009/interests` 返回顺序为 `[1.0, 2.0, 2.0, 2.0, 10.0]`；根因是 `UserInterestRepository.findAllByPlatformUid` 本身无排序，`InterestService.allInterests` 直接返回。
 - **修复（`fb9d33a`）**：`InterestService.allInterests` 按 `weight` 降序排序（null 视作 0），权重相同按 `id` 升序稳定排序；接口结构与字段不变。
 - **验证**：重建并注入平台 jar 后，`U009` 返回 `[10.0, 2.0, 2.0, 2.0, 1.0]`，`U001` 返回 `[18.0, 10.0, 10.0, 10.0, 7.0, 3.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]`，均降序；兴趣档案表格直接按接口顺序渲染。
+
+### 11.6 阶段二验收反馈（2026-12-19）
+
+- **反馈**：投放工作台「新建投放」的素材字段需要同时支持填写 URL 或上传投放图片。
+- **修复（`8528230`）**：`AdvertiserWorkbench.jsx` 素材项文案改为「素材（URL 或投放图片）」，新增「上传投放图片」按钮（≤5MB，jpg/png/gif/webp/bmp），经 `ecommerceApiBase()/ads/upload` 上传到电商后端（复用 `POST /api/ads/upload`，无后端改动、无新依赖），上传成功后回填素材 URL 并显示预览；`console.css` 增加上传进度条样式 `c-upload-progress`。未改动共享前端源文件。
+- **验证**：`npm run build`（平台前端）+ `mvn -DskipTests package` 并注入平台 jar。API：8081 上传 200、nginx `/uploads/...` 200、跨域 OPTIONS 200。浏览器 CDP 实测：弹窗显示新文案与上传按钮；选择图片后素材输入框自动填入 `/uploads/1797675085530_pixel.png`，预览图片加载成功（naturalWidth>0），无 JS 异常。测试上传文件已删除。
 
 ## 附：答题框可直接使用的题目和内容简介
 
