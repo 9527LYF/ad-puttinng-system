@@ -279,6 +279,8 @@ body[data-site="platform"] .c-topbar :focus-visible { outline-color: var(--lime)
 .c-meter { width: 88px; height: 3px; flex: none; background: #ecece6; border-radius: 2px; overflow: hidden; }
 .c-meter span { display: block; height: 100%; border-radius: 2px; background: var(--ink); }
 .c-meter.tone-amber span { background: var(--amber); }
+.c-upload-progress { margin-top: 6px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.c-upload-progress span { display: block; height: 100%; background: var(--ink); border-radius: 2px; transition: width .2s; }
 
 /* ===== 趋势图 ===== */
 .c-chart { position: relative; width: 100%; min-width: 0; }

@@ -1,11 +1,35 @@
 import React, { useEffect, useState } from 'react'
-import { Button, Modal, Form, Input, InputNumber, Segmented, App as AntdApp } from 'antd'
-import { ReloadOutlined, PlusOutlined } from '@ant-design/icons'
+import { Button, Modal, Form, Input, InputNumber, Segmented, Upload, App as AntdApp } from 'antd'
+import { ReloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
+import axios from 'axios'
 import api from '../api'
 import { PageTable, ErrorState } from '../shared/components'
 import { PageHeader, Panel, AdStatus, BillingTag } from '../components/ui'
 import { fmtInt, fmtMoney, fmtCtr } from '../components/format'
 import Dashboard from './Dashboard'
+
+const MAX_UPLOAD = 5 * 1024 * 1024
+const ALLOWED_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp']
+
+// 上传素材统一存到电商后端（media 页面经 nginx /uploads 或 :8081 读取）
+const ecommerceApiBase = () => {
+  const { protocol, hostname, port } = window.location
+  if (port && port !== '80' && port !== '443') return `${protocol}//${hostname}:8081/api`
+  const parts = hostname.split('.')
+  if (parts.length >= 3 && parts[0] !== 'shop' && parts[0] !== 'ecommerce') {
+    return `${protocol}//shop.${parts.slice(1).join('.')}/api`
+  }
+  if (parts[0] === 'shop' || parts[0] === 'ecommerce') return `${protocol}//${hostname}/api`
+  return `${protocol}//${hostname}/shop/api`
+}
+
+// 端口直连模式（8082）下把 /uploads/... 指到同主机电商 8081，供素材预览
+const assetPreviewUrl = (v) => {
+  if (typeof v !== 'string' || !v.startsWith('/uploads/')) return v
+  const { protocol, hostname, port } = window.location
+  if (port && port !== '80' && port !== '443') return `${protocol}//${hostname}:8081${v}`
+  return v
+}
 
 export default function AdvertiserWorkbench() {
   const { message } = AntdApp.useApp()
@@ -17,7 +41,10 @@ export default function AdvertiserWorkbench() {
   const [reportError, setReportError] = useState(null)
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [uploadPercent, setUploadPercent] = useState(0)
   const [form] = Form.useForm()
+  const creativeUrl = Form.useWatch('creativeUrl', form)
 
   const loadAds = () => {
     setAdsLoading(true); setAdsError(null)
@@ -33,6 +60,34 @@ export default function AdvertiserWorkbench() {
   }
   const loadAll = () => { loadAds(); loadReport() }
   useEffect(() => { loadAll() }, [])
+
+  const beforeUpload = (file) => {
+    const isImage = file.type && file.type.startsWith('image/')
+    const ext = (file.name || '').split('.').pop()?.toLowerCase()
+    if (!isImage || !ALLOWED_EXT.includes(ext || '')) {
+      message.error('仅支持 jpg/png/gif/webp/bmp 图片')
+      return false
+    }
+    if (file.size > MAX_UPLOAD) {
+      message.error('图片不能超过 5MB')
+      return false
+    }
+    const fd = new FormData()
+    fd.append('file', file)
+    setUploading(true)
+    setUploadPercent(0)
+    axios.post(`${ecommerceApiBase()}/ads/upload`, fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: e => { if (e.total) setUploadPercent(Math.round(e.loaded * 100 / e.total)) },
+    })
+      .then(r => {
+        form.setFieldsValue({ creativeUrl: r.data.url })
+        message.success('投放图片上传成功')
+      })
+      .catch(err => message.error(err.response?.data?.error || '图片上传失败'))
+      .finally(() => { setUploading(false); setUploadPercent(0) })
+    return false
+  }
 
   const createAd = (values) => {
     setSaving(true)
@@ -111,8 +166,20 @@ export default function AdvertiserWorkbench() {
           <Form.Item name="title" label="广告标题" rules={[{ required: true, whitespace: true, message: '请输入标题' }, { max: 60, message: '标题不超过 60 字' }]}>
             <Input placeholder="一句话说明推广内容" />
           </Form.Item>
-          <Form.Item name="creativeUrl" label="素材 URL" rules={[{ required: true, whitespace: true, message: '请提供素材地址' }]}>
+          <Form.Item name="creativeUrl" label="素材（URL 或投放图片）" rules={[{ required: true, whitespace: true, message: '请填写素材 URL 或上传投放图片' }]}>
             <Input placeholder="/uploads/xxx.png 或 https://..." />
+          </Form.Item>
+          <Form.Item label="上传投放图片">
+            <Upload beforeUpload={beforeUpload} maxCount={1} showUploadList={false} accept="image/jpeg,image/png,image/gif,image/webp,image/bmp">
+              <Button icon={<UploadOutlined />} loading={uploading}>{uploading ? `上传中 ${uploadPercent}%` : '点击上传图片（≤5MB）'}</Button>
+            </Upload>
+            {uploading && <div style={{ marginTop: 6 }}><div className="c-upload-progress"><span style={{ width: `${uploadPercent}%` }} /></div></div>}
+            {creativeUrl && (
+              <div style={{ marginTop: 10 }}>
+                <img alt="素材预览" src={assetPreviewUrl(creativeUrl)} onError={e => { e.currentTarget.style.display = 'none' }}
+                  style={{ maxWidth: '100%', maxHeight: 120, borderRadius: 8, display: 'block' }} />
+              </div>
+            )}
           </Form.Item>
           <Form.Item name="targetTags" label="定向标签（逗号分隔）" rules={[{ required: true, message: '请输入定向标签' }]}>
             <Input placeholder="手机,数码,拍照" />
