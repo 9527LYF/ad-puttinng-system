@@ -391,7 +391,8 @@ body[data-site="platform"] .ant-segmented .ant-segmented-item { border-radius: 0
 body[data-site="platform"] .ant-segmented .ant-segmented-item-label { min-height: 22px; padding: 0 10px 6px; line-height: 22px; border-bottom: 2px solid transparent; }
 body[data-site="platform"] .ant-segmented .ant-segmented-item-selected { background: transparent; box-shadow: none; color: var(--ink); }
 body[data-site="platform"] .ant-segmented .ant-segmented-item-selected .ant-segmented-item-label { border-bottom-color: var(--ink); font-weight: 600; }
-body[data-site="platform"] .ant-segmented .ant-segmented-thumb { display: none; }
+/* 保留屏幕滑动 thumb：隐藏它会导致 rc-segmented 的过渡结束事件不触发，切换后选中态消失 */
+body[data-site="platform"] .ant-segmented .ant-segmented-thumb { background: transparent; box-shadow: none; border-radius: 0; border-bottom: 2px solid var(--ink); pointer-events: none; }
 
 body[data-site="platform"] .ant-tag { margin-inline-end: 4px; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; line-height: 18px; }
 body[data-site="platform"] .ant-tag.c-billing { margin-inline-end: 0; padding: 1px 6px; font-family: var(--mono); font-size: 10px; line-height: 18px; }
