@@ -41,7 +41,7 @@ export default function ProviderWorkbench() {
   return (
     <div className="c-stack">
       <PageHeader kicker="MONETIZATION" title="收益结算中心"
-        desc="媒体站上报曝光与点击后，平台按 CPC / CPM 计费规则自动生成结算单。"
+        desc="媒体站上报曝光与点击后，平台按 CPC / CPM 计费规则自动生成结算单。媒体主只看到所属媒体的记录，管理员看全部。"
         actions={<Button icon={<ReloadOutlined />} onClick={load} loading={loading}>刷新数据</Button>} />
 
       <Dashboard />

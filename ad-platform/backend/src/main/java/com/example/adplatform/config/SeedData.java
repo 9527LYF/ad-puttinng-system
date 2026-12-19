@@ -45,6 +45,10 @@ public class SeedData {
         if (userRepository.findByUsername("merchant").isEmpty()) {
             userRepository.save(new PlatformUser("merchant", "123456", "ADVERTISER", 1L));
         }
+        // 微光信息流媒体主账号（memberId=3）：结算中心只显示微光归属的点击/结算
+        if (userRepository.findByUsername("provider_feed").isEmpty()) {
+            userRepository.save(new PlatformUser("provider_feed", "123456", "SLOT_PROVIDER", 3L));
+        }
         if (adRepository.count() == 0) {
             adRepository.saveAll(List.of(
                 ad("旗舰手机 Pro 限时特惠", "手机,数码,拍照", "CPC", 1000.0, 2.0,

@@ -84,7 +84,7 @@ export default function Login({ onLogin }) {
               key: 'demo',
               label: <Text type="secondary" style={{ fontSize: 12 }}>演示账号（答辩用，点击展开）</Text>,
               children: <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 0 }}>
-                admin（管理员） / advertiser（投放商） / provider（媒体主），密码均为 123456
+                admin（管理员） / advertiser（投放商） / provider（新闻头条媒体主） / provider_feed（微光信息流媒体主），密码均为 123456
               </Paragraph>,
             }]} />
           </div>
