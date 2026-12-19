@@ -93,7 +93,6 @@ function ProductList({ onBrowse }) {
         <div className="shop-hero-art" aria-hidden="true">
           <div className="shop-art-card shop-art-card-a"><span>FRESH</span><b>今日精选</b></div>
           <div className="shop-art-card shop-art-card-b"><span>TRENDING</span><b>人气好物</b></div>
-          <div className="shop-art-card shop-art-card-c"><span>FOR YOU</span><b>为你推荐</b></div>
         </div>
       </section>
 
@@ -423,7 +422,6 @@ export default function App() {
             <span className="shop-brand-sub">FRESH FINDS</span>
           </span>
         </div>
-        <Segmented value={identity} onChange={switchIdentity} options={[{ label: '消费者', value: 'consumer' }, { label: '商家', value: 'merchant' }]} />
         <span className="spacer" />
         {identity === 'consumer'
           ? <div className="site-user">
