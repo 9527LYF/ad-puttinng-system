@@ -1,11 +1,24 @@
 import React, { useState } from 'react'
-import { Form, Input, Button, Typography, Collapse, message } from 'antd'
+import { Form, Input, Button, Typography, Collapse, App as AntdApp } from 'antd'
 import { LockOutlined, UserOutlined } from '@ant-design/icons'
 import api from '../api'
 
 const { Paragraph, Text } = Typography
 
+function BrandLockup({ light = false }) {
+  return (
+    <div className={`c-brand${light ? ' is-light' : ''}`}>
+      <div className="c-brand-mark" aria-hidden="true">A</div>
+      <div>
+        <div className="c-brand-name">广告平台</div>
+        <div className="c-brand-sub">CONSOLE</div>
+      </div>
+    </div>
+  )
+}
+
 export default function Login({ onLogin }) {
+  const { message } = AntdApp.useApp()
   const [busy, setBusy] = useState(false)
   const submit = async (values) => {
     setBusy(true)
@@ -21,44 +34,31 @@ export default function Login({ onLogin }) {
   return (
     <div className="c-login">
       <aside className="c-login-brand">
-        <div className="c-login-brand-top">
-          <div className="c-brand-mark" aria-hidden="true">A</div>
-          <div>
-            <div className="c-brand-name">广告平台</div>
-            <div className="c-brand-sub">AD OPS CONSOLE</div>
-          </div>
-        </div>
+        <BrandLockup />
 
-        <div>
-          <div className="c-login-eyebrow">AD ECOSYSTEM · CONTROL CENTER</div>
-          <h1>广告投放<br /><em>决策控制台</em></h1>
+        <div className="c-login-body">
+          <div className="c-login-eyebrow"><span aria-hidden="true" />OPERATIONS / COMMAND CENTER</div>
+          <h1>把每一次曝光，<br /><em>算得清楚。</em></h1>
           <p className="c-login-lead">
             集中管理会员与角色、广告审核、用户兴趣画像、计费结算与投放报表，
             让每一次曝光和点击都有据可查。
           </p>
           <ul className="c-login-points">
-            <li>实时兴趣画像与人工校准审计，精准匹配每一次投放</li>
-            <li>广告素材审核闭环，拒绝原因直达投放商</li>
-            <li>CPC / CPM 自动计费结算，报表数据可追踪</li>
+            <li><span>01</span>实时兴趣画像与人工校准审计，精准匹配每一次投放</li>
+            <li><span>02</span>广告素材审核闭环，拒绝原因直达投放商</li>
+            <li><span>03</span>CPC / CPM 自动计费结算，报表数据可追踪</li>
           </ul>
         </div>
 
         <div className="c-login-foot">
           <span>3 ROLES</span>
-          <span>·</span>
           <span>ADMIN / ADVERTISER / PROVIDER</span>
         </div>
       </aside>
 
       <main className="c-login-main">
         <div className="c-login-card">
-          <div className="c-login-mobile-brand">
-            <div className="c-brand-mark" aria-hidden="true">A</div>
-            <div>
-              <div className="c-brand-name">广告平台</div>
-              <div className="c-brand-sub">AD OPS CONSOLE</div>
-            </div>
-          </div>
+          <div className="c-login-mobile-brand"><BrandLockup light /></div>
 
           <div className="c-login-card-head">
             <div className="c-kicker">SIGN IN</div>

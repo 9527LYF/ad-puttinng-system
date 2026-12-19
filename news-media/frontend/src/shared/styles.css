@@ -140,26 +140,27 @@ body[data-site="feed"] .site-header .logo { font-family: var(--font-sans); font-
 body[data-site="feed"] .site-content { max-width: 660px; }
 body[data-site="feed"] .ant-tag { border-radius: 14px; }
 
-/* 广告平台：深色数据驾驶舱 —— 深墨蓝底、霓虹青/琥珀、等宽数字 */
+/* 广告平台：墨线 Focus —— 浅色底、黑白灰细线、荧光绿点缀、等宽数字 */
 body[data-site="platform"] {
-  --bg: #0b1220;
-  --surface: #121c2e;
-  --ink: #e6edf7;
-  --muted: #8ea0bb;
-  --line: #22304a;
-  --brand: #35d6c4;
-  --brand-soft: rgba(53, 214, 196, .12);
-  --header-bg: #080e1a;
-  --header-ink: #e6edf7;
-  --radius: 12px;
+  --bg: #fafaf8;
+  --surface: #ffffff;
+  --ink: #111110;
+  --muted: #6c6c66;
+  --line: #e5e5df;
+  --brand: #111110;
+  --accent: #c6f24e;
+  --brand-soft: rgba(17, 17, 16, .05);
+  --header-bg: #0e0e0d;
+  --header-ink: #ffffff;
+  --radius: 10px;
 }
-body[data-site="platform"] { background: radial-gradient(1200px 600px at 80% -10%, rgba(53,214,196,.08), transparent 60%), var(--bg); }
+body[data-site="platform"] { background: var(--bg); }
 body[data-site="platform"] .site-content { max-width: 1280px; }
-body[data-site="platform"] .site-header .logo { font-family: var(--font-mono); letter-spacing: .08em; font-size: 18px; }
+body[data-site="platform"] .site-header .logo { font-family: var(--font-mono); letter-spacing: .04em; font-size: 18px; }
 body[data-site="platform"] .site-content .ant-card { background: var(--surface); border-color: var(--line); }
 body[data-site="platform"] .ant-statistic-content { font-family: var(--font-mono) !important; font-variant-numeric: tabular-nums; }
 body[data-site="platform"] .ant-table { background: transparent; }
-body[data-site="platform"] .ant-table-thead > tr > th { background: #162238 !important; color: var(--muted) !important; }
+body[data-site="platform"] .ant-table-thead > tr > th { background: var(--bg) !important; color: var(--muted) !important; }
 
 /* ---------- 进场动效：一次协调的揭示 ---------- */
 @keyframes site-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

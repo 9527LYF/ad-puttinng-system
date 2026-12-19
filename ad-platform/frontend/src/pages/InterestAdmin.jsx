@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Input, InputNumber, Button, Tag, Select, Typography, message, Drawer, Modal } from 'antd'
+import { Input, InputNumber, Button, Tag, Select, Typography, Drawer, Modal, App as AntdApp } from 'antd'
 import { PlusOutlined, HistoryOutlined, InfoCircleOutlined } from '@ant-design/icons'
 import api from '../api'
 import { PageTable, ErrorState } from '../shared/components'
@@ -12,6 +12,7 @@ const { Text, Paragraph } = Typography
 const TAG_LIBRARY = ['数码', '手机', '电脑', '耳机', '拍照', '音乐', '图书', '文学', '办公', '运动', '户外', '旅行', '咖啡', '食品', '阅读']
 
 export default function InterestAdmin() {
+  const { message } = AntdApp.useApp()
   const [users, setUsers] = useState([])
   const [uid, setUid] = useState('')
   const [rows, setRows] = useState([])

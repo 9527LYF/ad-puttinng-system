@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>广告平台前端改版 · 四套视觉方向</title>
+<style>
+  :root {
+    --bg: #F3F1EC; --surface: #FFFFFF; --ink: #171613; --muted: #6E6A61; --dim: #98938A; --line: #DDD8CD;
+    --font: 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+    --serif: Georgia, 'STSong', 'SimSun', serif;
+    --mono: 'Cascadia Code', Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  .page { max-width: 1440px; margin: 0 auto; padding: 30px 48px 36px; }
+
+  .topline { display: flex; align-items: center; justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; letter-spacing: .03em; }
+  .brand-mark { width: 26px; height: 26px; border-radius: 7px; background: var(--ink); color: #fff; display: grid; place-items: center; font-family: var(--mono); font-size: 12px; font-weight: 700; }
+  .brand small { font-weight: 400; color: var(--dim); margin-left: 4px; font-family: var(--mono); font-size: 9px; letter-spacing: .14em; }
+  .topline .meta { font-family: var(--mono); font-size: 9.5px; letter-spacing: .13em; color: var(--dim); }
+  .topline .meta b { color: var(--muted); font-weight: 500; }
+
+  .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 48px; padding: 30px 0 26px; }
+  .hero-kicker { font-family: var(--mono); font-size: 9.5px; letter-spacing: .2em; color: var(--dim); margin-bottom: 10px; }
+  .hero h1 { margin: 0; font-family: var(--serif); font-weight: 700; font-size: 50px; line-height: 1.22; letter-spacing: .015em; }
+  .hero h1 em { font-style: normal; color: #B4422C; }
+  .hero p { margin: 14px 0 0; max-width: 660px; font-size: 14px; color: var(--muted); line-height: 1.8; }
+  .hero-side { flex: none; width: 258px; border-left: 1px solid var(--line); padding-left: 22px; display: flex; flex-direction: column; gap: 9px; }
+  .hero-side div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; font-size: 12px; color: var(--muted); }
+  .hero-side div span:last-child { font-family: var(--mono); font-size: 10px; color: var(--dim); white-space: nowrap; }
+  .hero-side strong { color: var(--ink); font-weight: 600; }
+
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; align-items: start; }
+  .choice { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px -24px rgba(23,22,19,.35); }
+  .shot { display: block; position: relative; height: 424px; overflow: hidden; background: #E8E5DE; border-bottom: 1px solid var(--line); }
+  .shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; transition: transform .4s ease; }
+  .shot:hover img { transform: scale(1.012); }
+  .shot .open-tip { position: absolute; right: 14px; bottom: 12px; padding: 6px 11px; border-radius: 20px; background: rgba(20,20,18,.82); color: #fff; font-size: 11px; letter-spacing: .02em; backdrop-filter: blur(6px); }
+  .choice-body { padding: 20px 24px 22px; }
+  .title-row { display: flex; align-items: center; gap: 12px; }
+  .letter { width: 42px; height: 42px; border-radius: 11px; flex: none; display: grid; place-items: center; font-family: var(--mono); font-size: 18px; font-weight: 700; }
+  .title-row h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: .02em; line-height: 1.25; }
+  .title-row .en { margin-top: 3px; font-family: var(--mono); font-size: 8.5px; letter-spacing: .16em; color: var(--dim); }
+  .tone { margin-left: auto; padding: 4px 10px; border-radius: 20px; border: 1px solid var(--line); font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .desc { margin: 14px 0 0; min-height: 44px; font-size: 13.5px; color: var(--muted); line-height: 1.7; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .chips span { padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; font-size: 11px; color: var(--muted); background: #FBFAF8; }
+  .chips span::before { content: '#'; color: var(--dim); margin-right: 2px; }
+  .palette { display: flex; gap: 18px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #EFECE6; }
+  .sw { display: flex; align-items: center; gap: 7px; }
+  .sw i { width: 18px; height: 18px; border-radius: 50%; display: inline-block; box-shadow: inset 0 0 0 1px rgba(0,0,0,.07); }
+  .sw span { font-family: var(--mono); font-size: 9.5px; color: var(--dim); letter-spacing: .02em; }
+  .notes { margin-top: 14px; display: flex; flex-direction: column; gap: 5px; }
+  .notes div { display: flex; gap: 9px; font-size: 12.5px; line-height: 1.65; color: var(--muted); }
+  .notes b { flex: none; width: 38px; font-weight: 600; color: var(--ink); font-size: 11.5px; padding-top: 1px; }
+  .notes .trade b { color: #9A5B36; }
+  .open-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 16px; font-size: 12.5px; font-weight: 600; color: var(--ink); border-bottom: 1px solid currentColor; padding-bottom: 2px; }
+
+  .guide { margin-top: 28px; border: 1px solid var(--line); border-radius: 20px; background: rgba(255,255,255,.5); padding: 22px 26px 20px; }
+  .guide-head { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; margin-bottom: 14px; }
+  .guide-head h2 { margin: 0; font-family: var(--serif); font-size: 23px; font-weight: 700; letter-spacing: .02em; }
+  .guide-head span { font-family: var(--mono); font-size: 9px; letter-spacing: .15em; color: var(--dim); }
+  .guide-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .gitem { border-left: 1px solid var(--line); padding-left: 14px; display: flex; flex-direction: column; gap: 4px; }
+  .gitem b { font-family: var(--mono); font-size: 11px; font-weight: 700; }
+  .gitem strong { font-size: 13px; font-weight: 600; }
+  .gitem span { font-size: 12px; color: var(--muted); line-height: 1.65; }
+  .guide-note { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 12.5px; color: var(--muted); line-height: 1.75; }
+  .guide-note b { color: var(--ink); }
+  .foot { margin-top: 20px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--dim); }
+  .foot span:last-child { font-family: var(--mono); letter-spacing: .08em; }
+
+  @media (max-width: 1100px) {
+    .page { padding: 24px 24px 30px; }
+    .hero { flex-direction: column; align-items: flex-start; gap: 20px; }
+    .hero-side { width: 100%; border-left: 0; border-top: 1px solid var(--line); padding-left: 0; padding-top: 16px; flex-direction: row; flex-wrap: wrap; gap: 8px 28px; }
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .guide-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="topline">
+    <div class="brand"><span class="brand-mark">A</span>广告平台 · 前端视觉改版<small>DESIGN DIRECTIONS</small></div>
+    <div class="meta"><b>2026.12.19</b> &nbsp;/&nbsp; 4 OPTIONS &nbsp;/&nbsp; STATIC MOCKUPS</div>
+  </header>
+
+  <section class="hero">
+    <div>
+      <div class="hero-kicker">SAME DATA · FOUR MOODS</div>
+      <h1>同一个后台，<em>四种气质。</em></h1>
+      <p>同一份「数据总览」，四种完全不同的视觉方向。都保留现有导航、功能与数据，只重做皮肤、排版与空间感——先看感觉，选一套你喜欢的。</p>
+    </div>
+    <div class="hero-side">
+      <div><strong>不改业务</strong><span>接口 / 权限 / 逻辑不动</span></div>
+      <div><strong>四套独立方案</strong><span>版式 + 配色 + 字体</span></div>
+      <div><strong>桌面样机</strong><span>1440 × 自适应高度</span></div>
+      <div><strong>示意数据</strong><span>仅用于比较版式</span></div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <article class="choice">
+      <a class="shot" href="option-a.html"><img src="screenshots/option-a.png" alt="方案 A 晴空 SaaS 数据总览样机"><span class="open-tip">点击看原尺寸样机 ↗</span></a>
+      <div class="choice-body">
+        <div class="title-row">
+          <span class="letter" style="background:#EEF2FF;color:#4338CA">A</span>
+          <div><h2>晴空 SaaS</h2><div class="en">CLEAR SAAS</div></div>
+          <span class="tone">最稳妥 · 最易接受</span>
+        </div>
+        <p class="desc">白底 + 靛蓝主色，浅灰画布上放白色卡片。熟悉的现代企业软件气质：克制、干净、信息清楚。</p>
+        <div class="chips"><span>干净</span><span>可信</span><span>现代</span><span>低学习成本</span></div>
+        <div class="palette">
+          <div class="sw"><i style="background:#4F46E5"></i><span>#4F46E5</span></div>
+          <div class="sw"><i style="background:#F4F6FB"></i><span>#F4F6FB</span></div>
+          <div class="sw"><i style="background:#101828"></i><span>#101828</span></div>
+          <div class="sw"><i style="background:#7C5CFC"></i><span>#7C5CFC</span></div>
+        </div>
+        <div class="notes">
+          <div><b>适合</b><span>想要稳妥、耐看，日常高频使用不累眼；不想再冒险。</span></div>
+          <div class="trade"><b>取舍</b><span>辨识度中等，像很多优秀的 SaaS 产品，但不会一眼惊艳。</span></div>
+        </div>
+        <a class="open-link" href="option-a.html">打开 A · 晴空 SaaS 完整样机 →</a>
+      </div>
+    </article>
+
+    <article class="choice">
+      <a class="shot" href="option-b.html"><img src="screenshots/option-b.png" alt="方案 B 纸页 Editorial 数据总览样机"><span class="open-tip">点击看原尺寸样机 ↗</span></a>
+      <div class="choice-body">
+        <div class="title-row">
+          <span class="letter" style="background:#B4422C;color:#F8F3E8">B</span>
+          <div><h2>纸页 Editorial</h2><div class="en">PAPER &amp; INK</div></div>
+          <span class="tone">最有格调 · 最有记忆点</span>
+        </div>
+        <p class="desc">暖纸色底 + 墨黑衬线大标题 + 一点朱红。像一份商业周刊的运营版面，用排版而不是装饰做设计。</p>
+        <div class="chips"><span>编辑感</span><span>克制</span><span>有腔调</span><span>品牌记忆</span></div>
+        <div class="palette">
+          <div class="sw"><i style="background:#B4422C"></i><span>#B4422C</span></div>
+          <div class="sw"><i style="background:#F4F0E7"></i><span>#F4F0E7</span></div>
+          <div class="sw"><i style="background:#1D1C17"></i><span>#1D1C17</span></div>
+          <div class="sw"><i style="background:#D6CEBB"></i><span>#D6CEBB</span></div>
+        </div>
+        <div class="notes">
+          <div><b>适合</b><span>想要个性与品牌调性，让评审、老板或客户一眼记住。</span></div>
+          <div class="trade"><b>取舍</b><span>大标题占空间、密度略低，表格更依赖线框，页面偏「刊物」感。</span></div>
+        </div>
+        <a class="open-link" href="option-b.html">打开 B · 纸页 Editorial 完整样机 →</a>
+      </div>
+    </article>
+
+    <article class="choice">
+      <a class="shot" href="option-c.html"><img src="screenshots/option-c.png" alt="方案 C 曜蓝 Command 数据总览样机"><span class="open-tip">点击看原尺寸样机 ↗</span></a>
+      <div class="choice-body">
+        <div class="title-row">
+          <span class="letter" style="background:#0B2A64;color:#7DD3FC">C</span>
+          <div><h2>曜蓝 Command</h2><div class="en">BLUE HORIZON</div></div>
+          <span class="tone">最品牌感 · 最适合汇报</span>
+        </div>
+        <p class="desc">深海军蓝侧栏 + 亮蓝渐变英雄横幅 + 大圆角 Bento 卡片。有 FinTech 指挥舱的气场，也有品牌的温度。</p>
+        <div class="chips"><span>大气</span><span>数据感</span><span>有层次</span><span>品牌升级</span></div>
+        <div class="palette">
+          <div class="sw"><i style="background:#0B2A64"></i><span>#0B2A64</span></div>
+          <div class="sw"><i style="background:#2563EB"></i><span>#2563EB</span></div>
+          <div class="sw"><i style="background:#67E8F9"></i><span>#67E8F9</span></div>
+          <div class="sw"><i style="background:#F2F6FD"></i><span>#F2F6FD</span></div>
+        </div>
+        <div class="notes">
+          <div><b>适合</b><span>汇报演示、品牌升级，希望显得高级、有投入感、有「产品味」。</span></div>
+          <div class="trade"><b>取舍</b><span>装饰和色彩最多，信息密度略低；长期使用可能比 A / D 更「重」。</span></div>
+        </div>
+        <a class="open-link" href="option-c.html">打开 C · 曜蓝 Command 完整样机 →</a>
+      </div>
+    </article>
+
+    <article class="choice">
+      <a class="shot" href="option-d.html"><img src="screenshots/option-d.png" alt="方案 D 墨线 Focus 数据总览样机"><span class="open-tip">点击看原尺寸样机 ↗</span></a>
+      <div class="choice-body">
+        <div class="title-row">
+          <span class="letter" style="background:#111110;color:#C6F24E">D</span>
+          <div><h2>墨线 Focus</h2><div class="en">MONO FOCUS</div></div>
+          <span class="tone">最高效 · 最克制</span>
+        </div>
+        <p class="desc">黑色顶栏 + 白底细线 + 荧光绿一抹点睛。指标合并成一条数字带，顶部导航替代侧栏，像 Linear / Vercel 的效率工具。</p>
+        <div class="chips"><span>极简</span><span>紧凑</span><span>工具感</span><span>高信息密度</span></div>
+        <div class="palette">
+          <div class="sw"><i style="background:#0E0E0D"></i><span>#0E0E0D</span></div>
+          <div class="sw"><i style="background:#C6F24E"></i><span>#C6F24E</span></div>
+          <div class="sw"><i style="background:#FAFAF8"></i><span>#FAFAF8</span></div>
+          <div class="sw"><i style="background:#E5E5DF"></i><span>#E5E5DF</span></div>
+        </div>
+        <div class="notes">
+          <div><b>适合</b><span>追求效率与信息密度，想看更多数据、少一点装饰、一屏做更多事。</span></div>
+          <div class="trade"><b>取舍</b><span>最冷静克制，视觉冲击和「豪华感」最弱；字号偏小。</span></div>
+        </div>
+        <a class="open-link" href="option-d.html">打开 D · 墨线 Focus 完整样机 →</a>
+      </div>
+    </article>
+  </section>
+
+  <section class="guide">
+    <div class="guide-head"><h2>怎么选？</h2><span>QUICK PICK</span></div>
+    <div class="guide-grid">
+      <div class="gitem"><b>A</b><strong>求稳、好用</strong><span>日常高频操作，希望一眼就会用、不累眼。</span></div>
+      <div class="gitem"><b>B</b><strong>要个性、要记住</strong><span>想要品牌调性与审美主张，让人过目不忘。</span></div>
+      <div class="gitem"><b>C</b><strong>要气场、要汇报</strong><span>要拿得出手，像一款有商业价值的产品。</span></div>
+      <div class="gitem"><b>D</b><strong>要效率、要密度</strong><span>数据优先、操作更快，装饰越少越好。</span></div>
+    </div>
+    <div class="guide-note"><b>也可以混搭：</b>比如 A 的布局 + B 的衬线字体气质，C 的深蓝侧栏 + A 的亮色内容区，或者 D 的顶栏 + A 的配色。直接回复「字母」，或说出你的组合与想要/不想要的点即可。选定后，登录页、会员 / 审核 / 兴趣档案 / 工作台 / 结算中心与弹窗都会按同一套风格统一延展；<b>在你确认之前不会改动现有前端代码。</b></div>
+  </section>
+
+  <footer class="foot">
+    <span>广告平台 · 前端视觉改版预案 · 4 套方向均为静态样机，数据为示意。</span>
+    <span>MOCKUPS / 2026-12-19</span>
+  </footer>
+</div>
+</body>
+</html>

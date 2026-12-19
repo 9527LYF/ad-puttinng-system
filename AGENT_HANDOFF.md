@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-19
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
-> 当前最新提交：`2e46b58`（广告平台前端重建为专业深色运营控制台）
+> 当前最新提交：以 `git log -1` 为准（本轮：广告平台前端重做为「墨线 Focus」浅色工具风 · 方案 D）
 > 工作目录：`d:\proj\ad-system`（Windows + Git Bash），工作树应保持干净。
 
 本文档写给接手的 AI Agent：先读第 0 节和第 4 节的命令，再按需查阅后续章节。
@@ -13,7 +13,7 @@
 
 1. **项目**：模拟「电商商家 → 广告平台 → 媒体网站」三方生态的精准广告投放系统。四站 + 四独立 PostgreSQL + Nginx，Docker Compose 一键起 9 个容器。
 2. **当前功能已完整**：R1–R13 主链全部打通并验证；第 1–5 期生产化 + 商品实拍图 + 平台前端重建均已完成并推送。
-3. **线上服务器尚未部署最新代码**：公网目前仍是早期版本；最近 5 个提交（`a8261b4`、`9277b97`、`4a7fa27`、`fbc5d87`、`2e46b58`）只在本地验证，未上线。线上操作由用户在服务器执行并回贴结果（本 Agent 无 SSH 凭据）。
+3. **线上服务器尚未部署最新代码**：公网目前仍是早期版本；最近若干提交（`a8261b4`、`9277b97`、`4a7fa27`、`fbc5d87`、`2e46b58` 及本轮「墨线 Focus」重做）只在本地验证，未上线。线上操作由用户在服务器执行并回贴结果（本 Agent 无 SSH 凭据）。
 4. **硬约束不能破**：四站/四库独立、接口只增不减、`base:'./'`、`platformApiBase()`、token 决定 uid、localStorage 按域名独立、三角色固定演示账号、R1–R13 全保留。详见第 2 节。
 5. **改完默认提交并推送**：验证通过后 `git add -A && git commit && git push origin main`；每轮改动同步更新 `PHASE2_PLAN.md`。
 6. **本地验证技巧**：Docker 完整 `build` 易卡在拉基础镜像（网络慢）；用 `mvn package` + `docker cp jar` + `docker restart` 验证最新代码（第 4.3 节）。
@@ -54,15 +54,15 @@ node scripts/sync-frontend-shared.mjs
 - `apiClient.js`：统一 axios 工厂（注入 token、401 处理）；各站 `api/index.js` 传入自己的 `tokenKey`（平台 `platformToken`）。
 - `IdentityLogin.jsx` 的 `platformApiBase()` 按 hostname 推导平台地址（本地路径模式 `/platform/api`，子域名 `platform.<domain>/api`）——**不许改**。localStorage 各站独立 key（`shop_token` / `news_token` / `feed_token` / `platformToken`+`platformRole`+`platformUsername`），各子域名分别登录是既定行为，不要"修复"。
 
-### 1.2 广告平台前端（最近一次重建，`2e46b58`）
+### 1.2 广告平台前端（最近一次重做：墨线 Focus / 方案 D）
 
-- 主题：`shared/frontend/theme.js` 中 `platformTheme()` 启用 `antdTheme.darkAlgorithm` 并覆盖弹层/表格/按钮等 token（修复过白底 Select 下拉 + 浅字不可读问题）。另外三站继续走 `lightThemeFor()`，不要把它们一起改成暗色。
-- 壳层 `ad-platform/frontend/src/App.jsx`：左侧分组导航 + 顶栏 + 用户卡；≤1024px 收成抽屉导航。
+- 主题：`shared/frontend/theme.js` 的 `platformTheme()` 是浅色方案（默认算法，不再使用 `darkAlgorithm`）：`#fafaf8` 画布、白卡、1px `#e5e5df` 细线、`#111110` 主色 / 主按钮、`#c6f24e` 荧光绿做角标 / 底纹点缀。`shared/frontend/styles.css` 与 `site-styles.css` 的平台分区也已同步为墨线 Focus；其余三站继续走 `lightThemeFor()`，不要把它们一起改成暗色。
+- 壳层 `ad-platform/frontend/src/App.jsx`：黑色顶栏 + 品牌 + 横向导航 + 右侧头像 / 账号 / 角色 / 退出；≤1024px 收成汉堡菜单 + 抽屉导航。管理员「广告审核」有待办数角标（读 `/admin/ads/pending`，失败静默隐藏，不阻塞主流程）。
   - 路由：`/login`、`/overview`（仅 ADMIN，管理员默认首页）、`/members`、`/review`、`/interests`、`/ads`（ADVERTISER+ADMIN）、`/settlements`（SLOT_PROVIDER+ADMIN）。`HOME = { ADMIN:'/overview', ADVERTISER:'/ads', SLOT_PROVIDER:'/settlements' }`。
   - 管理员导航包含 6 项：数据总览 / 会员管理 / 广告审核 / 兴趣档案 / 投放工作台 / 结算中心。
-- 页面：`pages/Login.jsx`（分栏品牌区 + 登录卡，保留演示账号折叠与默认 `admin/123456`）、`pages/Overview.jsx`（管理员总览）、`Dashboard.jsx`、`AdvertiserWorkbench.jsx`、`ProviderWorkbench.jsx`、`MemberAdmin.jsx`、`AdReview.jsx`、`InterestAdmin.jsx`。
+- 页面：`pages/Login.jsx`（左黑右白分栏 + 大字号标题 + 登录卡，保留演示账号折叠与默认 `admin/123456`）、`pages/Overview.jsx`（4 格 KPI 数字带 + 趋势 / 待办双栏 + 待审广告表格）、`Dashboard.jsx`、`AdvertiserWorkbench.jsx`、`ProviderWorkbench.jsx`、`MemberAdmin.jsx`、`AdReview.jsx`、`InterestAdmin.jsx`。弹窗 `destroyOnClose` 已改 `destroyOnHidden`，页面 `message` 从 `App.useApp()` 获取。
 - 组件：`components/ui.jsx`（`PageHeader`/`Panel`/`MetricCard`/`Banner`/`AdStatus`/`BillingTag`）、`components/format.js`（`fmtInt`/`fmtMoney`/`fmtCtr`/`fmtTime`/`shortDate`）、`components/TrendChart.jsx`（零依赖 SVG 面积折线图，带网格/刻度/悬浮提示）。
-- 专属样式：`ad-platform/frontend/src/console.css`，在 `main.jsx` 中于 shared 样式之后引入；只作用于 `body[data-site="platform"]`。
+- 专属样式：`ad-platform/frontend/src/console.css`（墨线 Focus 设计系统，全量重写），在 `main.jsx` 中于 shared 样式之后引入；只作用于 `body[data-site="platform"]`。选型样机与实机截图为 `design-proposals/`（`index.html`、`final/`），不要与产品代码混淆。
 - 验收习惯：JSX 内不要写内联 hex 色值（`style={{ color:'#xxx' }}` grep 应为 0；用 CSS class），不要留业务 `catch(() => {})`（共享 `IdentityLogin.jsx` 里那处探测属良性）。
 
 ---
@@ -87,6 +87,7 @@ node scripts/sync-frontend-shared.mjs
 
 | 提交 | 内容 |
 |---|---|
+| 本轮 | 广告平台前端「墨线 Focus」（方案 D）：浅色主题 + 黑色顶栏横向导航 + 重写 `console.css` / `Login` / `Overview`；`design-proposals/final/` 实机截图 |
 | `2e46b58` | 广告平台前端重建：深色运营控制台、暗色弹层修复、`/overview` 总览、全部页面重写、`console.css` |
 | `fbc5d87` | 第 5 期：信息流站生产化 + 全站联调收尾（feed 结构化字段、分页筛选、代理日志化、全站主链/三角色/计费幂等验证） |
 | `4a7fa27` | 第 4 期：新闻站生产化（门户化列表、广告位、分页/筛选、自绘 SVG 封面、计费主链验证） |
@@ -106,7 +107,7 @@ node scripts/sync-frontend-shared.mjs
 
 ### 3.3 待办 / 已知限制
 
-1. **线上部署未执行**：公网服务器仍是早期版本，`fbc5d87`/`2e46b58` 等未上线。部署方式见第 7 节，由用户执行并回贴结果后，才可把对应期标记为"线上已验"。
+1. **线上部署未执行**：公网服务器仍是早期版本，`fbc5d87`/`2e46b58` 及本轮「墨线 Focus」重做均未上线。部署方式见第 7 节，由用户执行并回贴结果后，才可把对应期标记为"线上已验"。
 2. **本地未做完整 `docker compose build` 验证最新代码**：因本地拉取基础镜像网络极慢（~30KB/s）且 Docker 守护进程曾中途重启，本地采用 jar 注入验证；源码层构建（`npm run build`、`mvn package`、`docker compose config --quiet`）全部通过。首次在正常网络下重建镜像时请留意 Dockerfile 的 `npm ci` / `mvn dependency:go-offline` 阶段。
 3. 本地验证时浏览器/上传测试的一些环境细节见第 6 节，避免误判为代码 bug。
 
@@ -235,7 +236,7 @@ done
 - **计费**：`CPC` 每次有效点击按出价扣预算并生成结算单；`CPM` 每累计 1000 次曝光扣费生成结算单；曝光/点击上报按 `requestId` 去重（重复返回 `DUPLICATE`）。接口在 `EventController`/`TrackingController`/`EventProxyController`（媒体站代理）。
 - **数据补水约定**：各站 `SeedData`/`ProductService` 的 seed 只在空库执行，`backfill()` 只填空值不覆盖已有数据（`ddl-auto: update` 加列向后兼容）。新增字段时沿用此模式，并保持"相对路径"静态资源（`products/xxx`、`covers/xxx`）同时适配 `/shop/` 与 `shop.` 子域名。
 - **上传**：电商 `AdvertiserController` 服务端校验类型白名单（jpg/png/gif/webp/bmp）+ 5MB 大小 + 安全文件名 + `MaxUploadSizeExceededException` 友好 413；Nginx 两个 server 均设 `client_max_body_size 6m`（否则默认 1MB 先被 nginx 截成 413）。
-- **前端视觉**：四站风格互相隔离——电商「暖米白编辑感」、新闻「报纸编辑风」、信息流「柔和社交风」、平台「深色运营控制台」。改公共样式时优先用 `body[data-site="..."]` 限定，避免串站。
+- **前端视觉**：四站风格互相隔离——电商「暖米白编辑感」、新闻「报纸编辑风」、信息流「柔和社交风」、平台「墨线 Focus：黑色顶栏 + 浅色画布 + 细线 + 荧光绿点缀」。改公共样式时优先用 `body[data-site="..."]` 限定，避免串站。
 - **平台 `console.css`** 是仅平台使用的本地文件，不进 shared；不要把它复制到其他站。
 
 ---

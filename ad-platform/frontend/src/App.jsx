@@ -1,9 +1,9 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { HashRouter, Routes, Route, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom'
-import { Drawer, Button, Typography } from 'antd'
+import { Drawer, Button } from 'antd'
 import {
   DashboardOutlined, TeamOutlined, SafetyCertificateOutlined, TagsOutlined,
-  RocketOutlined, AccountBookOutlined, LogoutOutlined, MenuOutlined,
+  RocketOutlined, AccountBookOutlined, LogoutOutlined, MenuOutlined, CloseOutlined,
 } from '@ant-design/icons'
 import Login from './pages/Login'
 import Overview from './pages/Overview'
@@ -13,8 +13,7 @@ import InterestAdmin from './pages/InterestAdmin'
 import AdvertiserWorkbench from './pages/AdvertiserWorkbench'
 import ProviderWorkbench from './pages/ProviderWorkbench'
 import { ErrorBoundary } from './shared/components'
-
-const { Title, Text } = Typography
+import api from './api'
 
 const ROLE_LABEL = { ADMIN: '系统管理员', ADVERTISER: '广告投放商', SLOT_PROVIDER: '广告位提供者' }
 const HOME = { ADMIN: '/overview', ADVERTISER: '/ads', SLOT_PROVIDER: '/settlements' }
@@ -22,7 +21,7 @@ const HOME = { ADMIN: '/overview', ADVERTISER: '/ads', SLOT_PROVIDER: '/settleme
 const NAV = {
   ADMIN: [
     {
-      title: '总览',
+      title: '概览',
       items: [{ key: '/overview', label: '数据总览', icon: DashboardOutlined }],
     },
     {
@@ -42,20 +41,11 @@ const NAV = {
     },
   ],
   ADVERTISER: [
-    { title: '投放管理', items: [{ key: '/ads', label: '我的投放', icon: RocketOutlined }] },
+    { title: '投放管理', items: [{ key: '/ads', label: '投放工作台', icon: RocketOutlined }] },
   ],
   SLOT_PROVIDER: [
-    { title: '媒体变现', items: [{ key: '/settlements', label: '收益结算', icon: AccountBookOutlined }] },
+    { title: '媒体变现', items: [{ key: '/settlements', label: '结算中心', icon: AccountBookOutlined }] },
   ],
-}
-
-const PAGE_META = {
-  '/overview': { crumb: '数据总览' },
-  '/members': { crumb: '运营管理 / 会员管理' },
-  '/review': { crumb: '运营管理 / 广告审核' },
-  '/interests': { crumb: '运营管理 / 兴趣档案' },
-  '/ads': { crumb: '业务视图 / 投放工作台' },
-  '/settlements': { crumb: '业务视图 / 结算中心' },
 }
 
 function Guard({ user, roles, children }) {
@@ -69,90 +59,124 @@ function HomeRedirect({ user }) {
   return <Navigate to={HOME[user?.role] || '/login'} replace />
 }
 
-function SideNav({ user, path, onNavigate, onLogout }) {
-  const groups = NAV[user.role] || []
-  return (
-    <div className="c-sidebar">
-      <div className="c-brand">
-        <div className="c-brand-mark" aria-hidden="true">A</div>
-        <div>
-          <div className="c-brand-name">广告平台</div>
-          <div className="c-brand-sub">AD OPS CONSOLE</div>
-        </div>
-      </div>
-
-      <nav className="c-nav" aria-label="主导航">
-        {groups.map(group => (
-          <div key={group.title}>
-            <div className="c-nav-group-title">{group.title}</div>
-            <div className="c-nav-list">
-              {group.items.map(item => {
-                const Icon = item.icon
-                const active = path === item.key
-                return (
-                  <button key={item.key} type="button"
-                    className={`c-nav-item${active ? ' is-active' : ''}`}
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => onNavigate(item.key)}>
-                    <Icon /><span>{item.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        ))}
-      </nav>
-
-      <div className="c-side-foot">
-        <div className="c-side-user">
-          <div className="c-user-avatar">{user.username?.[0] || 'U'}</div>
-          <div className="c-user-meta">
-            <div className="c-user-name">{user.username}</div>
-            <div className="c-user-role">{ROLE_LABEL[user.role] || user.role}</div>
-          </div>
-          <button type="button" className="c-icon-btn" onClick={onLogout} aria-label="退出登录" title="退出登录">
-            <LogoutOutlined />
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function Shell({ user, onLogout }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [navOpen, setNavOpen] = useState(false)
+  const [pendingCount, setPendingCount] = useState(null)
   const path = location.pathname || '/'
-  const meta = PAGE_META[path] || { crumb: '控制台' }
+  const groups = NAV[user.role] || []
+  const flatItems = groups.flatMap(group => group.items)
+
+  // 顶栏「广告审核」待办角标：只读接口，失败时静默隐藏角标，不打扰页面主流程
+  useEffect(() => {
+    if (user.role !== 'ADMIN') { setPendingCount(null); return }
+    let alive = true
+    api.get('/admin/ads/pending').then(r => {
+      if (!alive) return
+      const d = r.data
+      setPendingCount(Array.isArray(d) ? d.length : (typeof d?.total === 'number' ? d.total : null))
+    }).catch(() => { if (alive) setPendingCount(null) })
+    return () => { alive = false }
+  }, [user.role, user.token, path])
+
   const go = (key) => { navigate(key); setNavOpen(false) }
+  const logout = () => { setNavOpen(false); onLogout() }
+  const avatarText = (user.username || 'U').slice(0, 1).toUpperCase()
 
   return (
-    <div className="c-shell">
-      <SideNav user={user} path={path} onNavigate={go} onLogout={onLogout} />
-      <div className="c-main">
-        <header className="c-topbar">
-          <button type="button" className="c-icon-btn c-menu-btn" onClick={() => setNavOpen(true)} aria-label="打开导航">
-            <MenuOutlined />
-          </button>
-          <div className="c-topbar-crumb">
-            <span className="c-crumb-root">控制台</span>
-            <span className="c-crumb-sep">/</span>
-            <span className="c-crumb-cur">{meta.crumb}</span>
+    <div className="c-app">
+      <header className="c-topbar">
+        <button type="button" className="c-menu-btn" onClick={() => setNavOpen(true)} aria-label="打开导航">
+          <MenuOutlined />
+        </button>
+        <div className="c-brand">
+          <div className="c-brand-mark" aria-hidden="true">A</div>
+          <div>
+            <div className="c-brand-name">广告平台</div>
+            <div className="c-brand-sub">CONSOLE</div>
           </div>
-          <div className="c-topbar-right">
-            <span className="c-live"><i className="c-live-dot" aria-hidden="true" />LIVE DATA</span>
-            <span className="c-topbar-user">{user.username} · {ROLE_LABEL[user.role] || user.role}</span>
-          </div>
-        </header>
-        <main className="c-content">
-          <Outlet />
-        </main>
-      </div>
+        </div>
 
-      <Drawer open={navOpen} onClose={() => setNavOpen(false)} placement="left" width={272}
+        <nav className="c-topnav" aria-label="主导航">
+          {flatItems.map(item => {
+            const active = path === item.key
+            return (
+              <button key={item.key} type="button"
+                className={`c-topnav-item${active ? ' is-active' : ''}`}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => go(item.key)}>
+                {item.label}
+                {item.key === '/review' && pendingCount > 0 && <span className="c-topnav-badge">{pendingCount}</span>}
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="c-topbar-right">
+          <div className="c-topbar-user">
+            <div className="c-topbar-avatar" aria-hidden="true">{avatarText}</div>
+            <div className="c-topbar-usertext">
+              <div className="c-topbar-username">{user.username}</div>
+              <div className="c-topbar-userrole">{ROLE_LABEL[user.role] || user.role}</div>
+            </div>
+            <button type="button" className="c-topbar-logout" onClick={logout} aria-label="退出登录" title="退出登录">
+              <LogoutOutlined />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="c-content">
+        <Outlet />
+      </main>
+
+      <Drawer open={navOpen} onClose={() => setNavOpen(false)} placement="left" width={280}
         closable={false} rootClassName="c-nav-drawer" styles={{ body: { padding: 0 } }}>
-        <SideNav user={user} path={path} onNavigate={go} onLogout={onLogout} />
+        <div className="c-mobilenav">
+          <div className="c-mobilenav-head">
+            <div className="c-brand">
+              <div className="c-brand-mark" aria-hidden="true">A</div>
+              <div>
+                <div className="c-brand-name">广告平台</div>
+                <div className="c-brand-sub">CONSOLE</div>
+              </div>
+            </div>
+            <button type="button" className="c-mobilenav-close" onClick={() => setNavOpen(false)} aria-label="关闭导航">
+              <CloseOutlined />
+            </button>
+          </div>
+          <div className="c-mobilenav-body">
+            {groups.map(group => (
+              <div className="c-mobilenav-group" key={group.title}>
+                <div className="c-mobilenav-title">{group.title}</div>
+                {group.items.map(item => {
+                  const Icon = item.icon
+                  const active = path === item.key
+                  return (
+                    <button key={item.key} type="button"
+                      className={`c-mobilenav-item${active ? ' is-active' : ''}`}
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => go(item.key)}>
+                      <Icon /><span>{item.label}</span>
+                      {item.key === '/review' && pendingCount > 0 && <span className="c-mobilenav-badge">{pendingCount}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+          <div className="c-mobilenav-foot">
+            <div className="c-topbar-avatar" aria-hidden="true">{avatarText}</div>
+            <div className="c-mobilenav-usertext">
+              <div className="c-mobilenav-username">{user.username}</div>
+              <div className="c-mobilenav-userrole">{ROLE_LABEL[user.role] || user.role}</div>
+            </div>
+            <button type="button" className="c-mobilenav-logout" onClick={logout}>
+              <LogoutOutlined />退出
+            </button>
+          </div>
+        </div>
       </Drawer>
     </div>
   )
@@ -160,13 +184,11 @@ function Shell({ user, onLogout }) {
 
 function NotFound() {
   return (
-    <div style={{ textAlign: 'center', padding: '72px 16px' }}>
-      <div className="c-kicker" style={{ justifyContent: 'center' }}>ERROR 404</div>
-      <Title level={3} style={{ marginTop: 0 }}>页面不存在</Title>
-      <Text type="secondary">请从左侧导航选择功能页</Text>
-      <div style={{ marginTop: 18 }}>
-        <Button type="primary" onClick={() => { window.location.hash = '#/' }}>返回控制台首页</Button>
-      </div>
+    <div className="c-notfound">
+      <div className="c-kicker">ERROR 404</div>
+      <h2>页面不存在</h2>
+      <p>请从导航选择功能页</p>
+      <Button type="primary" onClick={() => { window.location.hash = '#/' }}>返回控制台首页</Button>
     </div>
   )
 }
@@ -185,7 +207,7 @@ export default function App() {
     localStorage.setItem('platformUsername', data.username)
     setUser(data)
   }
-  // 只清本站 key，不误伤其他子域名的消费者登录态
+  // 只清本站 key，不误伤其他子站点的消费者登录态
   const logout = () => {
     ['platformToken', 'platformRole', 'platformUsername'].forEach(k => localStorage.removeItem(k))
     setUser(null)

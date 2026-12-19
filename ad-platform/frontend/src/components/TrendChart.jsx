@@ -98,7 +98,7 @@ export default function TrendChart({ rows = [], metric = 'impressions', height =
           ))}
         </svg>
         {h && (
-          <div className="c-trend-tip" style={{ left: `clamp(58px, ${(h.x / W) * 100}%, calc(100% - 58px))` }}>
+          <div className="c-trend-tip" style={{ left: `clamp(90px, ${(h.x / W) * 100}%, calc(100% - 90px))` }}>
             {h.date}
             <b>{fmtInt(h.v)} {metricLabel}</b>
           </div>

@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react'
-import { Input, Button, Tag, Modal, Form, message, Popconfirm, Select } from 'antd'
+import { Input, Button, Tag, Modal, Form, Popconfirm, Select, App as AntdApp } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import api from '../api'
 import { PageTable, ErrorState } from '../shared/components'
 import { PageHeader, Panel } from '../components/ui'
 
 export default function MemberAdmin() {
+  const { message } = AntdApp.useApp()
   const [rows, setRows] = useState([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -83,7 +84,7 @@ export default function MemberAdmin() {
       </Panel>
 
       <Modal title="新增会员" open={open} onCancel={() => setOpen(false)}
-        onOk={() => form.submit()} okText="确认添加" cancelText="取消" confirmLoading={saving} destroyOnClose>
+        onOk={() => form.submit()} okText="确认添加" cancelText="取消" confirmLoading={saving} destroyOnHidden>
         <Form form={form} layout="vertical" onFinish={add} requiredMark={false} preserve={false}>
           <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入会员名称' }]}>
             <Input placeholder="例如：优选电商 / 晨光新闻" />

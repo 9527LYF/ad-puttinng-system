@@ -74,12 +74,12 @@ const STATUS_MAP = {
 /** 广告状态标签（中文文案，展示数据值不变） */
 export function AdStatus({ status }) {
   const [color, label] = STATUS_MAP[status] || ['default', status || '—']
-  return <Tag color={color}>{label}</Tag>
+  return <Tag color={color} className={`c-status c-status-${String(status || 'unknown').toLowerCase()}`}>{label}</Tag>
 }
 
 /** 计费方式标签 */
 export function BillingTag({ type }) {
   if (!type) return <span className="c-dim">—</span>
   const color = type === 'CPC' ? 'blue' : type === 'CPM' ? 'purple' : 'default'
-  return <Tag color={color} className="c-mono">{type}</Tag>
+  return <Tag color={color} className={`c-mono c-billing c-billing-${String(type).toLowerCase()}`}>{type}</Tag>
 }

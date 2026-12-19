@@ -164,33 +164,13 @@ body[data-site="feed"] .feed-pagination {
 }
 body[data-site="feed"] .feed-skeleton { padding: 8px 0; }
 
-/* ================= 广告平台：深色数据驾驶舱 ================= */
+/* ================= 广告平台：墨线 Focus ================= */
 body[data-site="platform"] .dash-card { position: relative; overflow: hidden; }
-body[data-site="platform"] .dash-card::before {
-  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
-  background: linear-gradient(90deg, var(--brand), transparent);
-}
 body[data-site="platform"] .dash-card .ant-statistic-title {
   font-family: var(--font-mono); font-size: 11px; letter-spacing: .1em;
   text-transform: uppercase; color: var(--muted);
 }
-body[data-site="platform"] .dash-card .ant-statistic-content-value { color: var(--brand); }
+body[data-site="platform"] .dash-card .ant-statistic-content-value { color: var(--ink); }
 body[data-site="platform"] .cockpit-title {
   font-family: var(--font-mono); letter-spacing: .06em; color: var(--ink);
-}
-/* antd 内置 info Alert 在自定义深色主题下仍是浅蓝底低对比，统一为驾驶舱风格 */
-body[data-site="platform"] .ant-alert-info {
-  background: rgba(45, 212, 191, .10) !important;
-  border: 1px solid rgba(45, 212, 191, .28) !important;
-}
-body[data-site="platform"] .ant-alert-info .ant-alert-message,
-body[data-site="platform"] .ant-alert-info .ant-alert-description { color: var(--ink) !important; }
-body[data-site="platform"] .ant-alert-info .ant-alert-icon { color: var(--brand) !important; }
-/* 收敛 antd 预设 Tag 的高亮底色，使其在深色面板中不刺眼 */
-body[data-site="platform"] .ant-tag { border-color: rgba(45, 212, 191, .3) !important; }
-body[data-site="platform"] .ant-tag-blue,
-body[data-site="platform"] .ant-tag-purple {
-  background: rgba(109, 94, 252, .16) !important;
-  color: #b9b2ff !important;
-  border-color: rgba(109, 94, 252, .35) !important;
 }

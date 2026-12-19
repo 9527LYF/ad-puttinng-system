@@ -35,13 +35,13 @@ export default function Dashboard() {
   return (
     <div className="c-stack">
       <div className="c-metrics">
-        <MetricCard label="曝光" en="IMPRESSIONS" tone="cyan" loading={summaryLoading}
+        <MetricCard label="曝光次数" en="IMPRESSIONS" tone="cyan" loading={summaryLoading}
           value={fmtInt(summary?.impressions)} foot="累计广告曝光次数" />
-        <MetricCard label="点击" en="CLICKS" tone="violet" loading={summaryLoading}
+        <MetricCard label="点击次数" en="CLICKS" tone="violet" loading={summaryLoading}
           value={fmtInt(summary?.clicks)} foot="累计有效点击次数" />
         <MetricCard label="点击率 CTR" en="CTR" tone="green" loading={summaryLoading}
           value={fmtCtr(summary?.ctr)} suffix="%" foot="点击量 / 曝光量" />
-        <MetricCard label="消耗" en="SPEND" tone="amber" loading={summaryLoading}
+        <MetricCard label="累计消耗" en="SPEND" tone="amber" loading={summaryLoading}
           value={fmtMoney(summary?.spend)} foot="累计结算金额" />
       </div>
 
@@ -51,7 +51,7 @@ export default function Dashboard() {
           <Segmented value={metric} onChange={setMetric}
             options={[{ label: '曝光', value: 'impressions' }, { label: '点击', value: 'clicks' }]} />
         }>
-        <TrendChart rows={series} metric={metric} />
+        <TrendChart rows={series} metric={metric} height={260} />
       </Panel>
     </div>
   )

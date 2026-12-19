@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Button, Space, Modal, Input, Image, Typography, message, Segmented } from 'antd'
+import { Button, Space, Modal, Input, Image, Typography, Segmented, App as AntdApp } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import api from '../api'
 import { PageTable, ErrorState } from '../shared/components'
@@ -9,6 +9,7 @@ import { fmtMoney } from '../components/format'
 const { Paragraph } = Typography
 
 export default function AdReview() {
+  const { message } = AntdApp.useApp()
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
