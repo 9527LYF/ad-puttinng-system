@@ -37,8 +37,20 @@ public class ProductService {
     }
 
     private static final int TARGET_DEMO_PRODUCTS = 500;
-    private static final String[] VARIANTS = {"标准版", "青春版", "Pro 版", "Max 版", "2026 款", "轻量版", "旗舰版", "典藏版"};
-    private static final String[] COLORS = {"午夜黑", "雾白", "深海蓝", "暖砂金", "松柏绿", "星灰"};
+    // 分类, 标签, 图片目录, 品牌, 品名, 基准价, 描述
+    private static final String[][] CATALOG = {
+        {"数码", "手机,数码,拍照", "gadget", "NOVA", "智能手机", "3999", "6.7 英寸 OLED 屏与旗舰三摄，夜景和人像表现突出，适合重度拍照用户。"},
+        {"数码", "电脑,数码,办公", "gadget", "NOVA", "轻薄笔记本", "5999", "1.2kg 铝合金机身，高性能处理器与长续航，移动办公与创作兼顾。"},
+        {"数码", "耳机,数码,音乐", "gadget", "SoundAir", "无线降噪耳机", "699", "主动降噪与通透模式，单次续航 8 小时，通勤和运动都适合。"},
+        {"数码", "手表,数码,健康", "gadget", "NOVA", "智能运动手表", "1299", "全天心率与血氧监测，100+ 运动模式，双频 GPS 精准定位。"},
+        {"家居", "床品,家居,舒适", "home", "木里", "纯棉四件套", "399", "A 级长绒棉，亲肤透气，做工细致，适合四季使用。"},
+        {"食品", "咖啡,食品,饮品", "food", "山野烘焙", "手冲咖啡豆 500g", "89", "中浅烘焙，花果香气明显，适合手冲与意式浓缩。"},
+        {"运动", "户外,运动,旅行", "outdoor", "TrailOne", "户外登山背包 45L", "459", "大容量主仓与透气背负系统，防泼水面料，适合多日徒步。"},
+        {"图书", "文学,图书,阅读", "books", "知行书局", "经典文学读本", "68", "收录多篇经典短篇，装帧考究，适合通勤与睡前阅读。"}
+    };
+    private static final String[] MODELS = {"X100", "Pro 7", "Air 3", "M2", "S9", "2026", "Classic", "Lite",
+        "Max", "Neo", "S Pro", "Air Plus", "Note 5", "Edge", "Prime", "Studio"};
+    private static final String[] COLORS = {"曜石黑", "云雾白", "深海蓝", "暖砂金", "松柏绿", "星灰", "珊瑚粉"};
 
     @PostConstruct
     public void seed() {
@@ -47,6 +59,7 @@ public class ProductService {
         } else {
             backfill();
         }
+        upgradeLegacyGenerated();
         ensureDemoVolume();
     }
 
@@ -70,26 +83,50 @@ public class ProductService {
         );
     }
 
-    /** 演示数据量：只在不足 500 条时追加变体商品，不覆盖已有商品（含商家手工创建的数据） */
+    private static void applyRealProduct(Product p, int i) {
+        String[] row = CATALOG[i % CATALOG.length];
+        String model = MODELS[i % MODELS.length];
+        String color = COLORS[i % COLORS.length];
+        double base = Double.parseDouble(row[5]);
+        double price = Math.round(base * (0.82 + (i % 14) * 0.028) * 100) / 100.0;
+        p.setName(row[3] + " " + model + " " + row[4] + " " + color);
+        p.setCategory(row[0]);
+        p.setTags(row[1]);
+        p.setPrice(price);
+        p.setImageUrl("products/real/" + row[2] + "-" + String.format("%02d", i % 8 + 1) + ".jpg");
+        p.setBrand(row[3]);
+        p.setDescription(row[6] + " 颜色：" + color + "；型号：" + model + "。");
+        p.setSales(120 + (i * 37) % 4800);
+    }
+
+    /** 把上一轮机械变体名称的演示数据改写为真实感商品；只处理带旧标记的Generated行 */
+    private void upgradeLegacyGenerated() {
+        int idx = 0;
+        for (Product p : productRepository.findAll()) {
+            String n = p.getName();
+            String img = p.getImageUrl();
+            boolean legacy = n != null && (n.contains("标准版 · ") || n.contains("青春版 · ")
+                || n.contains("Pro 版 · ") || n.contains("Max 版 · ") || n.contains("2026 款 · ")
+                || n.contains("轻量版 · ") || n.contains("旗舰版 · ") || n.contains("典藏版 · "));
+            if (legacy || (img != null && img.startsWith("products/real/"))) {
+                applyRealProduct(p, idx++);
+                productRepository.save(p);
+            }
+        }
+    }
+
+    /** 演示数据量：只在不足 500 条时追加真实感商品，不覆盖商家手工创建的数据 */
     private void ensureDemoVolume() {
         long missing = TARGET_DEMO_PRODUCTS - productRepository.count();
         if (missing <= 0) return;
-        List<Product> bases = baseProducts();
         List<Product> extras = new ArrayList<>((int) missing);
         for (int i = 0; i < missing; i++) {
-            Product src = bases.get(i % bases.size());
-            String variant = VARIANTS[(i / bases.size()) % VARIANTS.length];
-            String color = COLORS[i % COLORS.length];
-            double price = Math.round(src.getPrice() * (0.85 + (i % 10) * 0.03) * 100) / 100.0;
-            extras.add(new Product(
-                src.getName() + " " + variant + " · " + color,
-                src.getCategory(), src.getTags(), price, src.getImageUrl(),
-                src.getBrand(),
-                src.getDescription() + "（" + variant + "，" + color + "配色，规格编号 " + (i + 1) + "）",
-                100 + (i * 37) % 4800));
+            Product p = new Product();
+            applyRealProduct(p, i);
+            extras.add(p);
         }
         productRepository.saveAll(extras);
-        log.info("电商演示商品已补齐到 {} 条（新增 {} 条）", TARGET_DEMO_PRODUCTS, missing);
+        log.info("电商演示商品已补齐到 {} 条（新增 {} 条真实感数据）", TARGET_DEMO_PRODUCTS, missing);
     }
 
     /** 老库已存在时补齐新增详情列与实拍图，仅填空值，不覆盖已有数据 */

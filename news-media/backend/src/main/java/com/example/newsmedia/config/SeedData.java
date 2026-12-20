@@ -22,16 +22,26 @@ public class SeedData {
     }
 
     private static final int TARGET_DEMO_ARTICLES = 500;
+    // 主题, 标签, 图片目录, 栏目, 标题池
     private static final String[][] TOPICS = {
-        {"手机", "数码", "科技"}, {"电脑", "数码", "办公"},
-        {"咖啡", "食品", "生活"}, {"户外", "运动", "旅行"}
+        {"科技", "科技,数码,创新", "tech", "科技",
+            "端侧 AI 加速落地，终端体验迎来重构"},
+        {"财经", "财经,商业,市场", "business", "财经",
+            "消费结构悄然变化，商圈客流回暖"},
+        {"体育", "体育,赛事,运动", "sports", "体育",
+            "全民健身热潮下，城市赛事经济升温"},
+        {"文化", "文化,阅读,艺术", "culture", "文化",
+            "小众书店逆势生长，阅读空间重新定义"},
+        {"生活", "生活,家居,消费", "life", "生活",
+            "从一顿早餐开始，都市人的生活节奏慢下来"},
+        {"健康", "健康,医疗,养生", "health", "健康",
+            "睡眠经济兴起，年轻人开始认真对待休息"}
     };
-    private static final String[] TITLE_PATTERNS = {
-        "{主题}市场观察：第 {n} 期", "关于{主题}的几个新趋势", "{主题}选购指南 2026 版",
-        "深度解读：{主题}正在改变生活", "一周{主题}热点回顾", "{主题}使用体验分享"
+    private static final String[] TITLE_SUFFIXES = {
+        "", "：来自一线的观察", "：变化正在发生", "，一个新的信号", "，我们看到了什么",
+        "：数据背后的故事", "，这届用户不一样了", "：从业者怎么说"
     };
-    private static final String[] AUTHORS = {"林知远", "周敏", "许清禾", "陈野", "沈青", "顾言"};
-    private static final String[] SOURCES = {"本刊科技版", "本刊数码版", "本刊生活版", "本刊"};
+    private static final String[] AUTHORS = {"林知远", "周敏", "许清禾", "陈野", "沈青", "顾言", "苏禾", "何岸", "叶宁", "程远"};
 
     @PostConstruct
     public void init() {
@@ -41,6 +51,7 @@ public class SeedData {
         } else {
             backfill();
         }
+        upgradeLegacyGenerated(now);
         ensureDemoVolume(now);
         if (slotRepository.count() == 0) {
             slotRepository.save(new AdSlot("首页顶部横幅", "728x90", "news-banner-1"));
@@ -64,23 +75,49 @@ public class SeedData {
         );
     }
 
-    /** 演示数据量：只在不足 500 条时追加文章，不覆盖已有内容 */
+    private static void applyRealArticle(Content c, int i, LocalDateTime now) {
+        String[] topic = TOPICS[i % TOPICS.length];
+        String subject = topic[0];
+        String title = topic[4] + TITLE_SUFFIXES[i % TITLE_SUFFIXES.length];
+        String summary = "围绕" + subject + "领域的最新动向，本刊记者走访了多位从业者与用户，梳理值得关注的细节。";
+        String body = "记者近日走访了多位" + subject + "领域的从业者和普通用户。受访者普遍提到，过去一年里，需求和供给两端都在发生变化：产品与服务从追求规模转向注重体验，用户也越来越愿意为真正解决痛点的细节买单。\n\n"
+            + "在采访中，多位受访者强调了理性判断的重要性——" + subject + "领域的迭代速度很快，但真正经得起时间检验的，依然是对场景的理解与对品质的坚持。本刊将持续关注后续进展。";
+        c.setTitle(title);
+        c.setSummary(summary);
+        c.setTags(topic[1]);
+        c.setBody(body);
+        c.setCoverUrl("covers/real/" + topic[2] + "-" + String.format("%02d", i % 8 + 1) + ".jpg");
+        c.setAuthor(AUTHORS[i % AUTHORS.length]);
+        c.setSource("本刊" + topic[3] + "版");
+        c.setPublishedAt(now.minusHours(i + 1));
+        c.setViews(800 + (i * 137) % 12000);
+    }
+
+    /** 把上一轮机械模板文章改写为真实感报道，只处理带旧标记的Generated行 */
+    private void upgradeLegacyGenerated(LocalDateTime now) {
+        int idx = 0;
+        for (Content c : contentRepository.findAll()) {
+            String t = c.getTitle();
+            String cover = c.getCoverUrl();
+            boolean legacy = t != null && (t.contains("市场观察：第") || t.contains("的几个新趋势")
+                || t.contains("选购指南 2026 版") || t.contains("正在改变生活")
+                || t.contains("热点回顾") || t.contains("使用体验分享"));
+            if (legacy || (cover != null && cover.startsWith("covers/real/"))) {
+                applyRealArticle(c, idx++, now);
+                contentRepository.save(c);
+            }
+        }
+    }
+
+    /** 演示数据量：只在不足 500 条时追加真实感文章，不覆盖已有内容 */
     private void ensureDemoVolume(LocalDateTime now) {
         long missing = TARGET_DEMO_ARTICLES - contentRepository.count();
         if (missing <= 0) return;
         List<Content> extras = new ArrayList<>((int) missing);
         for (int i = 0; i < missing; i++) {
-            String[] topic = TOPICS[i % TOPICS.length];
-            String subject = topic[0];
-            String tags = String.join(",", topic);
-            String title = TITLE_PATTERNS[(i / TOPICS.length) % TITLE_PATTERNS.length]
-                .replace("{主题}", subject).replace("{n}", String.valueOf(i + 1));
-            String body = "本期“" + title + "”围绕" + subject + "展开，从使用场景、选购要点与常见误区三个角度梳理近期值得关注的动态。\n\n"
-                + "受访者普遍认为，" + subject + "相关产品与服务的迭代速度正在加快，用户在做选择时更应关注自身实际需求，而非单纯追逐参数。编辑部也整理了若干实用建议，供读者参考。";
-            extras.add(new Content(title,
-                "本期聚焦" + subject + "，梳理近期值得关注的动态与实用建议。",
-                tags, body, coverFor(tags), AUTHORS[i % AUTHORS.length],
-                SOURCES[i % SOURCES.length], now.minusHours(i + 1), 800 + (i * 137) % 12000));
+            Content c = new Content();
+            applyRealArticle(c, i, now);
+            extras.add(c);
         }
         contentRepository.saveAll(extras);
     }

@@ -22,15 +22,19 @@ public class SeedData {
     }
 
     private static final int TARGET_DEMO_POSTS = 500;
+    // 主题, 标签, 图片目录, 真实感标题
     private static final String[][] TOPICS = {
-        {"手机", "数码", "科技"}, {"电脑", "数码", "办公"},
-        {"咖啡", "食品", "生活"}, {"户外", "运动", "旅行"}
+        {"数码", "数码,科技", "tech", "新入手的降噪耳机，通勤体验直接拉满"},
+        {"旅行", "旅行,户外", "travel", "周末去了趟近郊，这家小店真的值得"},
+        {"咖啡", "咖啡,美食", "food", "在家复刻了一杯拿铁，记录一下"},
+        {"办公", "办公,效率", "life", "桌面改造完成，工作效率提升明显"},
+        {"生活", "生活,家居", "life", "把出租屋收拾了一遍，住着舒服多了"},
+        {"运动", "运动,健康", "travel", "晨跑一个月，身体状态明显不一样"}
     };
-    private static final String[] TITLE_PATTERNS = {
-        "{主题}日常分享 No.{n}", "今天想聊聊{主题}", "入手{主题}好物，真实体验",
-        "关于{主题}的一点小心得", "周末{主题}打卡", "{主题}清单，收藏这一篇够了"
+    private static final String[] TITLE_SUFFIXES = {
+        "", "｜真实体验", "｜踩坑记录", "｜一周后回访", "｜给想入手的朋友"
     };
-    private static final String[] AUTHORS = {"数码达人", "旅行日记", "咖啡控", "职场菌", "生活方式", "小满", "阿哲", "林间"};
+    private static final String[] AUTHORS = {"数码阿哲", "小满同学", "咖啡不加糖", "旅行日记本", "职场菌", "林间有风", "一颗柠檬", "周末计划", "木子", "南巷"};
 
     @PostConstruct
     public void init() {
@@ -40,6 +44,7 @@ public class SeedData {
         } else {
             backfill();
         }
+        upgradeLegacyGenerated(now);
         ensureDemoVolume(now);
         if (slotRepository.count() == 0) {
             slotRepository.save(new AdSlot("信息流原生卡片", "feed-native", "feed-card-1"));
@@ -59,22 +64,46 @@ public class SeedData {
         );
     }
 
-    /** 演示数据量：只在不足 500 条时追加动态，不覆盖已有内容 */
+    private static void applyRealPost(Content c, int i, LocalDateTime now) {
+        String[] topic = TOPICS[i % TOPICS.length];
+        String author = AUTHORS[i % AUTHORS.length];
+        c.setTitle(topic[3] + TITLE_SUFFIXES[i % TITLE_SUFFIXES.length]);
+        c.setSummary("最近在" + topic[0] + "上花了些时间，记录一点真实感受，也欢迎交流。");
+        c.setTags(topic[1]);
+        c.setAuthor(author);
+        c.setAvatar(author.substring(0, 1));
+        c.setCoverUrl("covers/real/" + topic[2] + "-" + String.format("%02d", i % 8 + 1) + ".jpg");
+        c.setLikes(50 + (i * 29) % 3000);
+        c.setComments(3 + (i * 7) % 200);
+        c.setPublishedAt(now.minusMinutes(35 + i * 23));
+    }
+
+    /** 把上一轮机械模板动态改写为真实感内容，只处理带旧标记的Generated行 */
+    private void upgradeLegacyGenerated(LocalDateTime now) {
+        int idx = 0;
+        for (Content c : contentRepository.findAll()) {
+            String t = c.getTitle();
+            String cover = c.getCoverUrl();
+            boolean legacy = t != null && (t.contains("日常分享 No.") || t.contains("今天想聊聊")
+                || (t.contains("入手") && t.contains("好物，真实体验"))
+                || t.contains("的一点小心得") || (t.contains("周末") && t.contains("打卡"))
+                || t.contains("清单，收藏这一篇够了"));
+            if (legacy || (cover != null && cover.startsWith("covers/real/"))) {
+                applyRealPost(c, idx++, now);
+                contentRepository.save(c);
+            }
+        }
+    }
+
+    /** 演示数据量：只在不足 500 条时追加真实感动态，不覆盖已有内容 */
     private void ensureDemoVolume(LocalDateTime now) {
         long missing = TARGET_DEMO_POSTS - contentRepository.count();
         if (missing <= 0) return;
         List<Content> extras = new ArrayList<>((int) missing);
         for (int i = 0; i < missing; i++) {
-            String[] topic = TOPICS[i % TOPICS.length];
-            String subject = topic[0];
-            String tags = String.join(",", topic);
-            String title = TITLE_PATTERNS[(i / TOPICS.length) % TITLE_PATTERNS.length]
-                .replace("{主题}", subject).replace("{n}", String.valueOf(i + 1));
-            String author = AUTHORS[i % AUTHORS.length];
-            extras.add(new Content(title,
-                "分享最近关于" + subject + "的小发现，欢迎交流。",
-                tags, author, author.substring(0, 1), coverFor(tags),
-                50 + (i * 29) % 3000, 3 + (i * 7) % 200, now.minusMinutes(35 + i * 23)));
+            Content c = new Content();
+            applyRealPost(c, i, now);
+            extras.add(c);
         }
         contentRepository.saveAll(extras);
     }
