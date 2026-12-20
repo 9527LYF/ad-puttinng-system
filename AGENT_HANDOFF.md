@@ -155,6 +155,7 @@ node scripts/sync-frontend-shared.mjs
   - 本地测试数据：广告 id 8（标题「阶段一平台投放-…」，PENDING，素材 `/uploads/…`）、id 9（标题「阶段一上传素材验收」，APPROVED，标签「素材测试」，素材 `/uploads/1797669565684_7-watch.jpg`）；U009 兴趣「素材测试」权重 10；ad 9 有多次测试点击/结算。`/uploads/1797669565684_7-watch.jpg` 只在运行中的电商容器 `/app/uploads` 里，**不在仓库**；电商容器重建就丢，需要就重新上传。
   - 阶段二测试残留：多个标题以「阶段二-」开头的测试广告（含 1 个 CPM 广告产生 1000 条曝光事件）、U001 的 `stage2-manual-check`、U009 的 `stage2-token-check` 等；报表数字因测试增长（约 admin imp≈1222+/click≈26+），属正常测试残留。**不要为了好看去清库或覆盖数据。**
   - 媒体结算归属：`provider` 只看到新闻头条（member2）；`provider_feed` 只看到微光信息流（member3）；`admin` 看全部。`/report/settlements` 原本就按媒体过滤；`summary`/`timeseries` 经 `be5014b` 后按 `mediaMemberId` 过滤。数字会随测试增长，阶段二验证时点值见 `PHASE3_PLAN.md §11.3`。
+  - 演示数据量已扩容：电商商品、新闻文章、信息流动态各 500 条。三个站的种子逻辑在启动时只补齐不足 500 的部分，不覆盖已有记录（含商家手工创建的数据）；新增内容复用现有商品图/封面，重启不会回退。本地三站容器已注入新 jar 并核验各 500 条、分页与详情正常。
 
 ### 3.3 待办与已知限制（接手第一件事看这里）
 

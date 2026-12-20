@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -35,13 +36,22 @@ public class ProductService {
         return null;
     }
 
+    private static final int TARGET_DEMO_PRODUCTS = 500;
+    private static final String[] VARIANTS = {"标准版", "青春版", "Pro 版", "Max 版", "2026 款", "轻量版", "旗舰版", "典藏版"};
+    private static final String[] COLORS = {"午夜黑", "雾白", "深海蓝", "暖砂金", "松柏绿", "星灰"};
+
     @PostConstruct
     public void seed() {
-        if (productRepository.count() > 0) {
+        if (productRepository.count() == 0) {
+            productRepository.saveAll(baseProducts());
+        } else {
             backfill();
-            return;
         }
-        productRepository.saveAll(List.of(
+        ensureDemoVolume();
+    }
+
+    private static List<Product> baseProducts() {
+        return List.of(
             new Product("旗舰智能手机 Pro", "数码", "手机,数码,拍照", 4999.0, imageFor("旗舰智能手机 Pro"),
                 "NOVA", "6.7 英寸全面屏、旗舰影像系统与全天续航，适合重度拍照与移动办公用户。", 2380),
             new Product("轻薄笔记本电脑", "数码", "电脑,数码,办公", 6999.0, imageFor("轻薄笔记本电脑"),
@@ -57,7 +67,29 @@ public class ProductService {
                 "NOVA", "全天心率与血氧监测，100+ 运动模式，GPS 双频定位。", 4680),
             new Product("经典 Literary 小说集", "图书", "文学,图书,阅读", 68.0, imageFor("经典 Literary 小说集"),
                 "知行书局", "收录多篇经典短篇，装帧考究，适合通勤与睡前阅读。", 1540)
-        ));
+        );
+    }
+
+    /** 演示数据量：只在不足 500 条时追加变体商品，不覆盖已有商品（含商家手工创建的数据） */
+    private void ensureDemoVolume() {
+        long missing = TARGET_DEMO_PRODUCTS - productRepository.count();
+        if (missing <= 0) return;
+        List<Product> bases = baseProducts();
+        List<Product> extras = new ArrayList<>((int) missing);
+        for (int i = 0; i < missing; i++) {
+            Product src = bases.get(i % bases.size());
+            String variant = VARIANTS[(i / bases.size()) % VARIANTS.length];
+            String color = COLORS[i % COLORS.length];
+            double price = Math.round(src.getPrice() * (0.85 + (i % 10) * 0.03) * 100) / 100.0;
+            extras.add(new Product(
+                src.getName() + " " + variant + " · " + color,
+                src.getCategory(), src.getTags(), price, src.getImageUrl(),
+                src.getBrand(),
+                src.getDescription() + "（" + variant + "，" + color + "配色，规格编号 " + (i + 1) + "）",
+                100 + (i * 37) % 4800));
+        }
+        productRepository.saveAll(extras);
+        log.info("电商演示商品已补齐到 {} 条（新增 {} 条）", TARGET_DEMO_PRODUCTS, missing);
     }
 
     /** 老库已存在时补齐新增详情列与实拍图，仅填空值，不覆盖已有数据 */
