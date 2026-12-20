@@ -86,7 +86,8 @@ public class SeedData {
         c.setSummary(summary);
         c.setTags(topic[1]);
         c.setBody(body);
-        c.setCoverUrl("covers/real/" + topic[2] + "-" + String.format("%02d", i % 8 + 1) + ".jpg");
+        // 同一栏目内循环使用 8 张不同实拍图，避免所有同类报道复用同一张封面
+        c.setCoverUrl("covers/real/" + topic[2] + "-" + String.format("%02d", i / TOPICS.length % 8 + 1) + ".jpg");
         c.setAuthor(AUTHORS[i % AUTHORS.length]);
         c.setSource("本刊" + topic[3] + "版");
         c.setPublishedAt(now.minusHours(i + 1));

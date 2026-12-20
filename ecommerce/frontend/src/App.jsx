@@ -438,9 +438,14 @@ export default function App() {
             </Space>}
       </Header>
       <Content className="site-content">
-        {identity === 'consumer' && tab === 'products' && (detail
-          ? <ProductDetail product={detail} uid={effectiveUid} token={token} onBack={() => setDetail(null)} />
-          : <ProductList onBrowse={setDetail} />)}
+        {identity === 'consumer' && tab === 'products' && (
+          <>
+            <div style={{ display: detail ? 'none' : 'block' }}>
+              <ProductList onBrowse={setDetail} />
+            </div>
+            {detail && <ProductDetail product={detail} uid={effectiveUid} token={token} onBack={() => setDetail(null)} />}
+          </>
+        )}
         {identity === 'merchant' && (
           <div className="shop-merchant">
             <div className="shop-merchant-banner">

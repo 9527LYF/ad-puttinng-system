@@ -93,7 +93,8 @@ public class ProductService {
         p.setCategory(row[0]);
         p.setTags(row[1]);
         p.setPrice(price);
-        p.setImageUrl("products/real/" + row[2] + "-" + String.format("%02d", i % 8 + 1) + ".jpg");
+        // 同一品类内循环使用 8 张不同实拍图，避免所有同类商品复用同一张照片
+        p.setImageUrl("products/real/" + row[2] + "-" + String.format("%02d", i / CATALOG.length % 8 + 1) + ".jpg");
         p.setBrand(row[3]);
         p.setDescription(row[6] + " 颜色：" + color + "；型号：" + model + "。");
         p.setSales(120 + (i * 37) % 4800);

@@ -72,7 +72,8 @@ public class SeedData {
         c.setTags(topic[1]);
         c.setAuthor(author);
         c.setAvatar(author.substring(0, 1));
-        c.setCoverUrl("covers/real/" + topic[2] + "-" + String.format("%02d", i % 8 + 1) + ".jpg");
+        // 同一主题内循环使用 8 张不同实拍图，避免所有同类动态复用同一张封面
+        c.setCoverUrl("covers/real/" + topic[2] + "-" + String.format("%02d", i / TOPICS.length % 8 + 1) + ".jpg");
         c.setLikes(50 + (i * 29) % 3000);
         c.setComments(3 + (i * 7) % 200);
         c.setPublishedAt(now.minusMinutes(35 + i * 23));
