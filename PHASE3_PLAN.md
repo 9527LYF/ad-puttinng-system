@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-19　基准提交：`7e22aa9`  
 > 依据：期末题目原文（截图）、`PLAN.md` R1–R13、`PHASE2_PLAN.md`、`AGENT_HANDOFF.md`  
-> 状态：阶段一已完成并修完验收反馈；**阶段二已完成 + 验收反馈已修（含电商前端风格重做），待用户验收**；阶段三待开始。最近业务提交：`f97f070`
+> 状态：阶段一、阶段二已完成并修完验收反馈；**阶段三已完成 + 本地验证通过，待用户验收**（记录见 §12）。最近业务提交见 §12。
 
 ## 0. 目标与判断
 
@@ -126,7 +126,7 @@
 |---|---|---|---|
 | 阶段一 题目缺口补齐 | 已完成 + 验收修复（待用户验收） | `ba7fcfd`、`3b26d32`、`0f4c1cc`、`be5014b`、`0734e72` | 见 §8–§10 |
 | 阶段二 可信加固 | 已完成，待用户验收（报表归属提前于 `be5014b`，本轮复验） | `a763b0f` | 见 §9.4、§11 |
-| 阶段三 回归交付 | 待开始 | | |
+| 阶段三 回归交付 | 已完成 + 本地验证通过（待用户验收） | 见 §12 | 17 个 H2 自动化测试全绿；四前端 build / 四后端 package / compose config 通过；浏览器主链 console 0；390px 无横向溢出（含新闻站修复） |
 
 ## 8. 阶段一验证记录（2026-12-19，待用户验收）
 
@@ -260,6 +260,51 @@
   - 桌面消费者首页：顶栏 `.shop-header .ant-segmented` 数量 0，Hero 高度 168px（原约 300px 量级），8 张商品卡正常，无横向溢出。
   - 390px 首页：Hero 高度 127px、标题 22px，无横向溢出，首屏可直接看到筛选区与第一张商品卡。
   - 流程回归：消费者退出 → 登录页仍有「我是商家，前往商家登录」→ 商家登录页 → 进入商家工作台（8 行商品，顶栏切换数量 0）→ 退出商家 → 回到商家登录页 → 点「我是消费者，前往消费者登录」→ 返回消费者登录页；全程无 JS 异常。
+
+## 12. 阶段三验证记录（2026-12-20，待用户验收）
+
+### 12.1 后端自动化测试（17/17 PASS）
+
+- 命令：`.tools/apache-maven-3.9.9/bin/mvn -f ad-platform/backend/pom.xml test`（复用 `spring-boot-starter-test` + `application-dev.yml` H2，未新增依赖）。
+- 结果：`Tests run: 17, Failures: 0, Errors: 0, Skipped: 0`，BUILD SUCCESS。
+- 测试文件与覆盖：
+
+| 文件 | 例数 | 覆盖 |
+|---|---|---|
+| `ad-platform/backend/src/test/java/com/example/adplatform/BillingServiceTest.java` | 6 | 非法输入无副作用；CPC 同 `requestId` 顺序/并发幂等；曝光幂等且 CPC 不扣费；预算截断与正好用完；CPM 每 1000 次曝光结算并封顶 |
+| `ad-platform/backend/src/test/java/com/example/adplatform/config/ApiSignerTest.java` | 3 | 规范化 query（顺序/百分号/null/空串）；篡改 query/body/secret 失败；±5 分钟时间窗与非法时间戳 |
+| `ad-platform/backend/src/test/java/com/example/adplatform/ReportOwnershipTest.java` | 3 | 同一广告跨两媒体事件：`summary` / `timeseries` / `settlements` 对 provider 按 `mediaMemberId` 过滤，admin 全量、advertiser 正常 |
+| `ad-platform/backend/src/test/java/com/example/adplatform/SignatureAndIdentityTest.java` | 5 | 过滤器层缺 Key/未知 Key/篡改/过期 401；OPTIONS 与 `identity/*` 不受签名保护；`serve` 与 `browse` 的有效 token / 无效 token / 空 token 三分支 |
+
+- 实现注意：MockMvc 必须用 `.queryParam()` 构造查询串，`.param()` 只写 parameter map、不写 `getQueryString()`，会让 `SignatureFilter` 验签失败（首轮 3 例 401 即此原因，已修正）。
+
+### 12.2 构建与配置
+
+- `node scripts/sync-frontend-shared.mjs`：四站 `src/shared/` 各同步 7 个文件。
+- 三站前端（`ad-platform` / `news-media` / `feed-media`）原缺失 `node_modules`，用 `npm ci --no-audit --no-fund` 按锁文件安装（各 157 包），电商原有依赖可复用。
+- 四前端 `npm run build` 均通过；四后端 `mvn -DskipTests package` 均通过；`docker compose config --quiet` 通过。构建产物只有 Vite chunk >500kB 警告，无错误。
+
+### 12.3 浏览器主链回归（四端口独立 origin）
+
+- 电商：新注册 `stage3_verify_20261220`（平台 uid `U010`）→ 进入「旗舰智能手机 Pro」详情，未点任何按钮即产生 `POST /shop/api/browse` 200、`{"ok":true,"eventId":50,"synced":true}`，页面显示「✓ 已自动上报浏览」。
+- 新闻：同一账号登录 → `GET /news/api/ads/serve?uid=U010&token=…&slotId=news-banner-1` 200，响应 `identifiedBy=token`、广告「旗舰手机 Pro 限时特惠」、`matchReason=兴趣标签: 手机`；点击广告后 `impression` 与 `click` 均 200，click 响应 `{"result":"OK"}`。
+- 信息流：同一账号登录 → 展示同一相关广告；点击后 `impression` / `click` 均 200、click `{"result":"OK"}`。
+- 平台：`admin` 登录后 `/overview` 显示注册用户 10；结算单 `total=30`，最新两条为 id 29（新闻头条 / media 2 / 2.0 / 21:12:45）与 id 30（微光信息流 / media 3 / 2.0 / 21:13:28），与两次点击时间一致。
+- 归属隔离：`provider` 17 条结算全为 media 2，`summary` imp=1100 / clk=15 / spend=40；`provider_feed` 13 条全为 media 3，`summary` imp=123 / clk=13 / spend=20。
+- 三组浏览器验证（电商、新闻、信息流/平台）console error 均为 0。
+
+### 12.4 390px 窄屏回归与新闻站修复
+
+- 平台六页（`#/overview`、`#/members`、`#/review`、`#/interests`、`#/ads`、`#/settlements`）在 390px 下 `documentElement.scrollWidth == innerWidth == 390`，无横向溢出。
+- 电商首页与详情页、信息流首页均无横向溢出。
+- **新发现并修复**：新闻首页在 390px 下 `scrollWidth=612`，定位到 `.news-filters .ant-segmented` 宽 604px（12 个分类胶囊不换行也不滚动）。修复 `shared/frontend/site-styles.css`：给 `body[data-site="news"] .news-filters .ant-segmented` 加 `max-width:100%; overflow-x:auto`，`.ant-segmented-group` 保持 `flex-wrap:nowrap`。随后运行同步脚本、新闻前端 `npm run build`、新闻后端 `mvn -DskipTests package`、`docker cp` 注入 `ad-system-news-media-1` 并重启；复验 `innerWidth=390`、`scrollWidth=375`、`overflow=false`，Segmented 自身 `scrollWidth=602 / clientWidth=359`（内部横向滚动）。CDP 设备覆盖已清除。
+
+### 12.5 文档、残留与回滚
+
+- 文档：`README.md` 改为整页登录门 / 进详情自动上报 / 签名与时间窗 / 新增账号说明；`AGENT_HANDOFF.md` 同步阶段三状态；本文件新增 §12 并更新进度表。
+- 本轮本地测试残留：消费者 `stage3_verify_20261220`（U010）及其浏览事件、两条新闻/微光点击结算（id 29/30）；新闻容器已注入阶段三新 jar（非完整镜像构建）。不清库、不做时间/归属二次迁移。
+- 回滚：阶段三全部为源码、测试、样式与文档改动，无破坏性 DB 操作；异常时 `git revert <阶段三提交>` 即可。样式回滚仅影响新闻 390px 分类栏，其余行为不变。
+- 线上部署仍不在本轮范围，由用户在服务器执行 `bash ~/deploy-update.sh` 并回贴验证结果；升级线上时仍需按 §7.2 做一次性时间迁移与媒体归属回填，且四站签名协议要求四个后端同步更新。
 
 ## 附：答题框可直接使用的题目和内容简介
 

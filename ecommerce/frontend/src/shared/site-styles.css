@@ -284,6 +284,8 @@ body[data-site="news"] .news-ad-img-fallback {
 body[data-site="news"] .news-filters {
   display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 8px;
 }
+body[data-site="news"] .news-filters .ant-segmented { max-width: 100%; overflow-x: auto; }
+body[data-site="news"] .news-filters .ant-segmented-group { flex-wrap: nowrap; }
 body[data-site="news"] .news-item-row { display: flex; gap: 20px; cursor: pointer; width: 100%; }
 body[data-site="news"] .news-item-row:hover .news-title { color: var(--brand); }
 body[data-site="news"] .news-item-cover {

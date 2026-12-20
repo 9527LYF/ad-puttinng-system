@@ -1,12 +1,12 @@
 # Agent 接手指南（HANDOFF）
 
-> 最后更新：2026-12-19（Asia/Shanghai）
+> 最后更新：2026-12-20（Asia/Shanghai）
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
-> 当前最新提交：以接手时的 `git log -1` 为准；本交接文档更新前的最新提交为 `c10b754`，业务修复最近为 `f97f070`（电商顶栏去身份切换 + Hero 紧凑化）。
+> 当前最新提交：以接手时的 `git log -1` 为准；阶段三提交见 `PHASE3_PLAN.md §12`。
 > 工作目录：`D:\proj\ad-system`（Windows）；交接时工作树应保持干净。
-> **当前状态：第三轮阶段一、阶段二及阶段二验收反馈修复均已完成并本地验证；阶段二等待用户验收；阶段三尚未开始。任何新 Agent 接手前先以只读方式核验，不要自行推进阶段三。**
+> **当前状态：第三轮阶段一、阶段二、阶段三均已完成并本地验证；阶段三等待用户验收。线上服务器未部署最新代码，任何新 Agent 接手前先以只读方式核验。**
 >
-> **交接前置条件**：用户明确要求“一个阶段一个阶段执行、每阶段验收一次”。只有用户明确说“阶段二通过/继续阶段三”后，才可进入阶段三；用户提出阶段二新问题时，只修该反馈并重新提交、验收，不得顺带推进下一阶段。
+> **交接前置条件**：用户明确要求“一个阶段一个阶段执行、每阶段验收一次”。阶段三已完成，未获用户明确“通过/继续下一阶段”前，不要开始超范围改动；用户提出阶段三新问题时，只修该反馈并重新提交、验收。
 
 本文档写给接手的 AI Agent：先读第 0 节、3.3 节、第 6 节与第 8 节；改任何东西前再看对应章节。完整的第三轮计划和验收记录在 `PHASE3_PLAN.md`（尤其 §9–§11）。
 
@@ -15,12 +15,12 @@
 ## 0. 接手速览（TL;DR）
 
 1. **项目**：模拟「电商商家 → 广告平台 → 媒体网站」三方生态的精准广告投放系统。四站 + 四独立 PostgreSQL + Nginx，Docker Compose 共 9 个容器。
-2. **已完成并推送**：第 1–5 期生产化、消费者三站独立登录页、广告平台「墨线 Focus」改版；**第三轮阶段一**（电商商家登录/商品管理、自动浏览上报、广告位真实 slotId、平台新建投放、上传素材跨站展示）及多轮验收修复；**第三轮阶段二**（计费必填校验/广告状态/媒体 Key/预算截断/事务锁与并发幂等、四站请求签名强制与 ±5 分钟时间窗、无效 token 401、报表归属复验）及验收修复（含电商前端风格重做为清新翡翠绿商城）。详情见 §3、§1.4/§1.5 与 `PHASE3_PLAN.md` §9–§11。
-3. **当前阻塞**：用户尚未说阶段一/阶段二“通过”。用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」，所以**阶段二已完成，等待用户验收；不要开始阶段三（H2 自动化测试、README 文档更新等）**。若用户反馈阶段二 bug 先修再请其继续验收。
+2. **已完成并推送**：第 1–5 期生产化、消费者三站独立登录页、广告平台「墨线 Focus」改版；**第三轮阶段一**（电商商家登录/商品管理、自动浏览上报、广告位真实 slotId、平台新建投放、上传素材跨站展示）及多轮验收修复；**第三轮阶段二**（计费必填校验/广告状态/媒体 Key/预算截断/事务锁与并发幂等、四站请求签名强制与 ±5 分钟时间窗、无效 token 401、报表归属复验）及验收修复；**第三轮阶段三**（17 个 H2 自动化测试、四站构建、浏览器主链回归、文档更新；顺带修复新闻站 390px 分类胶囊溢出）。详情见 §3 与 `PHASE3_PLAN.md` §9–§12。
+3. **当前阻塞**：用户尚未说阶段三“通过”。用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」，所以**阶段三已完成并本地验证，等待用户验收**；若用户反馈阶段三 bug，先按「复现 → 小修 → 验证 → 提交」处理再请其继续验收。
 4. **线上服务器尚未部署最新代码**：公网当前仍是早期版本；所有最新提交都只在本地验证。无 SSH 私钥/凭据，部署由用户在服务器执行并回贴结果。**部署新版本时线上旧数据必须做一次性时间迁移与媒体归属回填，见 §7.2；且阶段二改了四站签名协议，四个后端必须一起更新。**
 5. **硬约束不能破**：四站/四库独立、接口只增不减、`base:'./'`、token 决定 uid、localStorage 按站点独立、R1–R13 全保留；固定演示账号 `admin` / `advertiser` / `provider` 仍在（密码 123456），第三轮新增 `merchant` 与 `provider_feed` 同密码。详见 §2。
 6. **改完默认提交并推送**：验证通过后 `git add -A && git commit && git push origin main`；第三轮记录写在 `PHASE3_PLAN.md`（`PHASE2_PLAN.md` 是前两轮记录）。
-7. **本地验证方法**：本地 Docker 完整 `build` 易卡在拉基础镜像；本次都是 `mvn -DskipTests package` → `docker cp jar` → `docker restart`（§4.3；阶段二前端未改，无需 npm build）。当前运行中的容器已经是阶段二新 jar，但**不是由完整 docker build 生成的镜像**；以后若 `docker compose up -d` 可能会回到旧镜像，见 §4.3。
+7. **本地验证方法**：本地 Docker 完整 `build` 易卡在拉基础镜像；本次都是 `mvn -DskipTests package` → `docker cp jar` → `docker restart`（§4.3）。阶段三改了共享 CSS（新闻筛选胶囊窄屏滚动），已同步、`npm run build` 新闻前端并注入新闻 jar。当前运行容器**不是完整 docker build 生成的镜像**；`docker compose up -d` 可能回到旧镜像，见 §4.3。
 8. **浏览器“密码串站”**：四站走 `http://localhost/shop|platform|news|feed` 时同属一个 origin，Chrome 密码管理器共用已保存账号；这不是应用登录态串站。本地请用四端口（`http://localhost:8081/` 电商、`8082` 平台、`8083` 新闻、`8084` 信息流）；详见 §6 第 12 条与 `PHASE3_PLAN.md §10`。
 
 ---
@@ -38,7 +38,7 @@
 - **本地直接端口也可用**：`http://localhost:8081/`（电商）、`8082`（平台）、`8083`（新闻）、`8084`（信息流），和 nginx 路径入口是两套入口；直接端口用不同 origin，浏览器保存密码/本地 token 会按端口隔离。若用路径模式，四站同属 `http://localhost:80` 一个 origin。经实测端口入口登录全流程可用（§6 第 12 条）。
 - 技术栈：Spring Boot 3.2.5 + Java 17（本机 JDK 21 编译可过）+ Spring Data JPA；PostgreSQL 16（Docker）；React 18 + Vite 5 + Ant Design 5 + `react-router-dom` 6 + `@ant-design/icons`；axios。
 - 前端构建：`outDir: ../backend/src/main/resources/static`，`base: './'`（不要改）。Vite 构建会清空 static，因此前端构建后再 `mvn package` 才能把新静态资源打进 jar。
-- 重要文档：`README.md`（功能/演示步骤；**目前仍是旧说法，第三轮阶段三要更新**）、`PLAN.md`（需求与 R1–R13 定义）、`PHASE2_PLAN.md`（前两轮进度与验证证据）、`PHASE3_PLAN.md`（第三轮三阶段计划 + 阶段一验收修复记录 + 本地账号隔离说明）、`DEPLOY.md`（线上部署指南）、`AGENT_HANDOFF.md`（本文件）。
+- 重要文档：`README.md`（功能/演示步骤，阶段三已更新为整页登录门/自动上报/签名说明）、`PLAN.md`（需求与 R1–R13 定义）、`PHASE2_PLAN.md`（前两轮进度与验证证据）、`PHASE3_PLAN.md`（第三轮三阶段计划 + §9–§12 验证记录）、`DEPLOY.md`（线上部署指南）、`AGENT_HANDOFF.md`（本文件）。
 - 实机截图：`design-proposals/final/login-{ecommerce,news,feed}-{1440,390}.png`、`stage1-merchant-login.png`、`stage1-merchant-products.png`、`stage1-detail-auto-report.png`、`stage1-news-slot.png`、`stage1-platform-new-ad.png`。
 
 ### 1.1 前端公共包机制（关键）
@@ -112,7 +112,7 @@ node scripts/sync-frontend-shared.mjs
 5. **localStorage 按域名/key 隔离**；平台退出只清 `platformToken/platformRole/platformUsername`；不许 `localStorage.clear()`。商家退出只清 `shop_merchant_token`。
 6. **不做超纲**：不引入 CPA / SSO / OAuth2 / 消息队列；不引 Spring Security/BCrypt；不改固定演示密码；不换技术栈；图表不引入新图表库。新增依赖谨慎；`spring-boot-starter-test` 已在 `ad-platform/backend/pom.xml`（test scope），阶段三测试不新增依赖。
 7. **接口只增不减**：新增查询参数保持兼容（分页接口约定：**不传 `page` 返回全量 List；传 `page` 返回 `{content,total,page,size}`**）；新增 JPA 列用 `ddl-auto: update`，seed/backfill 只填空值不覆盖已有数据；不要 `docker compose down -v` 清库。
-8. **阶段验收节奏**：用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」。**当前阶段二已完成，等待验收**；未获用户确认前不要开始阶段三，也不要在回复里说阶段二已通过。用户报 bug 先修再请其继续验收。完整计划见 `PHASE3_PLAN.md` §3–4、§11。
+8. **阶段验收节奏**：用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」。**当前阶段三已完成并本地验证，等待验收**；未获用户确认前不要开始超范围改动，也不要在回复里说阶段三已通过。用户报 bug 先修再请其继续验收。完整计划与记录见 `PHASE3_PLAN.md` §3–4、§11–§12。
 
 ---
 
@@ -122,6 +122,7 @@ node scripts/sync-frontend-shared.mjs
 
 | 提交 | 内容 |
 |---|---|
+| 阶段三 | 17 个 H2 自动化测试、四站构建与浏览器主链回归、README/交接文档更新；新闻 390px 分类胶囊溢出修复（提交号见 `PHASE3_PLAN.md §12`） |
 | `f97f070` | 阶段二验收反馈：电商顶栏移除「消费者/商家」切换；首页 Hero 压缩为紧凑横幅（桌面 168px / 移动 127px，装饰卡缩为两张小卡） |
 | `f37be72` | 阶段二验收反馈：电商前端换风格为「清新现代生活方式商城」（薄荷冷白 + 翡翠绿 + 暖橙、白色轻盈顶栏、大圆角胶囊、绿色渐变 Hero/登录页）；商家表格补 `scroll.x` 防 390 溢出；仅 `ecommerce` 作用域 |
 | `df4a3e7` | 阶段二验收反馈：修复计费方式 CPC/CPM 切换无选中反馈（保留 Segmented thumb 动画并改为下划线样式） |
@@ -157,13 +158,13 @@ node scripts/sync-frontend-shared.mjs
 
 ### 3.3 待办与已知限制（接手第一件事看这里）
 
-1. **等用户验收阶段二**。阶段一与阶段二代码均已完成并推送。用户已报的 bug 都修了。不要未经确认就继续阶段三。若用户又反馈，先按「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」处理，并记到 `PHASE3_PLAN.md`。
-2. **阶段三（待开始）**：`PHASE3_PLAN.md §4` 是范围——`ad-platform/backend/src/test` 写 H2 集成测试（计费幂等/并发/预算/CPM、token 三分支、签名篡改/过期/未知 key、报表归属）；四前端 build + `mvn test/package` + compose config；更新 `README.md` 旧说法（整页登录门、各站独立登录、签名已强制）与文档；端到端回归（四站浏览器主链、console error 0、390 无横向溢出）。不要提前做，先等阶段二验收。
+1. **等用户验收阶段三**。阶段一、二、三代码均已完成并推送；阶段三 17 个自动化测试与浏览器回归全部通过。若用户又反馈，先按「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」处理，并记到 `PHASE3_PLAN.md §12`。
+2. **阶段三已完成项（勿回退）**：`ad-platform/backend/src/test` 四个测试类共 17 例（计费 6、签名工具 3、报表归属 3、签名过滤器/身份 5）；四前端 build、四后端 package、compose config；浏览器主链、console error 0、390px 无横向溢出；README/PHASE3_PLAN/本文件已更新。补 MockMvc 签名测试必须用 `.queryParam()`（`.param()` 不写 query string，过滤器验签会失败）；共享 CSS 改动必须跑 `node scripts/sync-frontend-shared.mjs`。
 3. **阶段二已完成项（勿回退）**：`BillingService` 必填/APPROVED/MEDIA/预算截断/事务锁+唯一约束；四站 `ApiSigner`+`CrossSiteClient` query 签名与 ±5min；平台 `SignatureFilter` 仅保护 4 个服务端接口并查 `MemberRepository`；`browse/serve` 无效 token 401；`ReportController` 按 `mediaMemberId` 过滤（§9.4）。
 4. **线上部署未执行**：公网仍是早期版本。且见 §7.2：升级时必须做一次性时间+归属迁移；阶段二签名协议要求四个后端同时更新。
-5. **文档未完全更新**（阶段三收尾）：`README.md` 仍写旧「顶部演示用户 U001」和「跨站一律 HMAC 签名已生效」旧说明；阶段三再更新 README 与全部旧说法。`PHASE3_PLAN.md` 已记录阶段二（§11）；`AGENT_HANDOFF.md` 已同步阶段二状态。
+5. **文档已更新**：`README.md` 已改为整页登录门 / 进详情自动上报 / 签名与时间窗说明；`PHASE3_PLAN.md §12` 记录阶段三证据；`AGENT_HANDOFF.md` 已同步阶段三状态。不要再改回「顶部演示用户 U001」旧说法。
 6. **上传素材持久化**：`/uploads` 在电商容器内 `/app/uploads`，`docker-compose.yml` 没有给它 volume，容器重建会丢（现有测试上传仅存在于当前容器）；若需要持久化，后续可加卷，但要留意不破坏部署；本轮没做。
-7. **完整 Docker build 未验证最新代码**：一直是 npm build（阶段一）/ 仅 mvn package（阶段二前端未改）+ jar 注入；`docker compose config --quiet` 可过。首次完整 build 注意网络慢；若 `docker compose up -d` 会把当前新 jar 覆盖回旧镜像，四个后端都要重新注入。
+7. **完整 Docker build 未验证最新代码**：仍以 `npm run build` + `mvn -DskipTests package` + jar 注入为主；阶段三共享 CSS 改动已同步、新闻前端已重建并注入新闻容器。`docker compose config --quiet` 可过；`docker compose up -d` 会把当前新 jar 覆盖回旧镜像，四个后端都要重新注入。
 8. **`README` 之外的旧说法**：`PLAN.md` 的 R10 广告位管理未实现（只有 seed + GET 列表 + slotId 传递），已在第三轮明确推迟；不要当成阶段一已完成项。
 
 ### 3.4 用户验收反馈与已做修复（不要回退）
@@ -382,15 +383,15 @@ done
 ### 8.1 接手后第一步（只读核验，不自动改代码）
 
 1. 执行 `git status --porcelain=v1 && git log -5 --oneline && git branch --show-current`；确认分支是 `main`、工作树干净、并以实际提交为准更新交接状态。
-2. 读取 `PHASE3_PLAN.md` 的 §0–4、§7、§11 和本文件的 §3.3、§3.4、§6、§7.2；不要只看文件名或提交摘要。
+2. 读取 `PHASE3_PLAN.md` 的 §0–4、§7、§11–§12 和本文件的 §3.3、§3.4、§6、§7.2；不要只看文件名或提交摘要。
 3. 执行 `docker compose ps`；确认四应用、四数据库、Nginx 共 9 容器中应用与数据库是否运行；先核验，不要重建容器。
 4. 核验四站入口：`/shop/`、`/platform/`、`/news/`、`/feed/` 或 `8081/8082/8083/8084` HTTP 200；确认共享前端副本一致。
-5. 在没有收到明确阶段验收指令前，只做只读核验、复现用户反馈或修复已明确的验收问题；不要开始阶段三、不要部署线上、不要清库、不要迁移时间、不要重建旧镜像。
+5. 在没有收到明确阶段验收指令前，只做只读核验、复现用户反馈或修复已明确的验收问题；不要开始下一阶段或超范围改动、不要部署线上、不要清库、不要迁移时间、不要重建旧镜像。
 
 ### 8.2 阶段推进规则
 
-- **当前状态是阶段二等待用户验收**。如果用户说“阶段二通过”或明确要求继续阶段三，再按 `PHASE3_PLAN.md §4` 开始阶段三（H2 自动化测试、回归、README/文档更新）。阶段三完成后仍需再等验收。
-- 用户反馈阶段二问题：复现并保存证据 → 定位根因 → 小范围修复 → 真实 HTTP/CDP 验证 → 更新本文件与 `PHASE3_PLAN.md` → 提交并 push → 请用户再次验收该反馈。
+- **当前状态是阶段三等待用户验收**。如果用户说“阶段三通过”或明确要求下一阶段，先确认新阶段范围再动手；阶段三已按 `PHASE3_PLAN.md §4` 完成（H2 自动化测试、回归、README/文档更新）。
+- 用户反馈阶段三问题：复现并保存证据 → 定位根因 → 小范围修复 → 真实 HTTP/CDP 验证 → 更新本文件与 `PHASE3_PLAN.md` → 提交并 push → 请用户再次验收该反馈。
 - 不要把提交、文档、运行状态、线上部署混为同一含义；只有用户回贴线上验证结果后才能标记线上已部署/已验收。
 
 ### 8.3 修改执行清单
@@ -407,7 +408,7 @@ done
 
 - 禁止 `docker compose down -v`、删除数据库卷、清库或为好看重置测试数据。
 - 禁止重复执行本地时间 +8h、重复执行媒体归属回填或重复迁移已迁移字段。
-- 禁止在未获用户阶段验收前开始阶段三，禁止把“本地验证通过”说成“用户验收通过”。
-- 禁止用 `docker compose up -d` 或完整 build 随意覆盖正在运行的阶段二 jar 注入状态；先确认目标镜像包含当前提交。
+- 禁止在未获用户阶段验收前开始下一阶段或超范围改动，禁止把“本地验证通过”说成“用户验收通过”。
+- 禁止用 `docker compose up -d` 或完整 build 随意覆盖正在运行的 jar 注入状态；先确认目标镜像包含当前提交。
 - 禁止修改固定演示账号密码、合并四库、引入新安全框架/队列/图表库、改动前端 `base:'./'` 或破坏跨站签名协议。
 - 禁止回退已记录验收修复（§3.4、§11.5–§11.9）；修复新问题时保留原行为并做回归。
