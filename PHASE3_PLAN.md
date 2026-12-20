@@ -316,6 +316,7 @@
   - 重新下载并替换 120 张 Pexels 本地照片；电商数码 8 张覆盖手机/笔记本/耳机/手表/相机/平板/键盘/音箱，图书 8 张为不同阅读场景；新闻/信息流各栏目同样按主体差异重选。
   - 电商 `ProductList` 保持挂载，详情显示时仅 `display:none` 隐藏列表，返回后页码/筛选状态不重置。
 - 验证：三站前端 `npm run build`、三个后端 `mvn -DskipTests package` 均通过；jar 注入并重启 `ad-system-ecommerce-1` / `ad-system-news-media-1` / `ad-system-feed-media-1`；接口复核三站各 500 条，电商每类 8 张新图、新闻 6 栏目各 8 张、信息流 6 主题各 8 张；120 张图片 HTTP 200，文件哈希每类 8/8 唯一、无跨目录重复。CDP 实测：从第 2 页进入图书详情后点击「返回精选」，分页仍为 `2 / 42`，商品列表未重置；图书分类首屏 4 张图片明显不同；console error 0。
+- 本轮提交：`5379eb2`（`git push origin main` 已完成）。
 - 线上仍未部署；按用户服务器流程 `bash ~/deploy-update.sh` 执行后再回贴验收结果。
 
 ## 附：答题框可直接使用的题目和内容简介
