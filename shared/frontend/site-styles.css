@@ -1029,3 +1029,48 @@ body[data-site="feed"] .feed-ad-cta {
   body[data-site="feed"] .feed-ad-image { height: 150px; }
   body[data-site="feed"] .feed-ad-foot { align-items: flex-start; flex-direction: column; gap: 6px; }
 }
+
+/* =====================================================================
+   信息流社区发现页：双列瀑布流，区别于新闻门户的双栏列表
+   ===================================================================== */
+body[data-site="feed"] .site-content.feed-page { max-width: 1120px; }
+body[data-site="feed"] .feed-discover { width: 100%; }
+body[data-site="feed"] .feed-discover-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px;
+}
+body[data-site="feed"] .feed-discover-head .feed-intro { margin-bottom: 0; }
+body[data-site="feed"] .feed-sort .ant-segmented-item-label { padding: 0 14px; }
+body[data-site="feed"] .feed-trend-strip {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin-bottom: 18px; padding: 10px 12px; border: 1px solid var(--line);
+  border-radius: 14px; background: rgba(255, 255, 255, .72);
+}
+body[data-site="feed"] .feed-trend-label {
+  flex: none; font-family: var(--font-mono); font-size: 9px;
+  letter-spacing: .16em; color: var(--brand);
+}
+body[data-site="feed"] .feed-trend-strip button {
+  padding: 5px 10px; border: 0; border-radius: 999px;
+  background: #f1f3fb; color: #6b7590; font-size: 11px; cursor: pointer;
+}
+body[data-site="feed"] .feed-trend-strip button:hover { color: var(--brand); }
+body[data-site="feed"] .feed-trend-strip button.is-active {
+  background: linear-gradient(120deg, #6d5efc, #a35df2); color: #fff;
+}
+body[data-site="feed"] .feed-masonry { columns: 2; column-gap: 18px; }
+body[data-site="feed"] .feed-masonry > * {
+  display: inline-block; width: 100%; margin-bottom: 18px;
+  break-inside: avoid; break-inside: avoid-page;
+}
+body[data-site="feed"] .feed-masonry > .feed-ad { column-span: all; }
+
+@media (max-width: 900px) {
+  body[data-site="feed"] .feed-masonry { columns: 1; }
+}
+@media (max-width: 768px) {
+  body[data-site="feed"] .feed-discover-head { align-items: flex-start; flex-direction: column; gap: 8px; }
+  body[data-site="feed"] .feed-trend-strip {
+    margin-left: -8px; margin-right: -8px; padding: 9px 8px; border-radius: 0;
+  }
+  body[data-site="feed"] .feed-masonry > * { margin-bottom: 14px; }
+}

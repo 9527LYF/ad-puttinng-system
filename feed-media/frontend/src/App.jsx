@@ -155,6 +155,7 @@ export default function App() {
   const [tags, setTags] = useState(['全部'])
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(5)
+  const [sortMode, setSortMode] = useState('latest')
   const { token, me, checking, acceptSession, logout } = useIdentitySession('feed_token')
   const effectiveUid = me ? me.uid : ''
 
@@ -177,7 +178,9 @@ export default function App() {
   useEffect(() => { load() }, [q, tag, page, size])
 
   const resetPage = (setter) => (value) => { setter(value); setPage(0) }
-  const authors = [...new Set(contents.map(c => c.author || '微光用户').filter(Boolean))].slice(0, 5)
+  const displayContents = sortMode === 'hot'
+    ? [...contents].sort((a, b) => (b.likes || 0) - (a.likes || 0))
+    : contents
   if (checking) return <IdentityLoginLoading site="feed" />
   if (!me) return <IdentityLoginPage site="feed" onSuccess={acceptSession} />
 
@@ -194,76 +197,60 @@ export default function App() {
         </div>
       </Header>
       <Content className="site-content feed-page">
-        <div className="feed-page-grid">
-          <main className="feed-main-column">
-            <div className="feed-intro"><span className="dot" /><Text type="secondary">为你推荐</Text></div>
-            <div className="feed-stories" aria-label="热门话题">
-              {tags.filter(t => t !== '全部').slice(0, 6).map((t, i) => (
-                <button type="button" key={t} className={`feed-story ${tag === t ? 'is-active' : ''}`}
-                  onClick={() => resetPage(setTag)(t)}>
-                  <span className={`feed-story-ring feed-story-ring-${i % 3}`}><span>{t.slice(0, 1)}</span></span>
-                  <small>{t}</small>
-                </button>
-              ))}
-            </div>
-            <div className="feed-filters">
-              <Input placeholder="搜索动态 / 作者 / 话题" value={q} onChange={e => resetPage(setQ)(e.target.value)} allowClear style={{ width: 240 }} />
-              <Segmented className="feed-tag-filter" value={tag} onChange={resetPage(setTag)} options={tags} />
-            </div>
+        <div className="feed-discover">
+          <div className="feed-discover-head">
+            <div className="feed-intro"><span className="dot" /><Text type="secondary">发现同频的日常</Text></div>
+            <Segmented className="feed-sort" value={sortMode} onChange={setSortMode}
+              options={[{ label: '最新', value: 'latest' }, { label: '热门', value: 'hot' }]} />
+          </div>
+          <div className="feed-stories" aria-label="热门话题">
+            {tags.filter(t => t !== '全部').slice(0, 6).map((t, i) => (
+              <button type="button" key={t} className={`feed-story ${tag === t ? 'is-active' : ''}`}
+                onClick={() => resetPage(setTag)(t)}>
+                <span className={`feed-story-ring feed-story-ring-${i % 3}`}><span>{t.slice(0, 1)}</span></span>
+                <small>{t}</small>
+              </button>
+            ))}
+          </div>
+          <div className="feed-filters">
+            <Input placeholder="搜索动态 / 作者 / 话题" value={q} onChange={e => resetPage(setQ)(e.target.value)} allowClear style={{ width: 240 }} />
+            <Segmented className="feed-tag-filter" value={tag} onChange={resetPage(setTag)} options={tags} />
+          </div>
+          <div className="feed-trend-strip" aria-label="热门话题标签">
+            <span className="feed-trend-label">TRENDING</span>
+            {tags.filter(t => t !== '全部').slice(0, 10).map(t => (
+              <button type="button" key={t} className={tag === t ? 'is-active' : ''}
+                onClick={() => resetPage(setTag)(t)}>#{t}</button>
+            ))}
+          </div>
 
-            {error ? <ErrorState message={error} onRetry={load} />
-              : loading ? (
-                <div className="feed-skeleton">
-                  {Array.from({ length: 3 }).map((_, i) => <Card key={i} style={{ marginBottom: 12 }}><Skeleton active avatar paragraph={{ rows: 3 }} /></Card>)}
-                </div>
-              )
-              : contents.length === 0 ? <Empty description="暂无动态，试试放宽筛选" />
-              : (
-                <>
-                  {contents.map((item, idx) => (
+          {error ? <ErrorState message={error} onRetry={load} />
+            : loading ? (
+              <div className="feed-skeleton">
+                {Array.from({ length: 3 }).map((_, i) => <Card key={i} style={{ marginBottom: 12 }}><Skeleton active avatar paragraph={{ rows: 3 }} /></Card>)}
+              </div>
+            )
+            : displayContents.length === 0 ? <Empty description="暂无动态，试试放宽筛选" />
+            : (
+              <>
+                <div className="feed-masonry">
+                  {displayContents.map((item, idx) => (
                     <React.Fragment key={item.id}>
                       <PostCard item={item} />
                       {idx === 0 && <AdCard uid={effectiveUid} token={token} />}
                     </React.Fragment>
                   ))}
-                  <div className="feed-pagination">
-                    <Text type="secondary">共 {total} 条动态</Text>
-                    <Select value={size} onChange={v => { setSize(v); setPage(0) }} style={{ width: 110 }}
-                      options={[{ value: 5, label: '5 / 页' }, { value: 10, label: '10 / 页' }, { value: 20, label: '20 / 页' }]} />
-                    <Button disabled={page <= 0} onClick={() => setPage(p => p - 1)}>上一页</Button>
-                    <Text>{page + 1} / {Math.max(1, Math.ceil(total / size))}</Text>
-                    <Button disabled={(page + 1) * size >= total} onClick={() => setPage(p => p + 1)}>下一页</Button>
-                  </div>
-                </>
-              )}
-          </main>
-
-          <aside className="feed-sidebar">
-            <Card className="feed-side-card" title="热门话题" size="small">
-              <div className="feed-topic-cloud">
-                {tags.filter(t => t !== '全部').slice(0, 12).map(t => (
-                  <button type="button" key={t} className={tag === t ? 'is-active' : ''}
-                    onClick={() => resetPage(setTag)(t)}>#{t}</button>
-                ))}
-              </div>
-            </Card>
-            <Card className="feed-side-card" title="正在关注" size="small">
-              <ul className="feed-author-list">
-                {authors.map(a => (
-                  <li key={a} role="button" tabIndex={0}
-                    onClick={() => resetPage(setQ)(a)}
-                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); resetPage(setQ)(a) } }}>
-                    <Avatar size={28} className="feed-side-avatar">{a.slice(0, 1)}</Avatar>
-                    <span>{a}</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-            <Card className="feed-side-card feed-community-card" title="微光社区" size="small">
-              <p>在这里，日常发现也值得被认真分享。搜索作者或话题，找到和你同频的人。</p>
-              <div className="feed-community-meta">WEIGUANG · DAILY</div>
-            </Card>
-          </aside>
+                </div>
+                <div className="feed-pagination">
+                  <Text type="secondary">共 {total} 条动态</Text>
+                  <Select value={size} onChange={v => { setSize(v); setPage(0) }} style={{ width: 110 }}
+                    options={[{ value: 5, label: '5 / 页' }, { value: 10, label: '10 / 页' }, { value: 20, label: '20 / 页' }]} />
+                  <Button disabled={page <= 0} onClick={() => setPage(p => p - 1)}>上一页</Button>
+                  <Text>{page + 1} / {Math.max(1, Math.ceil(total / size))}</Text>
+                  <Button disabled={(page + 1) * size >= total} onClick={() => setPage(p => p + 1)}>下一页</Button>
+                </div>
+              </>
+            )}
         </div>
       </Content>
     </Layout>
