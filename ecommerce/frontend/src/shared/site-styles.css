@@ -672,3 +672,210 @@ body[data-site="feed"] .fd-post-people span:last-child { background: #f0f2fb; co
   .idp-card h2 { font-size: 26px; }
   .idp-tabs { margin-bottom: 16px; }
 }
+
+/* =====================================================================
+   阶段四视觉打磨：三站首屏层级、卡片质感与窄屏细节
+   追加在文件末尾，确保覆盖早期通用规则的窄屏表现。
+   ===================================================================== */
+
+/* ---------------- 电商：真实图片首屏 + 精选专题 ---------------- */
+body[data-site="ecommerce"] .shop-hero {
+  min-height: 184px; padding: 26px 30px;
+}
+body[data-site="ecommerce"] .shop-hero-title {
+  font-size: clamp(28px, 2.6vw, 38px) !important; line-height: 1.12 !important;
+}
+body[data-site="ecommerce"] .shop-hero-desc { font-size: 13px; max-width: 620px; }
+body[data-site="ecommerce"] .shop-hero-gallery {
+  position: relative; z-index: 1; width: 230px; height: 128px; min-width: 0;
+}
+body[data-site="ecommerce"] .shop-hero-photo {
+  position: absolute; overflow: hidden; border: 2px solid rgba(255, 255, 255, .72);
+  background: rgba(255, 255, 255, .12); box-shadow: 0 18px 28px -18px rgba(0, 0, 0, .5);
+}
+body[data-site="ecommerce"] .shop-hero-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+body[data-site="ecommerce"] .shop-hero-photo-main {
+  width: 126px; height: 112px; left: 0; top: 4px; border-radius: 16px; transform: rotate(-3deg);
+}
+body[data-site="ecommerce"] .shop-hero-photo-side {
+  width: 92px; height: 72px; right: 0; top: 0; border-radius: 14px; transform: rotate(4deg);
+}
+body[data-site="ecommerce"] .shop-hero-photo-tiny {
+  width: 74px; height: 56px; right: 16px; bottom: 0; border-radius: 12px; transform: rotate(-5deg);
+}
+body[data-site="ecommerce"] .shop-hero-gallery-label {
+  position: absolute; left: 84px; bottom: 0; display: flex; flex-direction: column; gap: 2px;
+  padding: 5px 9px; border-radius: 10px; background: rgba(6, 42, 31, .58);
+  border: 1px solid rgba(255, 255, 255, .18); backdrop-filter: blur(6px);
+}
+body[data-site="ecommerce"] .shop-hero-gallery-label b {
+  font-family: var(--font-mono); font-size: 8px; letter-spacing: .14em; color: #ffd08a;
+}
+body[data-site="ecommerce"] .shop-hero-gallery-label span { font-size: 10px; color: #f2fff9; }
+
+body[data-site="ecommerce"] .shop-curation {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px;
+}
+body[data-site="ecommerce"] .shop-curation-item {
+  position: relative; display: flex; align-items: center; gap: 12px; min-width: 0;
+  padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+  box-shadow: var(--shadow-sm); overflow: hidden;
+  transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+}
+body[data-site="ecommerce"] .shop-curation-item:hover {
+  transform: translateY(-2px); border-color: #bfe0d1; box-shadow: var(--shadow-md);
+}
+body[data-site="ecommerce"] .shop-curation-item img {
+  width: 74px; height: 60px; flex: none; object-fit: cover; border-radius: 11px;
+}
+body[data-site="ecommerce"] .shop-curation-copy { min-width: 0; }
+body[data-site="ecommerce"] .shop-curation-copy span {
+  display: block; font-family: var(--font-mono); font-size: 9px; letter-spacing: .12em; color: var(--accent);
+}
+body[data-site="ecommerce"] .shop-curation-copy b {
+  display: block; margin-top: 4px; font-size: 13px; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body[data-site="ecommerce"] .shop-curation-copy small {
+  display: block; margin-top: 2px; font-size: 10.5px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+body[data-site="ecommerce"] .product-cover::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 34%;
+  background: linear-gradient(transparent, rgba(5, 45, 32, .16)); pointer-events: none;
+}
+body[data-site="ecommerce"] .product-index { z-index: 1; }
+body[data-site="ecommerce"] .product-price small {
+  margin-right: 2px; font-size: 12px; font-weight: 700; letter-spacing: 0;
+}
+body[data-site="ecommerce"] .shop-card-cta {
+  background: linear-gradient(135deg, #fff1e6, #ffe1cb); color: #b9380b;
+}
+body[data-site="ecommerce"] .detail-price small { margin-right: 4px; font-size: 16px; letter-spacing: 0; }
+body[data-site="ecommerce"] .shop-detail-actions .ant-btn-primary {
+  border: 0; background: linear-gradient(135deg, #0f8a5f, #12a878);
+  box-shadow: 0 14px 24px -14px rgba(15, 138, 95, .7);
+}
+
+/* ---------------- 新闻：报纸版心、头条与栏目导航 ---------------- */
+body[data-site="news"] .news-masthead { position: relative; padding-top: 14px; }
+body[data-site="news"] .news-masthead::before,
+body[data-site="news"] .news-masthead::after {
+  content: ''; position: absolute; left: 0; right: 0; height: 1px; background: var(--ink);
+}
+body[data-site="news"] .news-masthead::before { top: 0; }
+body[data-site="news"] .news-masthead::after { bottom: 0; }
+body[data-site="news"] .news-masthead-kicker {
+  margin-bottom: 6px; font-family: var(--font-mono); font-size: 9px;
+  letter-spacing: .24em; color: var(--muted); text-transform: uppercase;
+}
+body[data-site="news"] .news-section-nav {
+  display: flex; align-items: stretch; gap: 0; margin: 0 0 18px;
+  border-bottom: 1px solid var(--ink); overflow-x: auto; scrollbar-width: none;
+}
+body[data-site="news"] .news-section-nav::-webkit-scrollbar { display: none; }
+body[data-site="news"] .news-section-nav button {
+  position: relative; flex: none; border: 0; background: transparent;
+  padding: 8px 14px; font-family: var(--font-serif); font-size: 13px;
+  color: var(--muted); cursor: pointer; white-space: nowrap;
+}
+body[data-site="news"] .news-section-nav button:hover { color: var(--ink); }
+body[data-site="news"] .news-section-nav button.is-active { color: var(--brand); font-weight: 700; }
+body[data-site="news"] .news-section-nav button.is-active::after {
+  content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 3px; background: var(--brand);
+}
+body[data-site="news"] .news-item-lead .news-item-row { padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+body[data-site="news"] .news-item-lead .news-item-cover { width: 260px; height: 168px; }
+body[data-site="news"] .news-item-lead .news-title { font-size: 26px !important; line-height: 1.28 !important; }
+body[data-site="news"] .news-lead-flag {
+  display: inline-block; margin-right: 8px; padding: 2px 6px; background: var(--brand); color: #fff;
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .12em; vertical-align: 3px;
+}
+body[data-site="news"] .news-ad {
+  border-left: 3px solid var(--brand) !important; background: #f2efe6 !important;
+}
+body[data-site="news"] .news-detail-modal .ant-modal-content {
+  background: #fffefa; border-top: 4px double var(--ink);
+  box-shadow: 8px 8px 0 rgba(26, 26, 26, .06);
+}
+body[data-site="news"] .news-detail-modal .ant-modal-body { padding: 28px 32px; }
+
+/* ---------------- 信息流：故事入口与卡片互动 ---------------- */
+body[data-site="feed"] .feed-intro { margin-bottom: 12px; }
+body[data-site="feed"] .feed-stories {
+  display: flex; align-items: flex-start; gap: 14px; margin-bottom: 16px;
+  padding: 2px 0; overflow-x: auto; scrollbar-width: none;
+}
+body[data-site="feed"] .feed-stories::-webkit-scrollbar { display: none; }
+body[data-site="feed"] .feed-story {
+  flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+}
+body[data-site="feed"] .feed-story-ring {
+  width: 52px; height: 52px; padding: 3px; display: grid; place-items: center;
+  border-radius: 50%; background: linear-gradient(135deg, #6d5efc, #ec4899);
+  transition: box-shadow .2s ease, transform .2s ease;
+}
+body[data-site="feed"] .feed-story-ring-1 { background: linear-gradient(135deg, #49b6e8, #6d5efc); }
+body[data-site="feed"] .feed-story-ring-2 { background: linear-gradient(135deg, #f59e0b, #ec4899); }
+body[data-site="feed"] .feed-story-ring span {
+  width: 100%; height: 100%; display: grid; place-items: center; border-radius: 50%;
+  background: #fff; color: var(--brand); font-size: 14px; font-weight: 700;
+}
+body[data-site="feed"] .feed-story:hover .feed-story-ring { transform: translateY(-2px); }
+body[data-site="feed"] .feed-story.is-active .feed-story-ring { box-shadow: 0 0 0 3px rgba(109, 94, 252, .16); }
+body[data-site="feed"] .feed-story.is-active small { color: var(--brand); font-weight: 700; }
+body[data-site="feed"] .feed-story small {
+  max-width: 60px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body[data-site="feed"] .feed-card {
+  border-radius: 22px !important; padding: 18px 18px 8px;
+}
+body[data-site="feed"] .feed-card .ant-card-body { padding: 0; }
+body[data-site="feed"] .feed-card .ant-card-meta-detail { min-width: 0; }
+body[data-site="feed"] .feed-card .ant-avatar { box-shadow: 0 0 0 3px rgba(109, 94, 252, .10); }
+body[data-site="feed"] .feed-cover {
+  aspect-ratio: 16 / 10; height: auto; max-height: 260px; border-radius: 16px;
+}
+body[data-site="feed"] .feed-body { font-size: 14.5px; }
+body[data-site="feed"] .feed-actions .ant-btn { border-radius: 999px; padding: 0 12px; }
+body[data-site="feed"] .feed-actions .ant-btn:hover { color: var(--brand); background: var(--brand-soft); }
+body[data-site="feed"] .feed-ad {
+  position: relative; overflow: hidden; border-radius: 22px !important; padding: 16px 18px;
+}
+body[data-site="feed"] .feed-ad::before {
+  content: ''; position: absolute; left: 0; top: 16px; bottom: 16px; width: 3px;
+  border-radius: 0 3px 3px 0; background: linear-gradient(#6d5efc, #ec4899);
+}
+body[data-site="feed"] .feed-ad-image { height: 150px; border-radius: 14px; }
+body[data-site="feed"] .feed-filters .ant-input-affix-wrapper { border-radius: 999px; }
+body[data-site="feed"] .feed-pagination { margin-top: 24px; }
+
+/* ---------------- 打磨后的响应式兜底 ---------------- */
+@media (max-width: 900px) {
+  body[data-site="ecommerce"] .shop-hero-gallery { display: none; }
+}
+@media (max-width: 768px) {
+  body[data-site="ecommerce"] .shop-hero { min-height: 0; padding: 16px; }
+  body[data-site="ecommerce"] .shop-curation { grid-template-columns: 1fr; gap: 8px; margin-bottom: 14px; }
+  body[data-site="ecommerce"] .shop-curation-item img { width: 64px; height: 54px; }
+  body[data-site="ecommerce"] .shop-grid { width: auto !important; margin-left: 0 !important; margin-right: 0 !important; }
+
+  body[data-site="news"] .news-masthead h1 { font-size: 30px; letter-spacing: .08em; }
+  body[data-site="news"] .news-section-nav { margin-left: -8px; margin-right: -8px; padding: 0 8px; }
+  body[data-site="news"] .news-item-lead .news-item-row { flex-direction: column; }
+  body[data-site="news"] .news-item-lead .news-item-cover { width: 100%; height: 180px; }
+  body[data-site="news"] .news-item-lead .news-title { font-size: 22px !important; }
+  body[data-site="news"] .news-detail-modal .ant-modal-body { padding: 20px 18px; }
+
+  body[data-site="feed"] .feed-stories { margin-left: -8px; margin-right: -8px; padding: 0 8px; }
+  body[data-site="feed"] .feed-card { border-radius: 18px !important; padding: 14px 14px 6px; }
+  body[data-site="feed"] .feed-cover { max-height: 220px; }
+  body[data-site="feed"] .feed-actions .ant-btn { padding: 0 6px; font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-site="ecommerce"] .shop-curation-item,
+  body[data-site="ecommerce"] .product-card,
+  body[data-site="feed"] .feed-story-ring { transition: none; }
+}

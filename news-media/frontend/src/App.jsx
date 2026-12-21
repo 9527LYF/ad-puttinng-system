@@ -100,7 +100,7 @@ function AdBanner({ uid, token }) {
 function NewsItem({ item, index, onOpen }) {
   const [coverBroken, setCoverBroken] = useState(false)
   return (
-    <List.Item className="news-item">
+    <List.Item className={`news-item ${index === 0 ? 'news-item-lead' : ''}`}>
       <div className="news-item-row" role="button" tabIndex={0}
         aria-label={`阅读全文：${item.title}`}
         onClick={() => onOpen(item)}
@@ -111,7 +111,9 @@ function NewsItem({ item, index, onOpen }) {
             : <div className="news-cover-fallback">{item.source || '本刊'}</div>}
         </div>
         <div className="news-item-body">
-          <div className="news-title" style={{ fontSize: 21, lineHeight: 1.4 }}>{item.title}</div>
+          <div className="news-title" style={{ fontSize: 21, lineHeight: 1.4 }}>
+            {index === 0 && <span className="news-lead-flag">头条</span>}{item.title}
+          </div>
           <Paragraph type="secondary" ellipsis={{ rows: 2 }} style={{ margin: '8px 0' }}>{item.summary}</Paragraph>
           <Space size={8} wrap className="news-meta">
             <Text type="secondary" className="news-mono">NO.{String(index + 1).padStart(2, '0')}</Text>
@@ -181,8 +183,17 @@ export default function App() {
       <Content className="site-content">
         <>
           <div className="news-masthead">
+            <div className="news-masthead-kicker">Independent · Curated · Daily</div>
             <h1>THE DAILY BRIEF</h1>
             <div className="news-dateline"><span>{today}</span><span>第 01 版 · 今日要闻</span></div>
+          </div>
+          <div className="news-section-nav" role="tablist" aria-label="新闻栏目">
+            <button type="button" className={category === '全部' ? 'is-active' : ''}
+              onClick={() => resetPage(setCategory)('全部')}>首页</button>
+            {categories.filter(c => c !== '全部').slice(0, 6).map(c => (
+              <button type="button" key={c} className={category === c ? 'is-active' : ''}
+                onClick={() => resetPage(setCategory)(c)}>{c}</button>
+            ))}
           </div>
           <AdBanner uid={effectiveUid} token={token} />
           <Divider orientation="left" plain style={{ fontFamily: 'var(--font-serif)', fontSize: 20, marginTop: 28 }}>今日要闻</Divider>

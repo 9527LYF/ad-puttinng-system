@@ -187,6 +187,15 @@ export default function App() {
       <Content className="site-content">
         <>
           <div className="feed-intro"><span className="dot" /><Text type="secondary">为你推荐</Text></div>
+          <div className="feed-stories" aria-label="热门话题">
+            {tags.filter(t => t !== '全部').slice(0, 6).map((t, i) => (
+              <button type="button" key={t} className={`feed-story ${tag === t ? 'is-active' : ''}`}
+                onClick={() => resetPage(setTag)(t)}>
+                <span className={`feed-story-ring feed-story-ring-${i % 3}`}><span>{t.slice(0, 1)}</span></span>
+                <small>{t}</small>
+              </button>
+            ))}
+          </div>
           <div className="feed-filters">
             <Input placeholder="搜索动态 / 作者 / 话题" value={q} onChange={e => resetPage(setQ)(e.target.value)} allowClear style={{ width: 240 }} />
             <Segmented className="feed-tag-filter" value={tag} onChange={resetPage(setTag)} options={tags} />

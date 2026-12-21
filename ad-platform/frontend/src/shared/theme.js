@@ -179,10 +179,116 @@ const ecommerceTheme = (b) => ({
   },
 })
 
+// 新闻：报纸编辑风 —— 纸白、深灰、经典红、衬线标题与硬边控件。
+const newsTheme = (b) => ({
+  token: {
+    colorPrimary: b.color,
+    colorPrimaryHover: '#811717',
+    colorPrimaryActive: '#681212',
+    colorInfo: b.color,
+    colorLink: b.color,
+    colorLinkHover: '#811717',
+    colorSuccess: '#3f6212',
+    colorWarning: '#a16207',
+    colorError: '#9b1c1c',
+    colorBgBase: '#fffefa',
+    colorBgLayout: b.bg,
+    colorBgContainer: b.surface,
+    colorText: b.ink,
+    colorTextSecondary: b.muted,
+    colorTextTertiary: '#7a756b',
+    colorBorder: '#c9c4b8',
+    colorBorderSecondary: b.line,
+    fontFamily: "Georgia, 'Times New Roman', 'Songti SC', 'SimSun', serif",
+    borderRadius: 2,
+    borderRadiusLG: 2,
+    borderRadiusSM: 0,
+    controlHeight: 36,
+    fontSize: 14,
+    boxShadow: 'none',
+    boxShadowSecondary: '8px 8px 0 rgba(26, 26, 26, .06)',
+  },
+  components: {
+    Layout: { bodyBg: b.bg, headerBg: b.headerBg, headerColor: '#fbfaf6' },
+    Card: { borderRadiusLG: 2, colorBgContainer: b.surface },
+    Button: { controlHeight: 34, borderRadius: 2, primaryShadow: 'none', defaultShadow: 'none' },
+    Input: { borderRadius: 0, activeShadow: 'none', hoverBorderColor: '#8a8375', activeBorderColor: b.color },
+    InputNumber: { borderRadius: 0, activeShadow: 'none', hoverBorderColor: '#8a8375', activeBorderColor: b.color },
+    Select: { borderRadius: 0, optionSelectedBg: '#f0ece2', optionSelectedColor: b.color },
+    Segmented: {
+      trackBg: '#efece3', itemSelectedBg: '#fffefa',
+      itemSelectedColor: b.color, itemColor: b.muted, trackPadding: 2,
+    },
+    Modal: { contentBg: '#fffefa', headerBg: '#fffefa', borderRadiusLG: 0 },
+    Tag: { borderRadiusSM: 0 },
+    Pagination: { itemActiveBg: '#f0ece2' },
+    Empty: { colorTextDescription: '#817b70' },
+    Dropdown: { colorBgElevated: '#fffefa' },
+  },
+})
+
+// 信息流：柔和社交风 —— 浅灰蓝底、圆润卡片、靛紫到粉色的渐变点缀。
+const feedTheme = (b) => ({
+  token: {
+    colorPrimary: b.color,
+    colorPrimaryHover: '#5a4bea',
+    colorPrimaryActive: '#493cd0',
+    colorInfo: b.color,
+    colorLink: b.color,
+    colorLinkHover: '#a35df2',
+    colorSuccess: '#16a34a',
+    colorWarning: '#d97706',
+    colorError: '#e11d74',
+    colorBgBase: '#ffffff',
+    colorBgLayout: b.bg,
+    colorBgContainer: b.surface,
+    colorText: b.ink,
+    colorTextSecondary: b.muted,
+    colorTextTertiary: '#96a0b5',
+    colorBorder: '#e3e8f2',
+    colorBorderSecondary: b.line,
+    borderRadius: 16,
+    borderRadiusLG: 20,
+    borderRadiusSM: 999,
+    controlHeight: 36,
+    fontSize: 14,
+    boxShadow: '0 16px 40px -24px rgba(78, 63, 180, .35)',
+    boxShadowSecondary: '0 24px 60px -28px rgba(78, 63, 180, .42)',
+  },
+  components: {
+    Layout: { bodyBg: b.bg, headerBg: b.headerBg, headerColor: b.ink },
+    Card: { borderRadiusLG: 20, colorBgContainer: b.surface },
+    Button: {
+      controlHeight: 36, borderRadius: 999,
+      primaryShadow: '0 12px 22px -12px rgba(109, 94, 252, .65)', defaultShadow: 'none',
+    },
+    Input: {
+      borderRadius: 999, activeShadow: '0 0 0 3px rgba(109, 94, 252, .12)',
+      hoverBorderColor: '#cfc9ff', activeBorderColor: b.color,
+    },
+    InputNumber: {
+      borderRadius: 999, activeShadow: '0 0 0 3px rgba(109, 94, 252, .12)',
+      hoverBorderColor: '#cfc9ff', activeBorderColor: b.color,
+    },
+    Select: { borderRadius: 999, optionSelectedBg: '#f0edff', optionSelectedColor: b.color },
+    Segmented: {
+      trackBg: '#e9ecf6', itemSelectedBg: '#ffffff',
+      itemSelectedColor: b.color, itemColor: b.muted, trackPadding: 3,
+    },
+    Modal: { contentBg: '#ffffff', headerBg: '#ffffff', borderRadiusLG: 22 },
+    Tag: { borderRadiusSM: 999 },
+    Pagination: { itemActiveBg: '#eeebff' },
+    Empty: { colorTextDescription: '#8b96ad' },
+    Dropdown: { colorBgElevated: '#ffffff' },
+  },
+})
+
 export const themeFor = (site) => {
   const b = brand[site] || brand.platform
   if (site === 'platform') return platformTheme(b)
   if (site === 'ecommerce') return ecommerceTheme(b)
+  if (site === 'news') return newsTheme(b)
+  if (site === 'feed') return feedTheme(b)
   return lightThemeFor(site, b)
 }
 

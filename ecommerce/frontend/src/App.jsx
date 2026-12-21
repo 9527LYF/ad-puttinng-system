@@ -90,10 +90,33 @@ function ProductList({ onBrowse }) {
             <span>正品保障</span><span>品质精选</span><span>兴趣推荐</span>
           </div>
         </div>
-        <div className="shop-hero-art" aria-hidden="true">
-          <div className="shop-art-card shop-art-card-a"><span>FRESH</span><b>今日精选</b></div>
-          <div className="shop-art-card shop-art-card-b"><span>TRENDING</span><b>人气好物</b></div>
+        <div className="shop-hero-gallery" aria-hidden="true">
+          <div className="shop-hero-photo shop-hero-photo-main"><img src="/products/real/gadget-01.jpg" alt="" /></div>
+          <div className="shop-hero-photo shop-hero-photo-side"><img src="/products/real/home-02.jpg" alt="" /></div>
+          <div className="shop-hero-photo shop-hero-photo-tiny"><img src="/products/real/food-03.jpg" alt="" /></div>
+          <div className="shop-hero-gallery-label"><b>FRESH FINDS</b><span>本周精选</span></div>
         </div>
+      </section>
+
+      <section className="shop-curation" aria-label="本周专题">
+        <article className="shop-curation-item">
+          <img src="/products/real/home-01.jpg" alt="" />
+          <div className="shop-curation-copy">
+            <span>01 / LIVING</span><b>让家更有呼吸感</b><small>家居 · 收纳 · 质感日常</small>
+          </div>
+        </article>
+        <article className="shop-curation-item">
+          <img src="/products/real/gadget-04.jpg" alt="" />
+          <div className="shop-curation-copy">
+            <span>02 / TECH</span><b>随身数码灵感</b><small>效率 · 影像 · 移动生活</small>
+          </div>
+        </article>
+        <article className="shop-curation-item">
+          <img src="/products/real/outdoor-03.jpg" alt="" />
+          <div className="shop-curation-copy">
+            <span>03 / OUTDOOR</span><b>去户外透口气</b><small>出行 · 露营 · 轻装出发</small>
+          </div>
+        </article>
       </section>
 
       <section className="shop-toolbar" aria-label="商品筛选">
@@ -139,7 +162,7 @@ function ProductList({ onBrowse }) {
                       {p.brand || '精选好物'}{p.sales != null ? ` · 已售 ${p.sales}` : ''}
                     </div>
                     <div className="shop-card-bottom">
-                      <div className="product-price">¥{Number(p.price).toLocaleString()}</div>
+                      <div className="product-price"><small>¥</small>{Number(p.price).toLocaleString()}</div>
                       <span className="shop-card-cta">查看详情 →</span>
                     </div>
                   </Card>
@@ -187,7 +210,7 @@ function ProductDetail({ product, uid, token, onBack }) {
         <div className="shop-detail-info">
           <div className="shop-kicker">ITEM · {String(product.id).padStart(3, '0')}</div>
           <Title level={2} className="shop-detail-title">{product.name}</Title>
-          <div className="detail-price">¥{Number(product.price).toLocaleString()}</div>
+          <div className="detail-price"><small>¥</small>{Number(product.price).toLocaleString()}</div>
           <div className="shop-detail-perks"><span>正品保障</span><span>品质精选</span><span>极速发货</span></div>
           <Descriptions className="shop-descriptions" column={1} bordered size="small">
             <Descriptions.Item label="分类">{product.category}</Descriptions.Item>
