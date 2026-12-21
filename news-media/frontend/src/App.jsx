@@ -7,12 +7,16 @@ import axios from 'axios'
 import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading } from './IdentityLogin'
 import { ErrorState } from './shared'
 
-// 直接端口模式（如 :8083）下，上传素材仍由电商后端 :8081 提供；nginx 80 路径/子域名模式保持相对路径
+// 直接端口模式（如 :8083）下，上传素材与商品实拍图由电商后端 :8081 提供；nginx 80 路径/子域名模式保持相对路径
 const mediaAssetUrl = (v) => {
-  if (typeof v !== 'string' || !v.startsWith('/uploads/')) return v
+  if (typeof v !== 'string' || (!v.startsWith('/uploads/') && !v.startsWith('/products/'))) return v
   const { protocol, hostname, port } = window.location
   if (port && port !== '80' && port !== '443') return `${protocol}//${hostname}:8081${v}`
   return v
+}
+const adCreativeUrl = (ad) => {
+  const c = ad?.creativeUrl
+  return c && !c.startsWith('data:') ? mediaAssetUrl(c) : 'covers/real/tech-01.jpg'
 }
 
 const { Header, Content } = Layout
@@ -84,14 +88,20 @@ function AdBanner({ uid, token }) {
       aria-label={`广告：${ad.title}`}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAdClick() } }}>
       <div className="news-ad-inner">
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <Text className="news-ad-label">广告 · SPONSORED</Text>
+        <div className="news-ad-copy">
+          <div className="news-ad-top">
+            <Text className="news-ad-label">广告 · SPONSORED</Text>
+            <Text type="secondary" className="news-ad-sponsor">精选商城 · 官方旗舰店</Text>
+          </div>
           <div className="news-title" style={{ fontSize: 18, margin: '4px 0' }}>{ad.title}</div>
           <Paragraph type="secondary" style={{ fontSize: 12, margin: 0 }}>{ad.matchReason}</Paragraph>
+          <span className="news-ad-cta">立即选购 →</span>
         </div>
-        {ad.creativeUrl && !imgBroken
-            ? <img alt={ad.title} src={mediaAssetUrl(ad.creativeUrl)} className="news-ad-img" onError={() => setImgBroken(true)} />
-          : <div className="news-ad-img news-ad-img-fallback">商业资讯</div>}
+        <div className="news-ad-media">
+          {!imgBroken
+            ? <img alt={ad.title} src={adCreativeUrl(ad)} className="news-ad-img" onError={() => setImgBroken(true)} />
+            : <div className="news-ad-img news-ad-img-fallback">商业资讯</div>}
+        </div>
       </div>
     </Card>
   )
@@ -165,6 +175,8 @@ export default function App() {
 
   const resetPage = (setter) => (value) => { setter(value); setPage(0) }
   const today = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
+  const hotList = contents.slice(0, 5)
+  const editorPick = contents[0]
   if (checking) return <IdentityLoginLoading site="news" />
   if (!me) return <IdentityLoginPage site="news" onSuccess={acceptSession} />
 
@@ -180,50 +192,85 @@ export default function App() {
           <Button size="small" onClick={logout}>退出</Button>
         </div>
       </Header>
-      <Content className="site-content">
-        <>
-          <div className="news-masthead">
-            <div className="news-masthead-kicker">Independent · Curated · Daily</div>
-            <h1>THE DAILY BRIEF</h1>
-            <div className="news-dateline"><span>{today}</span><span>第 01 版 · 今日要闻</span></div>
-          </div>
-          <div className="news-section-nav" role="tablist" aria-label="新闻栏目">
-            <button type="button" className={category === '全部' ? 'is-active' : ''}
-              onClick={() => resetPage(setCategory)('全部')}>首页</button>
-            {categories.filter(c => c !== '全部').slice(0, 6).map(c => (
-              <button type="button" key={c} className={category === c ? 'is-active' : ''}
-                onClick={() => resetPage(setCategory)(c)}>{c}</button>
-            ))}
-          </div>
-          <AdBanner uid={effectiveUid} token={token} />
-          <Divider orientation="left" plain style={{ fontFamily: 'var(--font-serif)', fontSize: 20, marginTop: 28 }}>今日要闻</Divider>
+      <Content className="site-content news-page">
+        <div className="news-masthead">
+          <div className="news-masthead-kicker">Independent · Curated · Daily</div>
+          <h1>THE DAILY BRIEF</h1>
+          <div className="news-dateline"><span>{today}</span><span>第 01 版 · 今日要闻</span></div>
+        </div>
+        <div className="news-section-nav" role="tablist" aria-label="新闻栏目">
+          <button type="button" className={category === '全部' ? 'is-active' : ''}
+            onClick={() => resetPage(setCategory)('全部')}>首页</button>
+          {categories.filter(c => c !== '全部').slice(0, 6).map(c => (
+            <button type="button" key={c} className={category === c ? 'is-active' : ''}
+              onClick={() => resetPage(setCategory)(c)}>{c}</button>
+          ))}
+        </div>
+        <AdBanner uid={effectiveUid} token={token} />
 
-          <div className="news-filters">
-            <Input placeholder="搜索标题 / 标签 / 作者" value={q} onChange={e => resetPage(setQ)(e.target.value)} allowClear style={{ width: 240 }} />
-            <Segmented value={category} onChange={resetPage(setCategory)} options={categories} />
-          </div>
+        <div className="news-page-grid">
+          <main className="news-main-column">
+            <Divider orientation="left" plain className="news-column-divider">今日要闻</Divider>
+            <div className="news-filters">
+              <Input placeholder="搜索标题 / 标签 / 作者" value={q} onChange={e => resetPage(setQ)(e.target.value)} allowClear style={{ width: 240 }} />
+              <Segmented value={category} onChange={resetPage(setCategory)} options={categories} />
+            </div>
 
-          {error ? <ErrorState message={error} onRetry={load} />
-            : loading ? (
-              <div className="news-skeleton">
-                {Array.from({ length: 3 }).map((_, i) => <Card key={i} style={{ marginBottom: 12 }}><Skeleton active avatar paragraph={{ rows: 3 }} /></Card>)}
-              </div>
-            )
-            : contents.length === 0 ? <Empty description="没有匹配的新闻，试试放宽筛选条件" />
-            : (
-              <>
-                <List dataSource={contents} renderItem={(item, i) => <NewsItem item={item} index={i} onOpen={setDetail} />} />
-                <div className="news-pagination">
-                  <Text type="secondary">共 {total} 篇报道</Text>
-                  <Select value={size} onChange={v => { setSize(v); setPage(0) }} style={{ width: 110 }}
-                    options={[{ value: 5, label: '5 / 页' }, { value: 10, label: '10 / 页' }, { value: 20, label: '20 / 页' }]} />
-                  <Button disabled={page <= 0} onClick={() => setPage(p => p - 1)}>上一版</Button>
-                  <Text>{page + 1} / {Math.max(1, Math.ceil(total / size))}</Text>
-                  <Button disabled={(page + 1) * size >= total} onClick={() => setPage(p => p + 1)}>下一版</Button>
+            {error ? <ErrorState message={error} onRetry={load} />
+              : loading ? (
+                <div className="news-skeleton">
+                  {Array.from({ length: 3 }).map((_, i) => <Card key={i} style={{ marginBottom: 12 }}><Skeleton active avatar paragraph={{ rows: 3 }} /></Card>)}
                 </div>
-              </>
+              )
+              : contents.length === 0 ? <Empty description="没有匹配的新闻，试试放宽筛选条件" />
+              : (
+                <>
+                  <List dataSource={contents} renderItem={(item, i) => <NewsItem item={item} index={i} onOpen={setDetail} />} />
+                  <div className="news-pagination">
+                    <Text type="secondary">共 {total} 篇报道</Text>
+                    <Select value={size} onChange={v => { setSize(v); setPage(0) }} style={{ width: 110 }}
+                      options={[{ value: 5, label: '5 / 页' }, { value: 10, label: '10 / 页' }, { value: 20, label: '20 / 页' }]} />
+                    <Button disabled={page <= 0} onClick={() => setPage(p => p - 1)}>上一版</Button>
+                    <Text>{page + 1} / {Math.max(1, Math.ceil(total / size))}</Text>
+                    <Button disabled={(page + 1) * size >= total} onClick={() => setPage(p => p + 1)}>下一版</Button>
+                  </div>
+                </>
+              )}
+          </main>
+
+          <aside className="news-sidebar">
+            <Card className="news-side-card" title="今日热榜" size="small">
+              <ol className="news-hot-list">
+                {hotList.map((item, i) => (
+                  <li key={item.id} role="button" tabIndex={0}
+                    onClick={() => setDetail(item)}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(item) } }}>
+                    <b>{String(i + 1).padStart(2, '0')}</b><span>{item.title}</span>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+            {editorPick && (
+              <Card className="news-side-card news-editor-pick" title="编辑推荐" size="small">
+                <div className="news-pick-cover">
+                  {editorPick.coverUrl
+                    ? <img src={editorPick.coverUrl} alt="" onError={e => e.currentTarget.classList.add('img-failed')} />
+                    : <span>THE DAILY BRIEF</span>}
+                </div>
+                <b className="news-pick-title" role="button" tabIndex={0}
+                  onClick={() => setDetail(editorPick)}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(editorPick) } }}>
+                  {editorPick.title}
+                </b>
+                <p>{editorPick.summary}</p>
+              </Card>
             )}
-        </>
+            <Card className="news-side-card news-about-card" title="关于本刊" size="small">
+              <p>THE DAILY BRIEF 每日更新，聚焦科技、财经、文化与生活。所有报道均由编辑部整理，广告内容明确标注「赞助」。</p>
+              <div className="news-about-meta">NEWSROOM · 24H DESK</div>
+            </Card>
+          </aside>
+        </div>
       </Content>
 
       <Modal title={null} open={!!detail} onCancel={() => setDetail(null)} footer={null} width={720}

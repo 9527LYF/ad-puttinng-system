@@ -10,8 +10,6 @@ import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 
 @Component
 public class SeedData {
@@ -52,18 +50,27 @@ public class SeedData {
         if (adRepository.count() == 0) {
             adRepository.saveAll(List.of(
                 ad("旗舰手机 Pro 限时特惠", "手机,数码,拍照", "CPC", 1000.0, 2.0,
-                   "data:image/svg+xml;charset=utf-8," + svg("手机特惠", "#1677ff")),
+                   "/products/real/gadget-01.jpg"),
                 ad("轻薄笔记本 开学季", "电脑,数码,办公", "CPM", 800.0, 20.0,
-                   "data:image/svg+xml;charset=utf-8," + svg("笔记本特惠", "#52c41a")),
+                   "/products/real/gadget-02.jpg"),
                 ad("无线耳机 音质之选", "耳机,数码,音乐", "CPC", 600.0, 1.5,
-                   "data:image/svg+xml;charset=utf-8," + svg("耳机特惠", "#722ed1")),
+                   "/products/real/gadget-03.jpg"),
                 ad("手冲咖啡豆 新鲜烘焙", "咖啡,食品,饮品", "CPM", 300.0, 15.0,
-                   "data:image/svg+xml;charset=utf-8," + svg("咖啡特惠", "#fa8c16")),
+                   "/products/real/food-03.jpg"),
                 ad("户外登山包 探险必备", "户外,运动,旅行", "CPC", 500.0, 1.0,
-                   "data:image/svg+xml;charset=utf-8," + svg("户外特惠", "#13c2c2")),
+                   "/products/real/outdoor-03.jpg"),
                 ad("精选好书 文学经典", "文学,图书,阅读", "CPM", 200.0, 10.0,
-                   "data:image/svg+xml;charset=utf-8," + svg("图书特惠", "#eb2f96"))
+                   "/products/real/books-01.jpg")
             ));
+        } else {
+            // 只升级旧的文字 SVG 横幅广告；用户上传的真实素材一律保留，不覆盖。
+            for (Ad existing : adRepository.findAll()) {
+                String url = existing.getCreativeUrl();
+                if (url != null && url.startsWith("data:image/svg+xml")) {
+                    existing.setCreativeUrl(creativeFor(existing.getTitle(), existing.getId()));
+                    adRepository.save(existing);
+                }
+            }
         }
     }
 
@@ -80,11 +87,19 @@ public class SeedData {
         return ad;
     }
 
-    private String svg(String text, String color) {
-        String raw = "<svg xmlns='http://www.w3.org/2000/svg' width='600' height='120'><rect width='100%' height='100%' fill='"
-            + color + "'/><text x='50%' y='55%' fill='white' font-size='36' text-anchor='middle' dominant-baseline='middle'>"
-            + text + "</text></svg>";
-        // data URL 中 # 是片段标识符、< > 空格等也需编码，整体 URL 编码最稳妥；空格用 %20 而非 +
-        return URLEncoder.encode(raw, StandardCharsets.UTF_8).replace("+", "%20");
+    private String creativeFor(String title, Long id) {
+        String t = title == null ? "" : title;
+        if (t.contains("手机")) return "/products/real/gadget-01.jpg";
+        if (t.contains("笔记本") || t.contains("电脑")) return "/products/real/gadget-02.jpg";
+        if (t.contains("耳机")) return "/products/real/gadget-03.jpg";
+        if (t.contains("咖啡") || t.contains("食品")) return "/products/real/food-03.jpg";
+        if (t.contains("户外") || t.contains("登山")) return "/products/real/outdoor-03.jpg";
+        if (t.contains("书") || t.contains("阅读")) return "/products/real/books-01.jpg";
+        String[] all = {
+            "/products/real/gadget-01.jpg", "/products/real/gadget-02.jpg", "/products/real/gadget-03.jpg",
+            "/products/real/food-03.jpg", "/products/real/outdoor-03.jpg", "/products/real/books-01.jpg"
+        };
+        int idx = id == null ? 0 : (int) Math.floorMod(id, all.length);
+        return all[idx];
     }
 }
