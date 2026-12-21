@@ -18,8 +18,15 @@ public class Content {
     private String avatar;
     private String coverUrl;
     private Integer likes;
+    /** 转发数（真实统计；likes 为点赞数） */
+    private Integer shares;
     private Integer comments;
     private LocalDateTime publishedAt;
+    /** 当前请求用户是否已赞 / 已转发（仅展示用，不落库） */
+    @Transient
+    private Boolean likedByMe;
+    @Transient
+    private Boolean sharedByMe;
 
     public Content() {}
 
@@ -56,8 +63,14 @@ public class Content {
     public void setCoverUrl(String coverUrl) { this.coverUrl = coverUrl; }
     public Integer getLikes() { return likes; }
     public void setLikes(Integer likes) { this.likes = likes; }
+    public Integer getShares() { return shares; }
+    public void setShares(Integer shares) { this.shares = shares; }
     public Integer getComments() { return comments; }
     public void setComments(Integer comments) { this.comments = comments; }
     public LocalDateTime getPublishedAt() { return publishedAt; }
     public void setPublishedAt(LocalDateTime publishedAt) { this.publishedAt = publishedAt; }
+    public Boolean getLikedByMe() { return likedByMe; }
+    public void setLikedByMe(Boolean likedByMe) { this.likedByMe = likedByMe; }
+    public Boolean getSharedByMe() { return sharedByMe; }
+    public void setSharedByMe(Boolean sharedByMe) { this.sharedByMe = sharedByMe; }
 }

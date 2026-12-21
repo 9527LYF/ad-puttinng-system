@@ -319,6 +319,35 @@
 - 本轮提交：`5379eb2`（`git push origin main` 已完成）。
 - 线上仍未部署；按用户服务器流程 `bash ~/deploy-update.sh` 执行后再回贴验收结果。
 
+### 12.7 阶段三验收反馈：真实互动与阅读计数（2026-12-22）
+
+- **用户反馈**：页面上的转发、评论、赞和新闻阅读数都是种子数据，真实用户操作后这些数据不会变化。
+- **根因**：
+  - 信息流 `PostCard` 的「转发/评论/赞」按钮没有任何 `onClick` 处理，且「转发」错误地显示 `item.likes`；后端没有互动接口、没有互动表，也没有持久化字段区分 `shares`。
+  - 新闻 `views` 只读种子值，打开详情不发任何请求。
+  - 两站 `SeedData.upgradeLegacyGenerated` 的条件 `legacy || cover.startsWith("covers/real/")` 会在每次启动时重写已真实化的行，重置 `likes/comments/publishedAt`（新闻还有 `views`）。
+  - 评论按钮此前显示的是种子伪造评论数，与真实评论明细不一致。
+- **修复**：
+  - **信息流后端**：新增表/实体 `content_like`、`content_share`、`feed_comment` 及对应 Repository；`Content` 新增 `shares` 列（真实转发数）与 `@Transient likedByMe/sharedByMe`；新增 `FeedInteractionService` 与 `PlatformIdentity`（调用平台 `/api/identity/me` 校验登录 token 取得可信 `uid/username`）。`ContentController` 新增：
+    - `POST /api/content/{id}/like`、`POST /api/content/{id}/share`：同一用户可切换，`content_id+uid` 唯一约束防重复；计数在事务内用原子 JPQL 增减（`likes`/`shares`）。
+    - `GET /api/content/{id}/comments`、`POST /api/content/{id}/comments`：评论 1–500 字；`comments` 计数改为等于真实 `feed_comment` 行数（`ContentRepository.setComments` + `FeedCommentRepository.countByContentId`）。
+    - 列表接口接收 `token`，返回当前用户 `likedByMe/sharedByMe`；无效 token 调写接口返回 401，空评论 400。
+  - **信息流前端**：`PostCard` 接入赞/转发切换（加载态、`.is-active` 选中态）、评论弹窗（加载列表、空态、发布评论、toast）；所有操作成功后通过 `patchItem` 更新当前列表；点赞/转发/评论与点赞图标使用真实值。
+  - **新闻**：后端 `ContentRepository.incrementViews`（原子 `views+1`）与 `POST /api/content/{id}/view`（`@Transactional`、平台身份校验、401/404）；前端 `openDetail` 在所有入口（列表、热榜、编辑推荐）打开详情时上报一次，并把最新 `views` 同步回详情与列表。
+  - **种子数据**：两站 `upgradeLegacyGenerated` 改为只在 `legacy` 旧模板行命中时改写，不再每次启动重写 `covers/real/` 真实行（真实计数重启保留）；信息流 `backfill()` 首次给老库补 `shares` 演示基线（10..269），`applyRealPost` 给新行设置 shares 种子、comments 初始 0；新闻 `applyRealArticle` 保留演示 views 初始值。
+  - **本地数据一次性对齐**：`UPDATE content c SET comments = (SELECT count(*)::int FROM feed_comment f WHERE f.content_id = c.id);`（本地只执行一次；线上部署时也需按 §7.2 执行）。
+- **验证（真实 HTTP）**：
+  - 用 `stage1_62n9o / Test123456`（U009）经 `/api/identity/login` 取 token。
+  - 信息流 content 12：点赞 `50→51`，再点回到 `50`；转发 `217→218`；新增评论 id=1（作者 `stage1_62n9o`）；无效 token 401，空评论 400。
+  - 新闻 content 5：`views 800→801→802`；无效 token 401。
+  - 持久化：重启 feed/news 容器后 content 12 仍 `51 赞 / 1 条真实评论 / 218 转发`，`likedByMe/sharedByMe=true`；新闻 5 `views=802`（再次浏览器操作后为 804）保持不变，确认种子不再覆盖真实计数。
+- **验证（真实浏览器，无头 Chrome，新 profile）**：
+  - 微光信息流第 3 张卡（content 14，初始 `108 赞 / 0 评论 / 251 转发`）→ 点「赞」变 `109 赞`（active）；点「转发」变 `252 转发`（active）；点「评论」弹窗初始为空 → 输入并发布 → 弹窗显示 1 条评论、卡片变 `1 评论`、toast「评论已发布」。
+  - 新闻首条打开详情：列表与详情「阅读」均由 `803→804`；控制台 0 error。
+  - 实机截图：`design-proposals/final/stage3-feedback-feed-interaction.png`、`design-proposals/final/stage3-feedback-news-view.png`。
+- **口径说明**：`likes`/`shares` 仍保留演示基线（种子/回填初值），真实点赞/转发在基线上增减并持久化；`comments` 已完全等于真实评论明细条数（现存 500 条演示动态评论起点均为 0，除测试触发的真实评论）。
+- **本地测试残留**：`content 12`（51 赞/1 评论/218 转发）、`content 13`（80 赞/1 评论/235 转发）、`content 14`（109 赞/1 评论/252 转发）；`feed_comment` id 1/2/3 均为 U009 的测试评论；news content 5 `views=804`。均只在本地库，不清库、不重置。
+
 ## 附：答题框可直接使用的题目和内容简介
 
 **题目：多站点广告精准投放生态圈的设计与实现。**

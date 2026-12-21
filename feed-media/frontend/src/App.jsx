@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import {
   Layout, Typography, Card, Avatar, Tag, Space, Skeleton, Empty, Button, Input,
-  Segmented, Select, message, Alert,
+  Segmented, Select, message, Alert, Modal, Divider, Spin,
 } from 'antd'
-import { HeartOutlined, CommentOutlined, RetweetOutlined } from '@ant-design/icons'
+import { HeartOutlined, HeartFilled, CommentOutlined, RetweetOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading } from './IdentityLogin'
 import { ErrorState } from './shared'
@@ -114,8 +114,57 @@ function AdCard({ uid, token }) {
   )
 }
 
-function PostCard({ item }) {
+function PostCard({ item, token, onPatch }) {
   const [coverBroken, setCoverBroken] = useState(false)
+  const [busyLike, setBusyLike] = useState(false)
+  const [busyShare, setBusyShare] = useState(false)
+  const [commentOpen, setCommentOpen] = useState(false)
+  const [commentText, setCommentText] = useState('')
+  const [comments, setComments] = useState([])
+  const [commentLoading, setCommentLoading] = useState(false)
+  const [commentSending, setCommentSending] = useState(false)
+
+  const showAuthError = (e, fallback) => {
+    message.warning(e.response?.data?.error || fallback)
+  }
+  const toggleLike = () => {
+    if (busyLike) return
+    setBusyLike(true)
+    axios.post(`api/content/${item.id}/like`, { token })
+      .then(r => onPatch(item.id, { likes: r.data.likes, likedByMe: r.data.liked }))
+      .catch(e => showAuthError(e, '点赞失败，请稍后重试'))
+      .finally(() => setBusyLike(false))
+  }
+  const toggleShare = () => {
+    if (busyShare) return
+    setBusyShare(true)
+    axios.post(`api/content/${item.id}/share`, { token })
+      .then(r => onPatch(item.id, { shares: r.data.shares, sharedByMe: r.data.shared }))
+      .catch(e => showAuthError(e, '转发失败，请稍后重试'))
+      .finally(() => setBusyShare(false))
+  }
+  const openComments = () => {
+    setCommentOpen(true)
+    setCommentLoading(true)
+    axios.get(`api/content/${item.id}/comments`)
+      .then(r => setComments(r.data?.comments || []))
+      .catch(() => message.warning('评论加载失败，请稍后重试'))
+      .finally(() => setCommentLoading(false))
+  }
+  const submitComment = () => {
+    const text = commentText.trim()
+    if (!text) { message.info('请输入评论内容'); return }
+    setCommentSending(true)
+    axios.post(`api/content/${item.id}/comments`, { token, body: text })
+      .then(r => {
+        setComments(list => [...list, r.data.comment])
+        onPatch(item.id, { comments: r.data.comments })
+        setCommentText('')
+        message.success('评论已发布')
+      })
+      .catch(e => showAuthError(e, '评论发布失败，请稍后重试'))
+      .finally(() => setCommentSending(false))
+  }
   return (
     <Card className="feed-card" hoverable>
       <Card.Meta
@@ -137,10 +186,38 @@ function PostCard({ item }) {
         }
       />
       <div className="feed-actions">
-        <Button type="text" icon={<RetweetOutlined />}>{item.likes ?? 0} 转发</Button>
-        <Button type="text" icon={<CommentOutlined />}>{item.comments ?? 0} 评论</Button>
-        <Button type="text" icon={<HeartOutlined />}>赞</Button>
+        <Button type="text" icon={<RetweetOutlined />} loading={busyShare}
+          className={item.sharedByMe ? 'is-active' : ''} onClick={toggleShare}>{item.shares ?? 0} 转发</Button>
+        <Button type="text" icon={<CommentOutlined />} onClick={openComments}>{item.comments ?? 0} 评论</Button>
+        <Button type="text" icon={item.likedByMe ? <HeartFilled /> : <HeartOutlined />} loading={busyLike}
+          className={item.likedByMe ? 'is-active' : ''} onClick={toggleLike}>{item.likes ?? 0} 赞</Button>
       </div>
+      <Modal title={`评论 · ${item.title}`} open={commentOpen} onCancel={() => setCommentOpen(false)}
+        footer={null} destroyOnHidden width={520}>
+        <div className="feed-comment-list">
+          {commentLoading ? <div className="feed-comment-loading"><Spin /></div>
+            : comments.length === 0
+              ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有用户评论，来写第一条吧" />
+              : comments.map(cm => (
+                <div key={cm.id} className="feed-comment-item">
+                  <Avatar className="feed-avatar" size={32}>{(cm.username || '微')[0]}</Avatar>
+                  <div className="feed-comment-main">
+                    <div className="feed-comment-head">
+                      <Text strong>{cm.username || '微光用户'}</Text>
+                      <Text type="secondary" className="feed-time">{timeAgo(cm.createdAt)}</Text>
+                    </div>
+                    <div className="feed-comment-body">{cm.body}</div>
+                  </div>
+                </div>
+              ))}
+        </div>
+        <Divider style={{ margin: '14px 0' }} />
+        <Input.TextArea rows={3} maxLength={500} showCount placeholder="说说你的看法…"
+          value={commentText} onChange={e => setCommentText(e.target.value)} />
+        <div className="feed-comment-actions">
+          <Button type="primary" loading={commentSending} onClick={submitComment}>发表评论</Button>
+        </div>
+      </Modal>
     </Card>
   )
 }
@@ -170,14 +247,18 @@ export default function App() {
       q: q || undefined,
       tag: tag === '全部' ? undefined : tag,
       page, size,
+      token: token || undefined,
     } })
       .then(r => { setContents(r.data?.content || []); setTotal(r.data?.total || 0) })
       .catch(() => setError('加载动态失败，请重试'))
       .finally(() => setLoading(false))
   }
-  useEffect(() => { load() }, [q, tag, page, size])
+  useEffect(() => { load() }, [q, tag, page, size, token])
 
   const resetPage = (setter) => (value) => { setter(value); setPage(0) }
+  const patchItem = (id, patch) => {
+    setContents(list => list.map(item => item.id === id ? { ...item, ...patch } : item))
+  }
   const displayContents = sortMode === 'hot'
     ? [...contents].sort((a, b) => (b.likes || 0) - (a.likes || 0))
     : contents
@@ -236,7 +317,7 @@ export default function App() {
                 <div className="feed-masonry">
                   {displayContents.map((item, idx) => (
                     <React.Fragment key={item.id}>
-                      <PostCard item={item} />
+                      <PostCard item={item} token={token} onPatch={patchItem} />
                       {idx === 0 && <AdCard uid={effectiveUid} token={token} />}
                     </React.Fragment>
                   ))}

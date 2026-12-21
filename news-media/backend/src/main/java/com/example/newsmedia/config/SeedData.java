@@ -99,11 +99,10 @@ public class SeedData {
         int idx = 0;
         for (Content c : contentRepository.findAll()) {
             String t = c.getTitle();
-            String cover = c.getCoverUrl();
             boolean legacy = t != null && (t.contains("市场观察：第") || t.contains("的几个新趋势")
                 || t.contains("选购指南 2026 版") || t.contains("正在改变生活")
                 || t.contains("热点回顾") || t.contains("使用体验分享"));
-            if (legacy || (cover != null && cover.startsWith("covers/real/"))) {
+            if (legacy) {
                 applyRealArticle(c, idx++, now);
                 contentRepository.save(c);
             }

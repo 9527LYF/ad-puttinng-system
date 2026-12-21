@@ -1064,6 +1064,16 @@ body[data-site="feed"] .feed-masonry > * {
 }
 body[data-site="feed"] .feed-masonry > .feed-ad { column-span: all; }
 
+/* 真实互动：点赞/转发选中态 + 评论弹窗 */
+body[data-site="feed"] .feed-actions .ant-btn.is-active { color: var(--brand); font-weight: 600; }
+body[data-site="feed"] .feed-comment-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+body[data-site="feed"] .feed-comment-loading { display: flex; justify-content: center; padding: 20px 0; }
+body[data-site="feed"] .feed-comment-item { display: flex; align-items: flex-start; gap: 10px; }
+body[data-site="feed"] .feed-comment-main { flex: 1; min-width: 0; }
+body[data-site="feed"] .feed-comment-head { display: flex; align-items: center; gap: 8px; }
+body[data-site="feed"] .feed-comment-body { margin-top: 3px; color: var(--ink); font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+body[data-site="feed"] .feed-comment-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+
 @media (max-width: 900px) {
   body[data-site="feed"] .feed-masonry { columns: 1; }
 }

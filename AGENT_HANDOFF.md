@@ -1,26 +1,26 @@
 # Agent 接手指南（HANDOFF）
 
-> 最后更新：2026-12-21（Asia/Shanghai）
+> 最后更新：2026-12-22（Asia/Shanghai）
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
-> 当前最新提交：以接手时的 `git log -1` 为准；阶段三提交见 `PHASE3_PLAN.md §12`。
+> 当前最新提交：以接手时的 `git log -1` 为准；阶段三提交及验收反馈修复见 `PHASE3_PLAN.md §12`。
 > 工作目录：`D:\proj\ad-system`（Windows）；交接时工作树应保持干净。
-> **当前状态：第三轮阶段一、阶段二、阶段三均已完成并本地验证；阶段三等待用户验收。另已完成电商 / 信息流 / 新闻三站前端视觉打磨并本地验证，线上服务器仍未部署最新代码，任何新 Agent 接手前先以只读方式核验。**
+> **当前状态：第三轮阶段一、阶段二、阶段三均已完成并本地验证；阶段三等待用户验收。现已修复阶段三验收反馈「真实用户操作后转发/评论/赞/阅读数据不变」：信息流点赞/转发/评论真实持久化，新闻阅读打开即 +1，种子不再重置真实计数（见 §3.2.3 / `PHASE3_PLAN.md §12.7`），本地验证完成，等待用户再次验收。三站前端视觉打磨与线上部署状态见下文，线上服务器仍未部署最新代码，任何新 Agent 接手前先以只读方式核验。**
 >
 > **交接前置条件**：用户明确要求“一个阶段一个阶段执行、每阶段验收一次”。阶段三已完成，未获用户明确“通过/继续下一阶段”前，不要开始超范围改动；用户提出阶段三新问题时，只修该反馈并重新提交、验收。
 
-本文档写给接手的 AI Agent：先读第 0 节、3.3 节、第 6 节与第 8 节；改任何东西前再看对应章节。完整的第三轮计划和验收记录在 `PHASE3_PLAN.md`（尤其 §9–§11）。
+本文档写给接手的 AI Agent：先读第 0 节、3.3 节、第 6 节与第 8 节；改任何东西前再看对应章节。完整的第三轮计划和验收记录在 `PHASE3_PLAN.md`（尤其 §9–§12）。
 
 ---
 
 ## 0. 接手速览（TL;DR）
 
 1. **项目**：模拟「电商商家 → 广告平台 → 媒体网站」三方生态的精准广告投放系统。四站 + 四独立 PostgreSQL + Nginx，Docker Compose 共 9 个容器。
-2. **已完成并推送**：第 1–5 期生产化、消费者三站独立登录页、广告平台「墨线 Focus」改版；**第三轮阶段一**（电商商家登录/商品管理、自动浏览上报、广告位真实 slotId、平台新建投放、上传素材跨站展示）及多轮验收修复；**第三轮阶段二**（计费必填校验/广告状态/媒体 Key/预算截断/事务锁与并发幂等、四站请求签名强制与 ±5 分钟时间窗、无效 token 401、报表归属复验）及验收修复；**第三轮阶段三**（17 个 H2 自动化测试、四站构建、浏览器主链回归、文档更新；顺带修复新闻站 390px 分类胶囊溢出）。详情见 §3 与 `PHASE3_PLAN.md` §9–§12。
-3. **当前阻塞**：用户尚未说阶段三“通过”。用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」，所以**阶段三已完成并本地验证，等待用户验收**；若用户反馈阶段三 bug，先按「复现 → 小修 → 验证 → 提交」处理再请其继续验收。
+2. **已完成并推送**：第 1–5 期生产化、消费者三站独立登录页、广告平台「墨线 Focus」改版；**第三轮阶段一**（电商商家登录/商品管理、自动浏览上报、广告位真实 slotId、平台新建投放、上传素材跨站展示）及多轮验收修复；**第三轮阶段二**（计费必填校验/广告状态/媒体 Key/预算截断/事务锁与并发幂等、四站请求签名强制与 ±5 分钟时间窗、无效 token 401、报表归属复验）及验收修复；**第三轮阶段三**（17 个 H2 自动化测试、四站构建、浏览器主链回归、文档更新；顺带修复新闻站 390px 分类胶囊溢出）；三站前端视觉打磨、真实素材/数据扩容与多栏布局；**阶段三验收反馈**：信息流点赞/转发/评论与新闻阅读真实计数（§3.2.3 / §12.7）。详情见 §3 与 `PHASE3_PLAN.md` §9–§12。
+3. **当前阻塞**：用户尚未说阶段三“通过”。用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」，所以**阶段三已完成并本地验证，等待用户验收**；用户新反馈的「真实互动数据不变」已修复并本地验证（§3.2.3），当前等待用户验收该反馈修复；若用户再反馈 bug，先按「复现 → 小修 → 验证 → 提交」处理再请其继续验收。
 4. **线上服务器尚未部署最新代码**：公网当前仍是早期版本；所有最新提交都只在本地验证。无 SSH 私钥/凭据，部署由用户在服务器执行并回贴结果。**部署新版本时线上旧数据必须做一次性时间迁移与媒体归属回填，见 §7.2；且阶段二改了四站签名协议，四个后端必须一起更新。**
 5. **硬约束不能破**：四站/四库独立、接口只增不减、`base:'./'`、token 决定 uid、localStorage 按站点独立、R1–R13 全保留；固定演示账号 `admin` / `advertiser` / `provider` 仍在（密码 123456），第三轮新增 `merchant` 与 `provider_feed` 同密码。详见 §2。
 6. **改完默认提交并推送**：验证通过后 `git add -A && git commit && git push origin main`；第三轮记录写在 `PHASE3_PLAN.md`（`PHASE2_PLAN.md` 是前两轮记录）。
-7. **本地验证方法**：本地 Docker 完整 `build` 易卡在拉基础镜像；本次都是 `mvn -DskipTests package` → `docker cp jar` → `docker restart`（§4.3）。阶段三改了共享 CSS（新闻筛选胶囊窄屏滚动），已同步、`npm run build` 新闻前端并注入新闻 jar；三站前端视觉打磨后再次同步共享样式、重建三站前端并重新注入三站 jar。当前运行容器**不是完整 docker build 生成的镜像**；`docker compose up -d` 可能回到旧镜像，见 §4.3。
+7. **本地验证方法**：本地 Docker 完整 `build` 易卡在拉基础镜像；本次都是 `mvn -DskipTests package` → `docker cp jar` → `docker restart`（§4.3）。阶段三改了共享 CSS（新闻筛选胶囊窄屏滚动），已同步、`npm run build` 新闻前端并注入新闻 jar；三站前端视觉打磨后再次同步共享样式、重建三站前端并重新注入三站 jar；真实互动反馈再次同步共享 CSS、重建 feed/news 前端并重新注入 feed/news jar。当前运行容器**不是完整 docker build 生成的镜像**；`docker compose up -d` 可能回到旧镜像，见 §4.3。
 8. **浏览器“密码串站”**：四站走 `http://localhost/shop|platform|news|feed` 时同属一个 origin，Chrome 密码管理器共用已保存账号；这不是应用登录态串站。本地请用四端口（`http://localhost:8081/` 电商、`8082` 平台、`8083` 新闻、`8084` 信息流）；详见 §6 第 12 条与 `PHASE3_PLAN.md §10`。
 
 ---
@@ -122,6 +122,7 @@ node scripts/sync-frontend-shared.mjs
 
 | 提交 | 内容 |
 |---|---|
+| 本轮（`HEAD`，见 `git log -1`） | 阶段三验收反馈：信息流点赞/转发/评论真实持久化 + 评论数与真实明细一致；新闻打开详情 `views+1` 并同步列表/详情；种子只升级 legacy 行，不再重置真实计数（见 §3.2.3 / `PHASE3_PLAN.md §12.7`） |
 | `5379eb2` | 用户验收反馈：同类图片按品类轮换 8 张、120 张 Pexels 照片重选；电商详情返回保留分页/筛选状态（见 `PHASE3_PLAN.md §12.6`） |
 | `9f33bf7` | 阶段三：17 个 H2 自动化测试、四站构建与浏览器主链回归、README/交接文档更新；新闻 390px 分类胶囊溢出修复（见 `PHASE3_PLAN.md §12`） |
 | `f97f070` | 阶段二验收反馈：电商顶栏移除「消费者/商家」切换；首页 Hero 压缩为紧凑横幅（桌面 168px / 移动 127px，装饰卡缩为两张小卡） |
@@ -178,15 +179,47 @@ node scripts/sync-frontend-shared.mjs
 - 信息流先扩为 1120px 双栏，后因与新闻门户结构雷同，再次改为独立的社区发现页：去掉右侧栏，改为「最新 / 热门」切换 + 横向 TRENDING 标签条 + 双列瀑布流动态卡；原生广告跨列插入，热门模式按转发数即时排序。与新闻的「主列表 + 右侧栏」门户结构明显区分。
 - 验证：四站 `npm run build`（三站前端）+ 四后端 `mvn -DskipTests package` + 四个 jar 注入均通过；广告 serve 返回真实图片且 HTTP 加载成功；桌面 1440×900 与 390×844 均无页面级横向溢出；console error 0。线上未部署。
 
+### 3.2.3 真实互动与阅读计数（2026-12-22，本地验证）
+
+- **用户反馈**：页面的转发/评论/赞和新闻阅读数只是静态种子，真实用户操作不会变化。
+- **根因**：
+  - `feed-media/frontend/src/App.jsx` 的 `PostCard` 按钮无任何 `onClick`，且「转发」错误显示 `item.likes`；后端无互动表/接口，`Content` 没有 `shares` 字段。
+  - 新闻 `views` 无递增接口，打开详情不发请求。
+  - 两站 `SeedData.upgradeLegacyGenerated` 条件含 `cover.startsWith("covers/real/")`，每次启动都重写已真实化行，会重置 likes/comments/publishedAt（新闻还有 views）。
+  - 评论按钮原显示种子伪造评论数，与真实评论明细不一致。
+- **改动（后端）**：
+  - `feed-media/backend`：新增实体/表 `ContentLike`（`content_like`）、`ContentShare`（`content_share`）、`FeedComment`（`feed_comment`）与对应 Repository；`Content` 新增 `shares` 列与 `@Transient likedByMe/sharedByMe`；新增 `config/PlatformIdentity.java`（经 `CrossSiteClient` 调平台 `/api/identity/me?token=` 取可信 `uid/username`，无效返回 null）。
+  - `FeedInteractionService.java`：`toggleLike` / `toggleShare`（事务内按 `(contentId,uid)` 唯一约束切换，原子 JPQL 增减 `likes/shares`）；`addComment`（1–500 字，保存后 `countByContentId` 并用 `ContentRepository.setComments` 使 `comments` 恒等于真实评论条数）；`comments`、`liked`、`shared` 查询。
+  - `feed-media/.../controller/ContentController.java`：新增 `POST /api/content/{id}/like`、`POST /api/content/{id}/share`、`GET /api/content/{id}/comments`、`POST /api/content/{id}/comments`；列表/详情支持 `token`，返回 `likedByMe/sharedByMe`；写接口无效/缺失 token 401，空评论或过长 400。原 `GET /api/content`（无 page 返回 List）等接口保持兼容。
+  - `news-media/backend`：`ContentRepository.incrementViews`（`@Modifying(clearAutomatically=true)`，JPQL `views+1`）；新增 `config/PlatformIdentity.java`；`ContentController` 新增 `POST /api/content/{id}/view`（`@Transactional`，必须有效平台身份否则 401，内容不存在 404，返回最新 `views`）。
+- **改动（前端）**：
+  - 信息流 `PostCard({ item, token, onPatch })`：赞/转发按钮带 loading、`.is-active` 选中态与切换；评论按钮打开 Modal（加载 `GET comments`、空态、TextArea + 发布评论、toast「评论已发布」）；所有成功响应通过 `patchItem` 更新父列表对应字段；初始列表请求带 `token`，依赖加入 `token` 以在登录后刷新个人状态。
+  - 新闻 `App.jsx`：新增 `openDetail(item)` 统一所有详情入口（列表 `onOpen`、热榜、编辑推荐），打开即 `POST api/content/{id}/view`，成功后同步更新 `detail.views` 与列表中该条 `views`（401 提示重新登录）。
+  - 共享样式 `shared/frontend/site-styles.css` 追加 `body[data-site="feed"]` 作用域的 `.feed-actions .is-active` 与 `.feed-comment*` 样式；已 `node scripts/sync-frontend-shared.mjs` 同步四站副本。
+- **种子与数据**：
+  - 信息流/新闻 `SeedData.upgradeLegacyGenerated` 只对 `legacy` 旧模板行改写，不再每次启动重写 `covers/real/` 行；信息流 `applyRealPost` 增加 `shares` 种子（`8 + (i*13)%260`），`comments` 初始 0；`backfill()` 仅首次对 `shares==null` 补基线（`10 + (id*17+3)%260`）；新闻 `applyRealArticle` 的演示 `views` 保留初始值。
+  - 本地一次性评论对齐（已执行，仅一次）：`UPDATE content c SET comments = (SELECT count(*)::int FROM feed_comment f WHERE f.content_id = c.id);`。现 500 条动态中 3 条有真实评论（12/13/14 各 1 条），其余 0。
+- **验证（真实 HTTP）**：
+  - 身份 `stage1_62n9o / Test123456`（U009）→ `/api/identity/login`；feed 列表带 token 返回 `likedByMe/sharedByMe`。
+  - content 12：likes `50→51→50`（重复点取消）；share `217→218`；comment 新增 id 1；无效 token 401；空评论 400。
+  - news content 5：views `800→801→802`（增量接口 + 事务修复后），无效 token 401。
+  - 重启 feed/news 容器后：content 12 `51 赞/1 评论/218 转发` 与 `likedByMe/sharedByMe=true`、评论列表 1 条、news 5 `views=802` 保持不变——种子不再覆盖真实计数。
+- **验证（真实浏览器/CDP）**：
+  - 无头 Chrome 新 profile 以 U009 登录微光，选第 3 张卡 content 14（初始 `108 赞 / 0 评论 / 251 转发`）：点「赞」→ `109 赞` 且按钮 active；点「转发」→ `252 转发` 且 active；点「评论」弹窗空态 → 输入发布 → 弹窗显示 1 条真实评论、卡片变 `1 评论`、toast「评论已发布」。
+  - 新闻首条打开详情：列表与弹窗「阅读」由 `803→804`；两站 console error 0。
+  - 实机截图：`design-proposals/final/stage3-feedback-feed-interaction.png`、`design-proposals/final/stage3-feedback-news-view.png`。
+- **口径说明**：`likes` / `shares` 保留演示基线（种子或首次回填的初始值），真实点赞/转发在基线上切换增减并持久化；`comments` 已与真实评论明细条数完全一致。不要再次执行评论对齐 SQL 之外的其他数据迁移，也不要重复跑本轮 SQL（重复执行不会错但属多余）。
+- **测试残留（本地库，勿当 bug）**：content 12 `51 赞/1 评论/218 转发`、13 `80 赞/1 评论/235 转发`、14 `109 赞/1 评论/252 转发`；`feed_comment` id 1（12）、2（13）、3（14），均 U009；news content 5 `views=804`；`content_like` / `content_share` 各 3 行（U009）。不清库/不重置。
+
 ### 3.3 待办与已知限制（接手第一件事看这里）
 
-1. **等用户验收阶段三**。阶段一、二、三代码均已完成并推送；阶段三 17 个自动化测试与浏览器回归全部通过。若用户又反馈，先按「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」处理，并记到 `PHASE3_PLAN.md §12`。
+1. **等用户验收阶段三**。阶段一、二、三代码均已完成并推送；阶段三 17 个自动化测试与浏览器回归全部通过；阶段三验收反馈「真实互动计数不变」已按 §3.2.3 修复并本地验证，等待用户再次验收。若用户又反馈，先按「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」处理，并记到 `PHASE3_PLAN.md §12`。
 2. **阶段三已完成项（勿回退）**：`ad-platform/backend/src/test` 四个测试类共 17 例（计费 6、签名工具 3、报表归属 3、签名过滤器/身份 5）；四前端 build、四后端 package、compose config；浏览器主链、console error 0、390px 无横向溢出；README/PHASE3_PLAN/本文件已更新。补 MockMvc 签名测试必须用 `.queryParam()`（`.param()` 不写 query string，过滤器验签会失败）；共享 CSS 改动必须跑 `node scripts/sync-frontend-shared.mjs`。
 3. **阶段二已完成项（勿回退）**：`BillingService` 必填/APPROVED/MEDIA/预算截断/事务锁+唯一约束；四站 `ApiSigner`+`CrossSiteClient` query 签名与 ±5min；平台 `SignatureFilter` 仅保护 4 个服务端接口并查 `MemberRepository`；`browse/serve` 无效 token 401；`ReportController` 按 `mediaMemberId` 过滤（§9.4）。
-4. **线上部署未执行**：公网仍是早期版本。且见 §7.2：升级时必须做一次性时间+归属迁移；阶段二签名协议要求四个后端同时更新。
+4. **线上部署未执行**：公网仍是早期版本。且见 §7.2：升级时必须做一次性时间+归属迁移，并在信息流新表创建后执行一次评论数对齐 SQL；阶段二签名协议要求四个后端同时更新（feed/news 本次也需一起部署，因为它们新增互动/阅读接口与表）。
 5. **文档已更新**：`README.md` 已改为整页登录门 / 进详情自动上报 / 签名与时间窗说明；`PHASE3_PLAN.md §12` 记录阶段三证据；`AGENT_HANDOFF.md` 已同步阶段三状态。不要再改回「顶部演示用户 U001」旧说法。
 6. **上传素材持久化**：`/uploads` 在电商容器内 `/app/uploads`，`docker-compose.yml` 没有给它 volume，容器重建会丢（现有测试上传仅存在于当前容器）；若需要持久化，后续可加卷，但要留意不破坏部署；本轮没做。
-7. **完整 Docker build 未验证最新代码**：仍以 `npm run build` + `mvn -DskipTests package` + jar 注入为主；阶段三共享 CSS 改动已同步、新闻前端已重建并注入新闻容器。`docker compose config --quiet` 可过；`docker compose up -d` 会把当前新 jar 覆盖回旧镜像，四个后端都要重新注入。
+7. **完整 Docker build 未验证最新代码**：仍以 `npm run build` + `mvn -DskipTests package` + jar 注入为主；阶段三共享 CSS 与真实互动样式已同步、feed/news 前端已重建并注入对应容器。`docker compose config --quiet` 可过；`docker compose up -d` 会把当前新 jar 覆盖回旧镜像，四个后端都要重新注入。
 8. **`README` 之外的旧说法**：`PLAN.md` 的 R10 广告位管理未实现（只有 seed + GET 列表 + slotId 传递），已在第三轮明确推迟；不要当成阶段一已完成项。
 
 ### 3.4 用户验收反馈与已做修复（不要回退）
@@ -205,6 +238,7 @@ node scripts/sync-frontend-shared.mjs
 | 商城顶栏「消费者 / 商家」切换多余 | 顶栏 Segmented 允许直接切换身份；商城以消费者为主，商家入口可由登录页承担 | `f97f070`：移除顶栏切换及 `.shop-header .ant-segmented` 样式；保留登录页「我是商家」入口与商家登录页「我是消费者」链接；CDP 验证退出/进入两向流程（§11.9） |
 | 首页绿色 Hero 太大、喧宾夺主 | 原 Hero padding 42×46、标题最大 52px、196px 装饰卡，整体约 300px 高 | `f97f070`：Hero 压缩（桌面 168px / 390 移动 127px），标题 clamp 24–30px、说明 12.5px、胶囊缩小、装饰卡缩为两张小卡，移动端隐藏权益与装饰；商品列表回到首屏主体（§11.9） |
 | 同类商品/文章图片看起来还是同一个，电商详情返回回到首页 | 种子里品类下标与图片下标都取 `i % 8`，同一品类永远只用同一张 `xxx-08.jpg`；详情渲染时 `ProductList` 被卸载 | 三站种子改为「同一品类第几件」循环取 8 张图；120 张 Pexels 照片按主体差异重选；`ecommerce/frontend/src/App.jsx` 保留列表挂载、详情只隐藏；CDP 实测第 2 页进详情返回仍 `2 / 42`，console error 0（§12.6） |
+| 真实用户操作转发/评论/赞/阅读，数据不变 | 信息流按钮无 onClick、转发显示 `likes`、无互动表/接口；新闻无阅读上报；种子每次启动重写真实化行；评论数是伪造种子值 | 本轮：`content_like/content_share/feed_comment` 表 + 点赞/转发/评论接口、评论弹窗；`POST /api/content/{id}/view` 阅读 +1 并同步两条 UI；种子只升级 legacy 行；评论数=真实明细数（§3.2.3 / §12.7） |
 
 ---
 
@@ -320,8 +354,8 @@ done
   - **`POST /products`、`PUT /products/{id}`、`DELETE /products/{id}`**：要求 `X-Token`=商家 token（平台 `merchant` 的 token）；无/无效 401；字段 `name/category/price/tags/brand/description/sales/imageUrl`
   - `POST /browse`（会自动上报，token→uid；body `{uid,productId,token}`）、`GET /browse/history?uid&page&size`
   - `POST /ads/upload`（multipart `file`，5MB，图片类型白名单）、`POST /ads`、`GET /ads?page&size&status`、`GET /ads/report`
-- **新闻** `http://localhost/news/api`：`GET /content?q&category&page&size`、`GET /content/categories`、`GET /slots`、`GET /ads/serve?uid|token&slotId`、`POST /events/impression|click`
-- **信息流** `http://localhost/feed/api`：`GET /content?q&tag&page&size`、`GET /content/tags`、`GET /slots`、`GET /ads/serve?uid|token&slotId`、`POST /events/impression|click`
+- **新闻** `http://localhost/news/api`：`GET /content?q&category&page&size`、`GET /content/categories`、`GET /content/{id}`、`GET /slots`、`GET /ads/serve?uid|token&slotId`、`POST /events/impression|click`；**真实阅读** `POST /content/{id}/view`（body `{token}`；须有效平台身份，401/404，返回 `{views}`，`views+1` 持久化）
+- **信息流** `http://localhost/feed/api`：`GET /content?q&tag&page&size&token`（带 token 时返回 `likedByMe/sharedByMe`；无 `page` 仍返回全量 List）、`GET /content/tags`、`GET /content/{id}?token`、`GET /content/{id}/comments`、`GET /slots`、`GET /ads/serve?uid|token&slotId`、`POST /events/impression|click`；**真实互动** `POST /content/{id}/like`（body `{token}` → `{liked, likes}`）、`POST /content/{id}/share`（body `{token}` → `{shared, shares}`）、`POST /content/{id}/comments`（body `{token, body}` → `{comment, comments}`；空/超长 400，无效 token 401）
 - 演示账号（密码均 `123456`）：
   - 平台：`admin`（管理员）、`advertiser`（投放商，member1）、`provider`（新闻头条媒体主，member2）、`provider_feed`（微光信息流媒体主，member3）、`merchant`（电商商家，ADVERTISER，member1；**请从电商站「商家登录」使用**）。
   - 消费者：注册即可；测试账号 `stage1_62n9o / Test123456`（U009）、`lpcheck_3k497 / Test123456`（U008 等）。`merchant` 与 `advertiser` 是两个不同 token 的账号，不要互相替代登录。
@@ -334,6 +368,7 @@ done
 - **兴趣匹配与广告投放**：`ad-platform/backend/.../service/AdServeService.java`。按用户兴趣标签与广告 `targetTags` 交集权重求和，得分最高胜出；无匹配回退通用广告；`matchReason` 如 `兴趣标签: 数码` 或 `兴趣标签: 通用`。改权重/兴趣立即影响投放。管理员改权重写 `interest_audits`。`AdServeController` 第三轮强制 `slotId` 非空（400），记录 `AdRequestLog.slotId`；广告位目前仅此程度（没有按 slot 差异化投放/CRUD）。
 - **计费现状（阶段二已加固）**：`BillingService` 要求 `adId/slotId/requestId` 必填，`X-Api-Key` 必须对应 `MEDIA` 类型会员，广告必须 `APPROVED`，预算 ≤0 返回 `BUDGET_EXHAUSTED`；`billingLock` + `TransactionTemplate` 保证查重/写事件/扣费/结算同事务，`impression/click.request_id` 唯一约束兜底捕获并发重复；预算不足时按剩余预算截断，`Settlement.amount` 等于实扣，预算不为负；CPC 每次有效点击扣费，CPM 每累计 1000 次曝光结算一次；结果码 `OK/DUPLICATE/AD_NOT_FOUND/INVALID_REQUEST/AD_NOT_ACTIVE/INVALID_MEDIA/BUDGET_EXHAUSTED`。
 - **媒体归属与报表口径**：`Impression`/`Click` 可空 `mediaMemberId`；历史事件按 slot 回填（news-banner-1→2，feed-card-1→3；无 slot 的 2 条曝光/1 条点击保持 null，只计 admin）。`ReportController.summary`：provider 曝光/点击用 `mediaMemberId` 过滤，settlements 本媒体；admin 全量；advertiser 自身。`timeseries`：provider 同 filter；admin/advertiser 原逻辑。`settlements` 原本就按 provider 的 mediaMemberId 过滤。跨站 HMAC 签名（阶段二）只在四个服务端接口强制；`README.md` 旧说明留待阶段三更新。
+- **内容真实互动（2026-12-22 反馈修复，勿回退）**：`feed-media/backend` 新增 `content_like` / `content_share` / `feed_comment` 表（实体 `ContentLike` / `ContentShare` / `FeedComment` + Repository），`Content` 新增 `shares` 列与 `@Transient likedByMe/sharedByMe`；`FeedInteractionService` 处理点赞/转发切换（按 `(contentId, uid)` 唯一约束 + `@Modifying` 原子 JPQL 增减 `likes/shares`，清 persistence context 后重新读取）与评论新增（`comments` 用 `FeedCommentRepository.countByContentId` + `ContentRepository.setComments` 保证等于真实评论明细数）；`PlatformIdentity`（feed/news 各自一份）经 `CrossSiteClient` 调平台 `/api/identity/me?token=` 校验消费者 token 得到可信 `uid/username`（列表仅用于标记，写接口无效即 401）。`ContentController` 新增 like/share/comments 端点并兼容原有 list/get。新闻 `ContentRepository.incrementViews` + `ContentController` `POST /content/{id}/view` 必须 `@Transactional`（否则 `TransactionRequiredException` 500，已修）。两站前端：信息流 `PostCard`（赞/转发/评论弹窗，见 `feed-media/frontend/src/App.jsx`）与新闻 `openDetail`（打开即上报并同步详情与列表 views，见 `news-media/frontend/src/App.jsx`）；共享样式追加 `body[data-site="feed"]` 评论弹窗与 active 样式（需同步脚本）。种子 `upgradeLegacyGenerated` 只处理 `legacy` 旧模板行，不再每次启动重写 `covers/real/` 真实行；信息流 `applyRealPost` shares 种子、comments 初始 0，`backfill()` 首次 shares 基线；新闻演示 views 保留初始值。**`likes`/`shares` 保留演示基线，真实操作在基线上增减；`comments` 仅等于 `feed_comment` 实际行数**。
 - **时间**：四个 `*Application.main` 在 SpringApplication.run 前设 `TimeZone.setDefault("Asia/Shanghai")`；实体用 `LocalDateTime.now()`（无时区）。本地旧库已 +8h；容器 OS 时间仍是 UTC（`docker exec date` 会显示 UTC），不要因此以为修复失效；看 DB 新记录或 API 时间。**不要再对本地库做 +8h**。线上旧库部署时需要做一次（§7.2）。
 - **登录与身份**：消费者三站用签名 token（`/identity/login|register`）→ 本站 localStorage token；`useIdentitySession` 调 `/identity/me` 恢复；token 决定 uid。商家在电商 `MerchantLogin` 调平台 `/auth/login` 用 `merchant`，token 存 `shop_merchant_token`；平台 `GET /auth/me` 供恢复；电商商品写接口通过 `ProductController.isMerchant` 调平台 `/auth/me`（要求 role ADVERTISER + memberId=1）。平台用户 token 存 DB，登录轮换。
 - **上传**：电商 `AdvertiserController` 对广告图片做类型白名单（jpg/png/gif/webp/bmp）+ 5MB + 安全文件名 + 友好 413；nginx `client_max_body_size 6m`；上传文件在电商容器 `/app/uploads`（无卷，重建会丢）。`/uploads/**` 由 nginx 在 80 上（子域名与路径两种 server）以及直接端口前端 `mediaAssetUrl` 转发/重写到 8081；Vite dev 有 `/uploads` proxy。广告素材 seed 多数是 data URL，真实上传测试是 `/uploads/1797669565684_7-watch.jpg`。
@@ -356,7 +391,7 @@ done
 10. **时间不要二次迁移**：本地数据库已完成一次 +8h 与 media_member_id 回填；再次运行 UPDATE 会变成 +16h/重复。线上未迁移，§7.2 是给线上用的（需确认线上旧值确为 UTC）。`docker exec date` 仍 UTC 是正常的，因为只设了 JVM 默认时区，没有改容器 OS 时区。
 11. **媒体报表归属**：`provider`（新闻，member2）与 `provider_feed`（微光，member3）的 summary/timeseries/settlements 都按本媒体；`admin` 全部。若改 `ReportController` 别把 provider 过滤改回 `countByAdId`（那是修复前的 bug）。旧数据未归属的 2 条曝光/1 条点击（slotId 为空）只计 admin。
 12. **浏览器密码管理器/Multi-site account isolation**：`/shop/ /platform/ /news/ /feed/` 同 origin(80) → Chrome 密码保存列表会共享；用直接端口 `8081/8082/8083/8084`（已验证四个 origin 的 localStorage 互不可见）或四个 Chrome Profile。Chrome 即使子域名也可能同站共享凭据，别把子域名当严格隔离。端口模式上传广告素材已由 `mediaAssetUrl`（news/feed App）从 `/uploads/` 改指 `:8081`，实测 naturalWidth 700。详见 `PHASE3_PLAN.md §10`。
-13. **测试数据关键值（截至交接）**：消费者 `stage1_62n9o / Test123456`（uid U009）；账号 `merchant / 123456`（ecomm 商家）、`provider_feed / 123456`（微光媒体主）；`provider / 123456` 新闻媒体主；`admin / 123456` 管理员；`advertiser / 123456` 投放商。上传测试文件 `/uploads/1797669565684_7-watch.jpg`（当前电商容器内；重建会没）。阶段二新增多个「阶段二-*」测试广告与测试兴趣标签（见 §3.2）。不要依赖这些数据永远一致，点击/结算是测试残留会增长；不要为清理测试数据而重置本地库。
+13. **测试数据关键值（截至交接）**：消费者 `stage1_62n9o / Test123456`（uid U009）；账号 `merchant / 123456`（ecomm 商家）、`provider_feed / 123456`（微光媒体主）；`provider / 123456` 新闻媒体主；`admin / 123456` 管理员；`advertiser / 123456` 投放商。上传测试文件 `/uploads/1797669565684_7-watch.jpg`（当前电商容器内；重建会没）。阶段二新增多个「阶段二-*」测试广告与测试兴趣标签（见 §3.2）。**阶段三反馈真实互动残留**：feed content 12 `51 赞/1 评论/218 转发`、13 `80 赞/1 评论/235 转发`、14 `109 赞/1 评论/252 转发`；`feed_comment` id 1（12）、2（13）、3（14）均 U009；`content_like`/`content_share` 各 3 行；news content 5 `views=804`（见 §3.2.3）。不要依赖这些数据永远一致，点击/结算是测试残留会增长；不要为清理测试数据而重置本地库。
 
 ---
 
@@ -397,7 +432,12 @@ done
    UPDATE click SET media_member_id = CASE WHEN slot_id='news-banner-1' THEN 2 WHEN slot_id='feed-card-1' THEN 3 ELSE NULL END WHERE media_member_id IS NULL;
    ```
    （旧数据无 slotId 的保持 NULL，只计 admin；这是可接受口径，详见 `PHASE3_PLAN.md §9.4`。）
-3. 迁移完再启平台/其他容器。验证：四站 200、`/api/report/summary` 的 provider=本媒体、admin=全部；新点击 `created_at` ≈ 当前北京时间。若旧库的值不是 UTC（需先确认），不要盲目 +8。行数变化可参考 `PHASE3_PLAN.md §9.2`。
+3. **信息流评论数对齐（新表已建后执行一次）**：新代码启动时 Hibernate 会创建 `content_like` / `content_share` / `feed_comment` 表并加 `content.shares` 列。旧库 `content.comments` 是上一轮的伪造种子数，与真实评论明细不一致；在 `feedmedia` 库执行一次：
+   ```sql
+   UPDATE content c SET comments = (SELECT count(*)::int FROM feed_comment f WHERE f.content_id = c.id);
+   ```
+   （本地已执行；线上新库若全新生成且 comments 初始 0 无需担心；已有旧库必须执行一次。`shares` 首次启动由 `backfill()` 自动补演示基线，`likes`/`shares` 的演示基线保留，之后真实操作持久化。）
+4. 迁移完再启平台/其他容器。验证：四站 200、`/api/report/summary` 的 provider=本媒体、admin=全部；新点击 `created_at` ≈ 当前北京时间；信息流列表带 token 正常、点赞/转发/评论接口 200 并写入数据库，新闻阅读 `POST /content/{id}/view` 递增并重启保持。若旧库的值不是 UTC（需先确认），不要盲目 +8。行数变化可参考 `PHASE3_PLAN.md §9.2`。
 
 ---
 
@@ -413,7 +453,7 @@ done
 
 ### 8.2 阶段推进规则
 
-- **当前状态是阶段三等待用户验收**。如果用户说“阶段三通过”或明确要求下一阶段，先确认新阶段范围再动手；阶段三已按 `PHASE3_PLAN.md §4` 完成（H2 自动化测试、回归、README/文档更新）。
+- **当前状态是阶段三等待用户验收**（阶段三后视觉打磨/数据扩容/素材布局已完成；阶段三反馈「真实用户操作互动与阅读数据不变」已按 §3.2.3 修复并本地验证，等待用户再次验收）。如果用户说“阶段三通过”或明确要求下一阶段，先确认新阶段范围再动手；阶段三已按 `PHASE3_PLAN.md §4` 完成（H2 自动化测试、回归、README/文档更新）。
 - 用户反馈阶段三问题：复现并保存证据 → 定位根因 → 小范围修复 → 真实 HTTP/CDP 验证 → 更新本文件与 `PHASE3_PLAN.md` → 提交并 push → 请用户再次验收该反馈。
 - 不要把提交、文档、运行状态、线上部署混为同一含义；只有用户回贴线上验证结果后才能标记线上已部署/已验收。
 
@@ -434,4 +474,4 @@ done
 - 禁止在未获用户阶段验收前开始下一阶段或超范围改动，禁止把“本地验证通过”说成“用户验收通过”。
 - 禁止用 `docker compose up -d` 或完整 build 随意覆盖正在运行的 jar 注入状态；先确认目标镜像包含当前提交。
 - 禁止修改固定演示账号密码、合并四库、引入新安全框架/队列/图表库、改动前端 `base:'./'` 或破坏跨站签名协议。
-- 禁止回退已记录验收修复（§3.4、§11.5–§11.9）；修复新问题时保留原行为并做回归。
+- 禁止回退已记录验收修复（§3.2.3、§3.4、§11.5–§11.9）；修复新问题时保留原行为并做回归。

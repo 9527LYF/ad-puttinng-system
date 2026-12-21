@@ -75,7 +75,8 @@ public class SeedData {
         // 同一主题内循环使用 8 张不同实拍图，避免所有同类动态复用同一张封面
         c.setCoverUrl("covers/real/" + topic[2] + "-" + String.format("%02d", i / TOPICS.length % 8 + 1) + ".jpg");
         c.setLikes(50 + (i * 29) % 3000);
-        c.setComments(3 + (i * 7) % 200);
+        c.setComments(0);
+        c.setShares(8 + (i * 13) % 260);
         c.setPublishedAt(now.minusMinutes(35 + i * 23));
     }
 
@@ -84,12 +85,11 @@ public class SeedData {
         int idx = 0;
         for (Content c : contentRepository.findAll()) {
             String t = c.getTitle();
-            String cover = c.getCoverUrl();
             boolean legacy = t != null && (t.contains("日常分享 No.") || t.contains("今天想聊聊")
                 || (t.contains("入手") && t.contains("好物，真实体验"))
                 || t.contains("的一点小心得") || (t.contains("周末") && t.contains("打卡"))
                 || t.contains("清单，收藏这一篇够了"));
-            if (legacy || (cover != null && cover.startsWith("covers/real/"))) {
+            if (legacy) {
                 applyRealPost(c, idx++, now);
                 contentRepository.save(c);
             }
@@ -128,6 +128,8 @@ public class SeedData {
             if (c.getCoverUrl() == null || c.getCoverUrl().isBlank()) { c.setCoverUrl(coverFor(c.getTags())); changed = true; }
             if (c.getLikes() == null) { c.setLikes(0); changed = true; }
             if (c.getComments() == null) { c.setComments(0); changed = true; }
+            // 转发数：老库首次补列时给演示基线，之后真实转发会在此基础上累加并持久化
+            if (c.getShares() == null) { c.setShares(10 + (int) ((c.getId() * 17 + 3) % 260)); changed = true; }
             if (c.getPublishedAt() == null) { c.setPublishedAt(now.minusDays(1)); changed = true; }
             if (changed) contentRepository.save(c);
         }

@@ -1,8 +1,10 @@
 package com.example.newsmedia.controller;
 
+import com.example.newsmedia.config.PlatformIdentity;
 import com.example.newsmedia.entity.Content;
 import com.example.newsmedia.repository.ContentRepository;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Comparator;
@@ -14,9 +16,11 @@ import java.util.Map;
 @CrossOrigin(origins = "*")
 public class ContentController {
     private final ContentRepository contentRepository;
+    private final PlatformIdentity platformIdentity;
 
-    public ContentController(ContentRepository contentRepository) {
+    public ContentController(ContentRepository contentRepository, PlatformIdentity platformIdentity) {
         this.contentRepository = contentRepository;
+        this.platformIdentity = platformIdentity;
     }
 
     /**
@@ -70,6 +74,23 @@ public class ContentController {
     @GetMapping("/{id}")
     public Content get(@PathVariable Long id) {
         return contentRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("内容不存在"));
+    }
+
+    /** 真实阅读：每次打开文章详情按平台身份校验后 views +1，计数持久化在 content.views。 */
+    @PostMapping("/{id}/view")
+    @Transactional
+    public ResponseEntity<?> view(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+        String token = body == null || body.get("token") == null ? null : String.valueOf(body.get("token"));
+        if (platformIdentity.verify(token) == null) {
+            return ResponseEntity.status(401).body(Map.of("error", "请先登录"));
+        }
+        if (!contentRepository.existsById(id)) {
+            return ResponseEntity.status(404).body(Map.of("error", "内容不存在"));
+        }
+        contentRepository.incrementViews(id);
+        Content c = contentRepository.findById(id).orElse(null);
+        int views = c == null || c.getViews() == null ? 0 : c.getViews();
+        return ResponseEntity.ok(Map.of("views", views));
     }
 
     private static boolean contains(String value, String needle) {

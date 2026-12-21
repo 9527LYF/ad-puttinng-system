@@ -177,6 +177,21 @@ export default function App() {
   const today = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
   const hotList = contents.slice(0, 5)
   const editorPick = contents[0]
+  // 真实阅读计数：打开详情时按平台登录身份上报一次，并把最新 views 同步回详情与列表
+  const openDetail = (item) => {
+    setDetail(item)
+    if (!item || !token) return
+    axios.post(`api/content/${item.id}/view`, { token })
+      .then(r => {
+        const views = r.data?.views
+        if (typeof views !== 'number') return
+        setDetail(cur => cur && cur.id === item.id ? { ...cur, views } : cur)
+        setContents(list => list.map(c => c.id === item.id ? { ...c, views } : c))
+      })
+      .catch(e => {
+        if (e.response?.status === 401) message.warning('登录已失效，请重新登录后再阅读')
+      })
+  }
   if (checking) return <IdentityLoginLoading site="news" />
   if (!me) return <IdentityLoginPage site="news" onSuccess={acceptSession} />
 
@@ -225,7 +240,7 @@ export default function App() {
               : contents.length === 0 ? <Empty description="没有匹配的新闻，试试放宽筛选条件" />
               : (
                 <>
-                  <List dataSource={contents} renderItem={(item, i) => <NewsItem item={item} index={i} onOpen={setDetail} />} />
+                  <List dataSource={contents} renderItem={(item, i) => <NewsItem item={item} index={i} onOpen={openDetail} />} />
                   <div className="news-pagination">
                     <Text type="secondary">共 {total} 篇报道</Text>
                     <Select value={size} onChange={v => { setSize(v); setPage(0) }} style={{ width: 110 }}
@@ -243,8 +258,8 @@ export default function App() {
               <ol className="news-hot-list">
                 {hotList.map((item, i) => (
                   <li key={item.id} role="button" tabIndex={0}
-                    onClick={() => setDetail(item)}
-                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(item) } }}>
+                    onClick={() => openDetail(item)}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(item) } }}>
                     <b>{String(i + 1).padStart(2, '0')}</b><span>{item.title}</span>
                   </li>
                 ))}
@@ -258,8 +273,8 @@ export default function App() {
                     : <span>THE DAILY BRIEF</span>}
                 </div>
                 <b className="news-pick-title" role="button" tabIndex={0}
-                  onClick={() => setDetail(editorPick)}
-                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(editorPick) } }}>
+                  onClick={() => openDetail(editorPick)}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(editorPick) } }}>
                   {editorPick.title}
                 </b>
                 <p>{editorPick.summary}</p>
