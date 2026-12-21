@@ -173,6 +173,7 @@ node scripts/sync-frontend-shared.mjs
 - 电商图片：Hero 拼贴与专题卡由绝对路径 `/products/real/...` 改为相对路径 `products/real/...`，并加 `onError` 兜底；直接端口与 nginx `/shop/` 路径入口均加载成功。
 - 广告素材：`ad-platform/backend/.../SeedData.java` 把 6 个种子广告从 `data:image/svg+xml` 文字横幅换成 `/products/real/...` 真实商品照；启动时只升级仍为文字 SVG 的旧广告，用户上传的 `/uploads/...` 素材绝不覆盖。DB 实测 12 条广告均已为真实图片路径。
 - 新闻广告卡增加「精选商城 · 官方旗舰店」、真实图片、CTA「立即选购 →」；信息流广告卡增加店铺身份、真实封面、CTA，曝光/点击上报逻辑未改。
+- **nginx 路由修复**：用户反馈新闻广告右侧仍显示「商业资讯」兜底。根因是 nginx 只代理了 `/uploads/`，`/products/real/...` 在本地路径模式落到默认 `location /` 返回纯文本，图片解码失败后触发兜底。`nginx/nginx.conf` 的子域名 server 与本地路径 server 均新增 `location /products/` 回源 `http://ecommerce:8081`；重启 nginx 后 `curl` 返回 `200 image/jpeg`，`localhost/news/` 与 `localhost/feed/` 广告图均 `naturalWidth=900`、无兜底。线上部署需同步更新 nginx 配置。
 - 新闻站从 880px 单列扩为 1240px 门户双栏：左主栏新闻列表，右侧栏「今日热榜 / 编辑推荐 / 关于本刊」，栏目标题与广告横贯全宽。
 - 信息流先扩为 1120px 双栏，后因与新闻门户结构雷同，再次改为独立的社区发现页：去掉右侧栏，改为「最新 / 热门」切换 + 横向 TRENDING 标签条 + 双列瀑布流动态卡；原生广告跨列插入，热门模式按转发数即时排序。与新闻的「主列表 + 右侧栏」门户结构明显区分。
 - 验证：四站 `npm run build`（三站前端）+ 四后端 `mvn -DskipTests package` + 四个 jar 注入均通过；广告 serve 返回真实图片且 HTTP 加载成功；桌面 1440×900 与 390×844 均无页面级横向溢出；console error 0。线上未部署。
