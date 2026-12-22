@@ -23,7 +23,7 @@ import java.util.UUID;
 @CrossOrigin(origins = "*")
 public class ProviderSlotController {
     private static final String DEFAULT_PLACEMENT = "feed-inline";
-    private static final Set<String> PLACEMENTS = Set.of("feed-inline");
+    private static final Set<String> PLACEMENTS = Set.of("feed-inline", "feed-spot");
 
     private final AdSlotRepository slotRepository;
     private final ProviderAuth providerAuth;
@@ -109,7 +109,7 @@ public class ProviderSlotController {
     }
 
     private static ResponseEntity<?> badPlacement() {
-        return ResponseEntity.badRequest().body(Map.of("error", "展示位置无效，可选：feed-inline（信息流原生卡片）"));
+        return ResponseEntity.badRequest().body(Map.of("error", "展示位置无效，可选：feed-inline（信息流原生卡片）/ feed-spot（发现页故事栏右侧小广告位）"));
     }
 
     private static ResponseEntity<?> authError(ProviderAuth.Result auth) {

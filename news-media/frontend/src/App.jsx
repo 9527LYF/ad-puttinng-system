@@ -253,7 +253,6 @@ export default function App() {
           </main>
 
           <aside className="news-sidebar">
-            {rightSlots.map(s => <AdBanner key={s.id} uid={effectiveUid} token={token} slot={s} variant="rail" />)}
             <Card className="news-side-card" title="今日热榜" size="small">
               <ol className="news-hot-list">
                 {hotList.map((item, i) => (
@@ -265,6 +264,7 @@ export default function App() {
                 ))}
               </ol>
             </Card>
+            {rightSlots.map(s => <AdBanner key={s.id} uid={effectiveUid} token={token} slot={s} variant="rail" />)}
             {editorPick && (
               <Card className="news-side-card news-editor-pick" title="编辑推荐" size="small">
                 <div className="news-pick-cover">

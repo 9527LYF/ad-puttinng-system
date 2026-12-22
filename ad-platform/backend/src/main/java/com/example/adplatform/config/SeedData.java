@@ -63,12 +63,20 @@ public class SeedData {
             seeded.setPlacement("feed-inline");
             platformSlotRepository.save(seeded);
         }
+        if (platformSlotRepository.findBySlotKey("feed-spot-1").isEmpty()) {
+            PlatformSlot seeded = new PlatformSlot("feed-spot-1", 3L, "发现页故事栏小广告", "320x120", true);
+            seeded.setPlacement("feed-spot");
+            platformSlotRepository.save(seeded);
+        }
         // 第四阶段验收反馈：为已存在但未绑定版位的 seed 广告位补真实版位（只补 null）
         platformSlotRepository.findBySlotKey("news-banner-1").ifPresent(s -> {
             if (s.getPlacement() == null) { s.setPlacement("home-top"); platformSlotRepository.save(s); }
         });
         platformSlotRepository.findBySlotKey("feed-card-1").ifPresent(s -> {
             if (s.getPlacement() == null) { s.setPlacement("feed-inline"); platformSlotRepository.save(s); }
+        });
+        platformSlotRepository.findBySlotKey("feed-spot-1").ifPresent(s -> {
+            if (s.getPlacement() == null) { s.setPlacement("feed-spot"); platformSlotRepository.save(s); }
         });
         if (adRepository.count() == 0) {
             adRepository.saveAll(List.of(

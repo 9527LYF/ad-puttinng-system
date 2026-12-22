@@ -7,7 +7,7 @@ import { PageHeader, Panel } from '../components/ui'
 import { fmtTime } from '../components/format'
 
 const MEDIA_LABEL = { 2: '新闻头条', 3: '微光信息流' }
-const PLACEMENT_LABEL = { 'home-top': '首页顶部横幅', 'home-right': '首页右栏', 'feed-inline': '信息流原生卡片' }
+const PLACEMENT_LABEL = { 'home-top': '首页顶部横幅', 'home-right': '首页右栏', 'feed-inline': '信息流原生卡片', 'feed-spot': '发现页小广告位' }
 
 /** 管理员只读查看各媒体登记到平台的广告位（媒体主在各媒体站管理自己的广告位） */
 export default function SlotAdmin() {

@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-22　基准提交：`a2c3ff5`  
 > 依据：第三阶段验收通过后的改进建议（用户已批准）  
-> 状态：**阶段 4A 广告位管理闭环已完成并本地验证，两轮验收反馈（图片恢复、编辑迁到广告平台、广告位绑定真实展示位置）均已修复待复验；4B / 4C 待开始**
+> 状态：**阶段 4A 广告位管理闭环已完成并本地验证，三轮验收反馈（图片恢复、编辑迁到广告平台、广告位绑定真实展示位置、降低广告密度/样式多样化/信息流小广告位）均已修复待复验；4B / 4C 待开始**
 
 ## 0. 背景与判断
 
@@ -131,7 +131,7 @@
 
 ## 8. 4A 验证记录（2026-12-22，待用户验收）
 
-> **2026-12-22 首轮验收反馈已修复（以 §8.6 为准）**：用户反馈 ① 全站商品图片消失；② 广告位编辑应在广告平台、不应在媒体网站。已重建并注入当前电商 jar 恢复图片；已移除媒体站媒体主入口/独立登录页，媒体主在广告平台登录并进入「广告位管理」。§8.1–8.3 保留首轮实现记录，其中「媒体站提供媒体主后台」的部分已被 §8.6 取代（媒体后端 provider API 保留，平台前端调用它）。**第二轮反馈（右栏广告位不显示）见 §8.7：广告位现在绑定真实展示位置并在新闻/信息流页面对应位置实际渲染。**
+> **2026-12-22 首轮验收反馈已修复（以 §8.6 为准）**：用户反馈 ① 全站商品图片消失；② 广告位编辑应在广告平台、不应在媒体网站。已重建并注入当前电商 jar 恢复图片；已移除媒体站媒体主入口/独立登录页，媒体主在广告平台登录并进入「广告位管理」。§8.1–8.3 保留首轮实现记录，其中「媒体站提供媒体主后台」的部分已被 §8.6 取代（媒体后端 provider API 保留，平台前端调用它）。**第二轮反馈（右栏广告位不显示）见 §8.7：广告位现在绑定真实展示位置并在新闻/信息流页面对应位置实际渲染。第三轮反馈（右栏下移/紧凑小卡/信息流空白处小广告位）见 §8.8。**
 
 ### 8.1 后端改动
 
@@ -185,6 +185,32 @@
 - 上线注意：4A 仅新增表/列/接口，不改旧接口形状；旧接口只增字段（`AdSlot` 增加 enabled/updatedAt，`serve` 可返回 `reason`）。回滚直接 `git revert <4A提交>`；本地/线上 DB 新表可保留不迁移。
 - 注：上面「消费者页面只选择第一个启用广告位」是 4A 初版行为，已按第二轮反馈改为按 `placement` 版位渲染，见 §8.7。
 
+### 8.6 首轮验收反馈修复（2026-12-22，待用户复验）
+
+#### 8.6.1 反馈一：所有商品图片消失
+
+- **根因（不是代码回退）**：本地 Docker Desktop 引擎失响应后，`docker compose up -d` 于 12:18 左右把容器**按镜像重新创建**（`docker inspect` Created 时间 `2026-12-22T04:18:33Z` = 北京时间 12:18）。nginx 配置是 bind mount 的当前版本，`/products/` 路由正常；但 `ad-system-ecommerce-1` 的 `/app/app.jar` 回到 2026-12-16 的旧镜像 jar（55.7MB，缺 `/products/real/*`），`/shop/products/real/gadget-01.jpg` 等全返回 404 JSON，商品列表接口仍 200，所以界面显示占位色块。
+- **修复**：从当前源码重建 `ecommerce/frontend`（`npm run build`）+ `ecommerce/backend`（`mvn -q -DskipTests package`，62.7MB 当前 jar）→ `docker cp` 注入 `ad-system-ecommerce-1:/app/app.jar` → `docker restart ad-system-ecommerce-1`，等 `/shop/` 200。
+- **验证**：`/shop/products/real/gadget-01.jpg`、`:8081/products/real/gadget-01.jpg`、`/products/real/gadget-01.jpg` 均 200 `image/jpeg` 47036 字节；无头浏览器未登录登录页 `/shop/` 3/3 张图片 `naturalWidth>0`（367/550/800）；以 `stage1_62n9o / Test123456` 登录后商品列表 **18/18 张图片加载成功、0 broken**；`GET /shop/api/products?page=0&size=200` 前 100 条共 48 个不同 `imageUrl` 全部 200 且 `content-type=image/*`（0 失败）；浏览器 console error 0。截图 `design-proposals/final/stage4a-shop-images-restored.png` 已替换为登录后的商品列表。当前电商容器已注入当前源码重建的 jar（`/app/app.jar` 启动时间/大小已更新，`/shop/` 200）。
+- **后续提醒**：`docker compose up -d` 后必须确认 `ad-system-ecommerce-1:/app/app.jar` 是当前 jar（时间/大小与 `ecommerce/backend/target/ecommerce-0.0.1-SNAPSHOT.jar` 一致）；如被旧镜像替换，按上面重建注入。当前四个后端 jar 均已是重建后的最新版本。
+
+#### 8.6.2 反馈二：广告位编辑应在广告平台
+
+- **媒体网站移除媒体主入口/后台**：删除 `shared/frontend/ProviderSlots.jsx` 及四站 `src/shared/ProviderSlots.jsx` 副本；`shared/frontend/IdentityLogin.jsx` 移除 `providerEntry` prop 与「我是媒体主，前往广告位管理」按钮；`news-media/frontend/src/App.jsx` / `feed-media/frontend/src/App.jsx` 移除 `news_portal`/`feed_portal`、`useProviderSession`、`ProviderLoginPage`、`ProviderSlotsPanel` 相关代码；`shared/frontend/site-styles.css` 移除我们加的 `.idp-merchant`/`.provider-slots*`（news/feed 作用域）。新闻/信息流消费者登录页只有读者入口。
+- **广告平台新增媒体主广告位管理页**：`ad-platform/frontend/src/pages/ProviderSlotAdmin.jsx`。
+  - 平台 `App.jsx`：`SLOT_PROVIDER` 导航组新增「广告位管理」(`/slots`)，`HOME.SLOT_PROVIDER` 改为 `/slots`（登录后直接进广告位管理；结算中心仍在导航）；路由 `/slots` 按角色分流：`ADMIN → SlotAdmin`（只读），`SLOT_PROVIDER → ProviderSlotAdmin`（可编辑）。
+  - 页面先调同源 `/auth/me` 取得 `memberId`（2=新闻头条 / 3=微光信息流；刷新后 localStorage 没有 memberId 也能解析），再以平台 token `X-Token` 调对应媒体后端的 `/api/provider/slots`。API base 兼容三种模式：直连端口（8082 → 8083/8084）、路径（`/news/api`、`/feed/api`）、子域（`news.<domain>` / `feed.<domain>`）。
+  - 媒体后端 `ProviderSlotController`/`ProviderAuth`/`SlotPlatformSync` 未改：仍要求 SLOT_PROVIDER 且 `memberId == site.owner-member-id`，创建/编辑后同步 `platform_slot`；广告位数据仍存在各自媒体库（四站四库不破）。跨域请求依赖控制器 `@CrossOrigin(origins="*")`，浏览器实测 CORS 通过。
+  - 管理员 `#/slots` 仍是只读 `SlotAdmin`（无 Switch、无新增/编辑按钮）。
+- **验证（无头 Chrome，两轮脚本；console error 0）**：
+  - 新闻/信息流消费者登录页均无 `idp-provider-entry`、无「我是媒体主」文案。
+  - 路径模式 `http://localhost/platform/#/login` 用 `provider` 登录 → `#/slots` 显示标题「广告位管理」、3 条新闻广告位、导航 `["广告位管理","结算中心"]`；Switch 将 `阶段4A-右栏广告位-已改名` 停用（aria-checked false，updatedAt 13:01）再启用；编辑为 `阶段4A-右栏广告位-平台验证 / 300x250` 成功并回读，随后通过 UI 改回 `阶段4A-右栏广告位-已改名 / 300x600`（最终与测试残留一致）；390px 无横向溢出（inner=scroll=390）。
+  - 直接端口 `http://localhost:8082/#/login` 用 `provider` 登录 → 3 条新闻 slot、无加载错误；用 `provider_feed` 登录 → 仅 1 条 `feed-card-1`，描述含「管理微光信息流的广告位」；390px 无溢出；跨域无 console error。
+  - 管理员 `admin` 登录 `#/slots` → 4 条、标题区域仍为「媒体站登记到平台的广告位及其归属…」、无 `.ant-switch`，导航为管理员 7 项。
+  - 数据还原核对：platform `GET /api/admin/slots` 仍 4 行，`news-slot-f9d858a7` `阶段4A-右栏广告位-已改名 / 300x600 / enabled=true`，`news-slot-612af0fd` `阶段4A-UI右栏位-已改 / 320x100 / enabled=false`。仅 news slot#2 的 updatedAt 更新为 13:01（UI 开关/编辑造成）；未新增曝光/点击/结算。
+- **截图（旧媒体站入口截图已移除）**：`design-proposals/final/stage4a-platform-provider-slots.png`（平台新闻媒体主广告位页）、`stage4a-platform-provider-feed-slots.png`（平台微光媒体主广告位页）、`stage4a-platform-admin-slots.png`（管理员只读）、`stage4a-shop-images-restored.png`（电商图片恢复）。
+- **构建/部署**：该反馈同时修改 platform/news/feed 前端；四站前端均 `npm run build`（含 ecommerce），四站后端均 `mvn -q -DskipTests package`，四 jar 重新 `docker cp` + restart（platform/ecommerce 先 ready，news/feed 后）。此前 4A 的 28 项 HTTP 与 17 例测试不受这次纯前端/重建改动影响（后端 Java 无改动）；浏览器回归已在上面列出。
+
 ### 8.7 第二轮验收反馈：广告位必须绑定真实展示位置（2026-12-22，待用户复验）
 
 **用户反馈**：“这个新增广告位的话，实际上是你想让它在哪就在哪吗，那个右栏广告位新闻平台也看不到”。
@@ -211,28 +237,26 @@
 
 **备注**：截图/文档 §8.1–8.3 的初版「前端取第一个启用广告位」描述已被本节取代；`§8.5` 对应边界说明同样过时。4B 的 `slot 差异化匹配` 仍未开始（当前同一版位多个 slot 会按 id 顺序分别请求广告，但投放匹配仍是旧兴趣算法）。
 
-### 8.6 首轮验收反馈修复（2026-12-22，待用户复验）
+### 8.8 第三轮验收反馈：降低广告密度、样式多样化、信息流空白处小广告位（2026-12-22，待用户复验）
 
-#### 8.6.1 反馈一：所有商品图片消失
+**用户反馈**：“右侧栏可以往下点，感觉这样广告太密集了，广告不用都是一张图片，多样化点。信息流页面的一些空白页面可以增加一个小小的广告位”。
 
-- **根因（不是代码回退）**：本地 Docker Desktop 引擎失响应后，`docker compose up -d` 于 12:18 左右把容器**按镜像重新创建**（`docker inspect` Created 时间 `2026-12-22T04:18:33Z` = 北京时间 12:18）。nginx 配置是 bind mount 的当前版本，`/products/` 路由正常；但 `ad-system-ecommerce-1` 的 `/app/app.jar` 回到 2026-12-16 的旧镜像 jar（55.7MB，缺 `/products/real/*`），`/shop/products/real/gadget-01.jpg` 等全返回 404 JSON，商品列表接口仍 200，所以界面显示占位色块。
-- **修复**：从当前源码重建 `ecommerce/frontend`（`npm run build`）+ `ecommerce/backend`（`mvn -q -DskipTests package`，62.7MB 当前 jar）→ `docker cp` 注入 `ad-system-ecommerce-1:/app/app.jar` → `docker restart ad-system-ecommerce-1`，等 `/shop/` 200。
-- **验证**：`/shop/products/real/gadget-01.jpg`、`:8081/products/real/gadget-01.jpg`、`/products/real/gadget-01.jpg` 均 200 `image/jpeg` 47036 字节；无头浏览器未登录登录页 `/shop/` 3/3 张图片 `naturalWidth>0`（367/550/800）；以 `stage1_62n9o / Test123456` 登录后商品列表 **18/18 张图片加载成功、0 broken**；`GET /shop/api/products?page=0&size=200` 前 100 条共 48 个不同 `imageUrl` 全部 200 且 `content-type=image/*`（0 失败）；浏览器 console error 0。截图 `design-proposals/final/stage4a-shop-images-restored.png` 已替换为登录后的商品列表。当前电商容器已注入当前源码重建的 jar（`/app/app.jar` 启动时间/大小已更新，`/shop/` 200）。
-- **后续提醒**：`docker compose up -d` 后必须确认 `ad-system-ecommerce-1:/app/app.jar` 是当前 jar（时间/大小与 `ecommerce/backend/target/ecommerce-0.0.1-SNAPSHOT.jar` 一致）；如被旧镜像替换，按上面重建注入。当前四个后端 jar 均已是重建后的最新版本。
+**改动**：
+- **新闻右栏**：右栏广告从侧栏顶部移到「今日热榜」之后（顺序为 今日热榜 → 右栏广告 → 编辑推荐 → 关于本刊）；同一 slot 的样式由竖向大图改为**紧凑横向小卡**：300×166，左侧文字（15px 标题/匹配理由/CTA），右侧 76×76 小缩略图，隐藏 sponsor 小字；顶部横幅仍保持大横图 banner。两个版位视觉明显不同，信息密度下降。
+- **信息流新真实版位 `feed-spot`（发现页故事栏右侧小广告位）**：
+  - feed `SeedData` 幂等新增种子 `feed-spot-1`（名称「发现页故事栏小广告」，尺寸 `320x120`，`placement=feed-spot`，启用）；平台 `SeedData` 同步登记该 seed（mediaMemberId=3）。已有库也补（不重置）→ feed 现在 2 个 slot：id1 `feed-inline`、id2 `feed-spot`。
+  - `feed ProviderSlotController` 允许 `feed-spot`；`ProviderSlotAdmin` 的 feed 展示位置 Select 增加「发现页故事栏右侧小广告位」，列表/管理员标签包含该版位。
+  - 信息流 App 把故事栏与 `.feed-spot` 放进 `.feed-stories-row`；`AdCard variant="spot"` 渲染小型横向卡：`推广 · 小卡`、14px 标题、短匹配理由、64×64 缩略图、小 CTA（区别于首条动态后的高图 `feed-ad` 大卡）。`inlineSlots` 与 `spotSlots` 分开渲染；无 slot 时不占位。
+  - 新增 CSS：新闻 `.news-ad-rail` 紧凑卡、信息流 `.feed-stories-row/.feed-spot/.feed-ad-spot`、响应式（≤900px 故事栏与 spot 纵向排列、spot 占满宽）。
+  - 修复移动端 390 溢出：`.feed-stories` 原有 `margin-left/right:-8px` 在 flex 行内把宽度撑到 398px；在 `.feed-stories-row .feed-stories` 重置为 0，390 下恢复 `inner=scroll=390`。
+- **无新增数据列/接口**：`feed-spot` 复用新增的 `placement` 列；`AdCard` 的 spot 变体与 `feed-inline` 都调用既有 `/api/ads/serve`、曝光/点击上报，计费口径不变。
 
-#### 8.6.2 反馈二：广告位编辑应在广告平台
+**验证（CDP，无头 Chrome 1440/390，console error 0）**：
+- 新闻：侧栏顺序 `["今日热榜","news-ad news-ad-rail","编辑推荐","关于本刊"]`；rail top=858 > 热榜 bottom=842；rail 300×166；缩略图 76×76 且 naturalWidth=900；顶部横幅 1 张；390 `innerWidth=390, scrollWidth=390, overflow=false`。
+- 信息流：`.feed-stories-row` 存在；storiesRight=946，spotLeft=964（在故事圈右侧空白处并排）；spot 300×134；inlineAds=1（`.feed-ad:not(.feed-ad-spot)`），spotAds=1；缩略图 64×64 naturalWidth=900；spot 文案「推广 · 小卡 | 精选商城 | 旗舰手机 Pro 限时特惠 | 兴趣标签: 手机 | 立即选购 →」；390 `innerWidth=390, scrollWidth=390, overflow=false`，spotW=374。
+- 平台 `provider_feed`：2 条 slot 行 `feed-card-1`（信息流原生卡片）/ `feed-spot-1`（发现页小广告位）；新增 Modal 展示位置选项 `["信息流原生卡片（首条动态后）","发现页故事栏右侧小广告位"]`。
+- 四站前端/后端重新 build（`npm run build` ×4、`mvn -q -DskipTests package` ×4）、四 jar 注入重启（platform/ecommerce 先 ready，再 news/feed），四站 200。`mvn -q -f ad-platform/backend/pom.xml test` 退出码 0（17 例通过）。
 
-- **媒体网站移除媒体主入口/后台**：删除 `shared/frontend/ProviderSlots.jsx` 及四站 `src/shared/ProviderSlots.jsx` 副本；`shared/frontend/IdentityLogin.jsx` 移除 `providerEntry` prop 与「我是媒体主，前往广告位管理」按钮；`news-media/frontend/src/App.jsx` / `feed-media/frontend/src/App.jsx` 移除 `news_portal`/`feed_portal`、`useProviderSession`、`ProviderLoginPage`、`ProviderSlotsPanel` 相关代码；`shared/frontend/site-styles.css` 移除我们加的 `.idp-merchant`/`.provider-slots*`（news/feed 作用域）。新闻/信息流消费者登录页只有读者入口。
-- **广告平台新增媒体主广告位管理页**：`ad-platform/frontend/src/pages/ProviderSlotAdmin.jsx`。
-  - 平台 `App.jsx`：`SLOT_PROVIDER` 导航组新增「广告位管理」(`/slots`)，`HOME.SLOT_PROVIDER` 改为 `/slots`（登录后直接进广告位管理；结算中心仍在导航）；路由 `/slots` 按角色分流：`ADMIN → SlotAdmin`（只读），`SLOT_PROVIDER → ProviderSlotAdmin`（可编辑）。
-  - 页面先调同源 `/auth/me` 取得 `memberId`（2=新闻头条 / 3=微光信息流；刷新后 localStorage 没有 memberId 也能解析），再以平台 token `X-Token` 调对应媒体后端的 `/api/provider/slots`。API base 兼容三种模式：直连端口（8082 → 8083/8084）、路径（`/news/api`、`/feed/api`）、子域（`news.<domain>` / `feed.<domain>`）。
-  - 媒体后端 `ProviderSlotController`/`ProviderAuth`/`SlotPlatformSync` 未改：仍要求 SLOT_PROVIDER 且 `memberId == site.owner-member-id`，创建/编辑后同步 `platform_slot`；广告位数据仍存在各自媒体库（四站四库不破）。跨域请求依赖控制器 `@CrossOrigin(origins="*")`，浏览器实测 CORS 通过。
-  - 管理员 `#/slots` 仍是只读 `SlotAdmin`（无 Switch、无新增/编辑按钮）。
-- **验证（无头 Chrome，两轮脚本；console error 0）**：
-  - 新闻/信息流消费者登录页均无 `idp-provider-entry`、无「我是媒体主」文案。
-  - 路径模式 `http://localhost/platform/#/login` 用 `provider` 登录 → `#/slots` 显示标题「广告位管理」、3 条新闻广告位、导航 `["广告位管理","结算中心"]`；Switch 将 `阶段4A-右栏广告位-已改名` 停用（aria-checked false，updatedAt 13:01）再启用；编辑为 `阶段4A-右栏广告位-平台验证 / 300x250` 成功并回读，随后通过 UI 改回 `阶段4A-右栏广告位-已改名 / 300x600`（最终与测试残留一致）；390px 无横向溢出（inner=scroll=390）。
-  - 直接端口 `http://localhost:8082/#/login` 用 `provider` 登录 → 3 条新闻 slot、无加载错误；用 `provider_feed` 登录 → 仅 1 条 `feed-card-1`，描述含「管理微光信息流的广告位」；390px 无溢出；跨域无 console error。
-  - 管理员 `admin` 登录 `#/slots` → 4 条、标题区域仍为「媒体站登记到平台的广告位及其归属…」、无 `.ant-switch`，导航为管理员 7 项。
-  - 数据还原核对：platform `GET /api/admin/slots` 仍 4 行，`news-slot-f9d858a7` `阶段4A-右栏广告位-已改名 / 300x600 / enabled=true`，`news-slot-612af0fd` `阶段4A-UI右栏位-已改 / 320x100 / enabled=false`。仅 news slot#2 的 updatedAt 更新为 13:01（UI 开关/编辑造成）；未新增曝光/点击/结算。
-- **截图（旧媒体站入口截图已移除）**：`design-proposals/final/stage4a-platform-provider-slots.png`（平台新闻媒体主广告位页）、`stage4a-platform-provider-feed-slots.png`（平台微光媒体主广告位页）、`stage4a-platform-admin-slots.png`（管理员只读）、`stage4a-shop-images-restored.png`（电商图片恢复）。
-- **构建/部署**：该反馈同时修改 platform/news/feed 前端；四站前端均 `npm run build`（含 ecommerce），四站后端均 `mvn -q -DskipTests package`，四 jar 重新 `docker cp` + restart（platform/ecommerce 先 ready，news/feed 后）。此前 4A 的 28 项 HTTP 与 17 例测试不受这次纯前端/重建改动影响（后端 Java 无改动）；浏览器回归已在上面列出。
+**最新测试数据残留（本地，勿清库）**：feed `slot` 现有 id1 `feed-card-1`（feed-inline，启用）+ id2 `feed-spot-1`（发现页故事栏小广告，320x120，feed-spot，启用）；`platform_slot` 现 6 行（新增 #6 feed-spot-1，mediaMemberId=3）。新闻不变（id1 home-top、id2 home-right 启用、id3/id4 home-right 停用）。未新增曝光/点击/结算。
+
+**截图（更新）**：`design-proposals/final/stage4a-news-right-rail.png`（已替换为下移后的紧凑小卡）、`stage4a-feed-small-spot.png`（信息流故事栏右侧小广告）、`stage4a-platform-feed-spot-option.png`（feed 展示位置选项）；`stage4a-news-two-right-rail-ads.png` 是第二轮历史样式（旧大图卡，仅历史证据）。旧 `stage4a-news-right-rail` 版式已被本节取代。

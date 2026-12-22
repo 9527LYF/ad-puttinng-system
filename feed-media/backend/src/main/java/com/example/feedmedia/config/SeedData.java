@@ -51,6 +51,14 @@ public class SeedData {
             seeded.setPlacement("feed-inline");
             slotRepository.save(seeded);
         }
+        // 2026-12-22 验收反馈：发现页故事栏右侧的空白处增加一个真实的小广告版位
+        if (slotRepository.findAll().stream().noneMatch(s -> "feed-spot-1".equals(s.getPlatformSlotId()))) {
+            AdSlot spot = new AdSlot("发现页故事栏小广告", "320x120", "feed-spot-1");
+            spot.setPlacement("feed-spot");
+            spot.setEnabled(true);
+            spot.setUpdatedAt(now);
+            slotRepository.save(spot);
+        }
         // 第四阶段：旧广告位补启停状态与更新时间（只填空值）
         List<AdSlot> slotFixes = new ArrayList<>();
         for (AdSlot s : slotRepository.findAll()) {

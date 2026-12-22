@@ -36,7 +36,7 @@ const timeAgo = (v) => {
 }
 
 /** 原生广告卡：融入信息流但保留「推广」标识、键盘可达、上报失败可提示 */
-function AdCard({ uid, token, slot }) {
+function AdCard({ uid, token, slot, variant = 'inline' }) {
   const [ad, setAd] = useState(null)
   const [imgBroken, setImgBroken] = useState(false)
   const [reported, setReported] = useState(false)
@@ -77,6 +77,29 @@ function AdCard({ uid, token, slot }) {
         setReported(false)
         message.warning('点击上报暂不可用，请稍后再点击广告重试')
       })
+  }
+
+  if (variant === 'spot') {
+    return (
+      <Card className="feed-ad feed-ad-spot" size="small" onClick={onAdClick} hoverable role="button" tabIndex={0}
+        aria-label={`推广：${ad.title}`}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAdClick() } }}>
+        <div className="feed-spot-top">
+          <span className="feed-spot-label">推广 · 小卡</span>
+          <span className="feed-spot-source">精选商城</span>
+        </div>
+        <div className="feed-spot-body">
+          <div className="feed-spot-copy">
+            <div className="feed-ad-title">{ad.title}</div>
+            <div className="feed-match">{ad.matchReason}</div>
+            <span className="feed-ad-cta">立即选购 →</span>
+          </div>
+          {!imgBroken
+            ? <img alt={ad.title} src={adCreativeUrl(ad)} className="feed-spot-thumb" loading="lazy" onError={() => setImgBroken(true)} />
+            : <div className="feed-spot-thumb feed-spot-img-fallback">商</div>}
+        </div>
+      </Card>
+    )
   }
 
   return (
@@ -262,6 +285,7 @@ export default function App() {
 
   const hasPlacement = slots.some(s => s.placement)
   const inlineSlots = hasPlacement ? slots.filter(s => s.placement === 'feed-inline') : (slots[0] ? [slots[0]] : [])
+  const spotSlots = hasPlacement ? slots.filter(s => s.placement === 'feed-spot') : []
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -282,14 +306,21 @@ export default function App() {
             <Segmented className="feed-sort" value={sortMode} onChange={setSortMode}
               options={[{ label: '最新', value: 'latest' }, { label: '热门', value: 'hot' }]} />
           </div>
-          <div className="feed-stories" aria-label="热门话题">
-            {tags.filter(t => t !== '全部').slice(0, 6).map((t, i) => (
-              <button type="button" key={t} className={`feed-story ${tag === t ? 'is-active' : ''}`}
-                onClick={() => resetPage(setTag)(t)}>
-                <span className={`feed-story-ring feed-story-ring-${i % 3}`}><span>{t.slice(0, 1)}</span></span>
-                <small>{t}</small>
-              </button>
-            ))}
+          <div className={`feed-stories-row${spotSlots.length ? '' : ' is-single'}`}>
+            <div className="feed-stories" aria-label="热门话题">
+              {tags.filter(t => t !== '全部').slice(0, 6).map((t, i) => (
+                <button type="button" key={t} className={`feed-story ${tag === t ? 'is-active' : ''}`}
+                  onClick={() => resetPage(setTag)(t)}>
+                  <span className={`feed-story-ring feed-story-ring-${i % 3}`}><span>{t.slice(0, 1)}</span></span>
+                  <small>{t}</small>
+                </button>
+              ))}
+            </div>
+            {spotSlots.length > 0 && (
+              <div className="feed-spot" aria-label="发现页小广告位">
+                {spotSlots.map(s => <AdCard key={s.id} uid={effectiveUid} token={token} slot={s} variant="spot" />)}
+              </div>
+            )}
           </div>
           <div className="feed-filters">
             <Input placeholder="搜索动态 / 作者 / 话题" value={q} onChange={e => resetPage(setQ)(e.target.value)} allowClear style={{ width: 240 }} />

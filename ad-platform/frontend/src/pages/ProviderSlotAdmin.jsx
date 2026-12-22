@@ -21,10 +21,11 @@ const SITE_BY_MEMBER = {
     site: 'feed', label: '微光信息流', exampleSize: 'feed-native',
     placements: [
       { value: 'feed-inline', label: '信息流原生卡片（首条动态后）' },
+      { value: 'feed-spot', label: '发现页故事栏右侧小广告位' },
     ],
   },
 }
-const PLACEMENT_LABEL = { 'home-top': '首页顶部横幅', 'home-right': '首页右栏', 'feed-inline': '信息流原生卡片' }
+const PLACEMENT_LABEL = { 'home-top': '首页顶部横幅', 'home-right': '首页右栏', 'feed-inline': '信息流原生卡片', 'feed-spot': '发现页小广告位' }
 
 function providerSlotsApiBase(site) {
   const { protocol, hostname, port, origin } = window.location
