@@ -165,4 +165,34 @@ class ReportOwnershipTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(2));
     }
+
+    @Test
+    void slotReportGroupsByMediaAndResolvesSlotName() throws Exception {
+        mockMvc.perform(get("/api/report/slots").header("X-Token", token("provider")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].slotId").value("news-banner-1"))
+            .andExpect(jsonPath("$[0].slotName").value("首页顶部横幅"))
+            .andExpect(jsonPath("$[0].impressions").value(2))
+            .andExpect(jsonPath("$[0].clicks").value(0))
+            .andExpect(jsonPath("$[0].ctr").value(0.0));
+
+        mockMvc.perform(get("/api/report/slots").header("X-Token", token("provider_feed")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].slotId").value("feed-card-1"))
+            .andExpect(jsonPath("$[0].slotName").value("信息流原生卡片"))
+            .andExpect(jsonPath("$[0].impressions").value(1))
+            .andExpect(jsonPath("$[0].clicks").value(1))
+            .andExpect(jsonPath("$[0].ctr").value(100.0));
+
+        mockMvc.perform(get("/api/report/slots").header("X-Token", token("admin")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].slotId").value("news-banner-1"))
+            .andExpect(jsonPath("$[1].slotId").value("feed-card-1"));
+
+        mockMvc.perform(get("/api/report/slots").header("X-Token", token("advertiser")))
+            .andExpect(status().isForbidden());
+    }
 }

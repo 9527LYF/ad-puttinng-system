@@ -15,6 +15,10 @@ public class BrowseEvent {
     private String tags;
     private LocalDateTime createdAt = LocalDateTime.now();
     private Boolean synced = false;
+    /** 4C：向平台上报的尝试次数（首次上报也计一次），旧数据为 null 时按 0 处理 */
+    private Integer syncAttempts = 0;
+    /** 4C：最近一次上报尝试时间 */
+    private LocalDateTime lastSyncAttemptAt;
 
     public BrowseEvent() {}
 
@@ -32,4 +36,8 @@ public class BrowseEvent {
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public Boolean getSynced() { return synced; }
     public void setSynced(Boolean synced) { this.synced = synced; }
+    public Integer getSyncAttempts() { return syncAttempts; }
+    public void setSyncAttempts(Integer syncAttempts) { this.syncAttempts = syncAttempts; }
+    public LocalDateTime getLastSyncAttemptAt() { return lastSyncAttemptAt; }
+    public void setLastSyncAttemptAt(LocalDateTime lastSyncAttemptAt) { this.lastSyncAttemptAt = lastSyncAttemptAt; }
 }

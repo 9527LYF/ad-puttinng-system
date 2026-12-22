@@ -12,6 +12,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -49,28 +51,72 @@ public class BrowseService {
         event.setTags(product.getTags());
         browseEventRepository.save(event);
 
-        BrowseReportRequest report = new BrowseReportRequest();
-        report.setPlatformUid(platformUid);
-        report.setProductId(productId);
-        report.setCategory(product.getCategory());
-        report.setTags(parseTags(product.getTags()));
-        report.setTimestamp(System.currentTimeMillis());
+        // 首次上报也带稳定 requestId；失败只记录尝试状态，不阻断本地浏览
+        boolean synced = sendReport(buildReport(event), token);
+        event.setSyncAttempts(attemptCount(event) + 1);
+        event.setLastSyncAttemptAt(LocalDateTime.now());
+        if (synced) event.setSynced(true);
+        browseEventRepository.save(event);
+        return event;
+    }
 
+    /**
+     * 4C 补报：只扫 synced=false 的事件；每次都用 event 的 platformUid（不保存/不使用用户 token），
+     * requestId 固定为 shop-browse-<eventId>，平台据此幂等去重。成功置 synced=true 后不再被扫到。
+     */
+    public int retryUnsynced() {
+        List<BrowseEvent> pending = browseEventRepository.findBySyncedFalseOrderByIdAsc();
+        int success = 0;
+        for (BrowseEvent event : pending) {
+            if (retryEvent(event)) success++;
+        }
+        return success;
+    }
+
+    private boolean retryEvent(BrowseEvent event) {
+        try {
+            boolean synced = sendReport(buildReport(event), "");
+            event.setSyncAttempts(attemptCount(event) + 1);
+            event.setLastSyncAttemptAt(LocalDateTime.now());
+            if (synced) event.setSynced(true);
+            browseEventRepository.save(event);
+            return synced;
+        } catch (Exception e) {
+            log.warn("浏览事件补报处理失败 eventId={}: {}", event.getId(), e.getMessage());
+            return false;
+        }
+    }
+
+    private int attemptCount(BrowseEvent event) {
+        return event.getSyncAttempts() == null ? 0 : event.getSyncAttempts();
+    }
+
+    private BrowseReportRequest buildReport(BrowseEvent event) {
+        BrowseReportRequest report = new BrowseReportRequest();
+        report.setPlatformUid(event.getPlatformUid());
+        report.setProductId(event.getProductId());
+        report.setCategory(event.getCategory());
+        report.setTags(parseTags(event.getTags()));
+        long timestamp = event.getCreatedAt() == null ? System.currentTimeMillis()
+            : event.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        report.setTimestamp(timestamp);
+        report.setRequestId("shop-browse-" + event.getId());
+        return report;
+    }
+
+    private boolean sendReport(BrowseReportRequest report, String token) {
         try {
             String url = platformUrl + "/api/events/browse";
             if (token != null && !token.isBlank()) {
                 url += "?token=" + java.net.URLEncoder.encode(token, java.nio.charset.StandardCharsets.UTF_8);
             }
             ResponseEntity<String> resp = crossSiteClient.post(url, report, String.class);
-            if (resp.getStatusCode().is2xxSuccessful()) {
-                event.setSynced(true);
-                browseEventRepository.save(event);
-            }
+            return resp.getStatusCode().is2xxSuccessful();
         } catch (Exception e) {
-            // 平台暂不可用时保留本地事件，后续可补报
-            log.warn("上报浏览行为到平台失败: {}", e.getMessage());
+            // 平台暂不可用时保留本地事件，后续由 @Scheduled 补报
+            log.warn("上报浏览行为到平台失败(requestId={}): {}", report.getRequestId(), e.getMessage());
+            return false;
         }
-        return event;
     }
 
     private List<String> parseTags(String tags) {

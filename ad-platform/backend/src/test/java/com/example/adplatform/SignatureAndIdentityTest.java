@@ -161,4 +161,23 @@ class SignatureAndIdentityTest {
             .andExpect(jsonPath("$.identifiedBy").value("manual"))
             .andExpect(jsonPath("$.uid").value("U888"));
     }
+
+    @Test
+    void slotOwnershipAndUnknownSlotAreValidated() throws Exception {
+        long now = System.currentTimeMillis();
+
+        // 新闻 Key 请求信息流归属的 feed-card-1：不得拿到广告
+        String crossQuery = "slotId=feed-card-1";
+        mockMvc.perform(signed(get(SERVE_URI).queryParam("slotId", "feed-card-1"),
+                "GET", SERVE_URI, crossQuery, null, now))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error").value("该广告位不属于当前媒体"));
+
+        // 平台未登记/停用的广告位返回空广告而不是其它媒体广告
+        String unknownQuery = "slotId=unknown-slot-4c";
+        mockMvc.perform(signed(get(SERVE_URI).queryParam("slotId", "unknown-slot-4c"),
+                "GET", SERVE_URI, unknownQuery, null, now))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.reason").value("slot_unavailable"));
+    }
 }

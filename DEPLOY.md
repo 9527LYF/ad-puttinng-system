@@ -2,6 +2,8 @@
 
 本项目用 Docker Compose 一键部署 4 个独立站点 + 4 个独立数据库 + 1 个 Nginx。线上用**一个域名下的 4 个子域名**，本地仍可用 `localhost/shop/` 等路径访问。
 
+> 已有第三阶段数据的线上升级到当前第四阶段：先按 [UPGRADE_3_TO_4.md](UPGRADE_3_TO_4.md) 备份并执行 `scripts/migrate-3-to-4.sh --apply`；**不要**重复执行旧阶段的一次性时间/归属回填，也不要 `docker compose down -v`。全新安装仍按本文首次启动即可。
+
 ## 一、站点与子域名规划
 
 假设你的域名是 `example.com`（下全部替换成你的真实域名）：

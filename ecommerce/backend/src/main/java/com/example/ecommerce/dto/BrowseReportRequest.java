@@ -8,6 +8,8 @@ public class BrowseReportRequest {
     private String category;
     private List<String> tags;
     private Long timestamp;
+    /** 4C：电商生成 shop-browse-<eventId>，平台按此幂等去重 */
+    private String requestId;
 
     public BrowseReportRequest() {}
 
@@ -22,4 +24,6 @@ public class BrowseReportRequest {
     public void setTags(List<String> tags) { this.tags = tags; }
     public Long getTimestamp() { return timestamp; }
     public void setTimestamp(Long timestamp) { this.timestamp = timestamp; }
+    public String getRequestId() { return requestId; }
+    public void setRequestId(String requestId) { this.requestId = requestId; }
 }

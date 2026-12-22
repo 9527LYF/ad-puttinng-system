@@ -125,6 +125,13 @@ java -jar ecommerce/backend/target/ecommerce-0.0.1-SNAPSHOT.jar --spring.profile
 - **广告位表现**：平台「结算中心」（`#/settlements`，`provider` / `provider_feed` 或 `admin`）在结算单明细下新增表格。`GET /api/report/slots` 返回 `[{slotId, slotName, impressions, clicks, ctr}]`，按事件写入时的 `mediaMemberId + slotId` 汇总曝光/点击并计算 CTR（百分比两位小数）；媒体主只返回本媒体，管理员返回全部。`slotName` 从 `platform_slot` 查，查不到显示 `slotId`；无 `mediaMemberId` 归属的旧测试事件不计入。
 - **创建广告的真实兴趣标签下拉**：平台「投放工作台」和电商站「创建广告」弹窗里的「定向标签」改为从真实用户兴趣标签库读取的多选/搜索下拉（显示“标签（N 位用户）”，不能自由手输）。平台接口 `GET /api/advertiser/tags`（ADVERTISER/ADMIN），电商经 `GET /api/ads/tags` 代理；聚合 `user_interest` 的可用标签并过滤脏/历史测试标签（含 `?`，以及本地测试前缀 `stage2-`/`zzz-`）。提交时仍合成为旧的 `targetTags` 逗号分隔字符串，旧广告/分发逻辑不变；下拉带 loading、空选项、失败重试状态。
 
+## 浏览失败补报、测试与迁移（第四阶段 4C）
+
+- 电商浏览事件 `browse_event` 新增 `sync_attempts`、`last_sync_attempt_at`。`POST /api/browse` 首次仍立即上报；平台不可用时本地事件保留 `synced=false`，不阻断浏览。新增定时任务每 60 秒（`browse.sync.retry-ms`，默认 60000，可用 `BROWSE_SYNC_RETRY_MS` 覆盖）扫描 `synced=false`，用事件原 `platformUid`（不再带用户 token）、固定 `requestId=shop-browse-<eventId>` 重发；2xx 后置 `synced=true`，以后不再扫到。
+- 平台 `POST /api/events/browse` 支持可选 `requestId`。非空时把 `browse_request_log.request_id` 唯一记录与兴趣权重写入放在同一事务：首次成功累加，重复请求返回 `duplicate:true` 且不再累加兴趣；空 `requestId` 保留旧演示路径。旧数据不补写 requestId/幂等记录。
+- 自动化测试：平台 24 例（新增生命周期、频控、slot 归属/报表、浏览幂等），新闻 1 例（阅读 views），信息流 2 例（点赞/转发切换与评论计数一致），电商 2 例（商品写接口 401/403/400 与 CRUD），共 29 例通过。商品写接口无/无效 token 为 401，有效非商家平台身份为 403，参数错误为 400。
+- 3→4 迁移见 [UPGRADE_3_TO_4.md](UPGRADE_3_TO_4.md)：`bash scripts/migrate-3-to-4.sh --apply` 幂等执行四个数据库 SQL（只新增表/可空列，不更新旧数据，旧事件归属不回填）；不重跑旧时间 +8h/归属回填；`docker compose config --quiet` 通过。
+
 ## 演示账号（广告平台）
 
 | 账号 | 密码 | 角色 | 能看到什么 |

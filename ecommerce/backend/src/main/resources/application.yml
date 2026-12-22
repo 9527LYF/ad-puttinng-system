@@ -41,3 +41,8 @@ platform:
 
 upload:
   dir: ${UPLOAD_DIR:uploads}
+
+# 4C：浏览失败补报定时扫描间隔（首次扫描在启动后立即排队，之后每 60 秒一次）
+browse:
+  sync:
+    retry-ms: ${BROWSE_SYNC_RETRY_MS:60000}

@@ -70,7 +70,9 @@ public class ProductController {
     @PostMapping
     public ResponseEntity<?> create(@RequestHeader(value = "X-Token", required = false) String token,
                                     @RequestBody Map<String, Object> body) {
-        if (!isMerchant(token)) return unauthorized();
+        int auth = authStatus(token);
+        if (auth == 401) return unauthorized();
+        if (auth == 403) return forbidden();
         try {
             return ResponseEntity.ok(productService.create(body));
         } catch (IllegalArgumentException e) {
@@ -81,7 +83,9 @@ public class ProductController {
     @PutMapping("/{id}")
     public ResponseEntity<?> update(@RequestHeader(value = "X-Token", required = false) String token,
                                     @PathVariable Long id, @RequestBody Map<String, Object> body) {
-        if (!isMerchant(token)) return unauthorized();
+        int auth = authStatus(token);
+        if (auth == 401) return unauthorized();
+        if (auth == 403) return forbidden();
         try {
             return ResponseEntity.ok(productService.update(id, body));
         } catch (IllegalArgumentException e) {
@@ -92,7 +96,9 @@ public class ProductController {
     @DeleteMapping("/{id}")
     public ResponseEntity<?> delete(@RequestHeader(value = "X-Token", required = false) String token,
                                     @PathVariable Long id) {
-        if (!isMerchant(token)) return unauthorized();
+        int auth = authStatus(token);
+        if (auth == 401) return unauthorized();
+        if (auth == 403) return forbidden();
         try {
             productService.delete(id);
             return ResponseEntity.ok(Map.of("ok", true));
@@ -105,19 +111,26 @@ public class ProductController {
         return ResponseEntity.status(401).body(Map.of("error", "请先登录商家账号"));
     }
 
+    private ResponseEntity<?> forbidden() {
+        return ResponseEntity.status(403).body(Map.of("error", "仅商家账号可管理商品"));
+    }
+
     /** 商家账号 = 平台 ADVERTISER 且 memberId=1（精选商城）。token 每次登录轮换，交由平台校验。 */
-    private boolean isMerchant(String token) {
-        if (token == null || token.isBlank()) return false;
+    private int authStatus(String token) {
+        if (token == null || token.isBlank()) return 401;
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.set("X-Token", token);
             ResponseEntity<Map> resp = restTemplate.exchange(
                 platformUrl + "/api/auth/me", HttpMethod.GET, new HttpEntity<>(headers), Map.class);
             Map<?, ?> user = resp.getBody();
-            return user != null && "ADVERTISER".equals(user.get("role"))
-                && "1".equals(String.valueOf(user.get("memberId")));
+            if (user == null) return 401;
+            // 有效平台身份但非商家 → 403；无/无效 token 或平台不可达保持 401
+            if ("ADVERTISER".equals(user.get("role"))
+                && "1".equals(String.valueOf(user.get("memberId")))) return 0;
+            return 403;
         } catch (Exception e) {
-            return false;
+            return 401;
         }
     }
 }

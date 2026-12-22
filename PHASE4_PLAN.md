@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-22　基准提交：`a2c3ff5`  
 > 依据：第三阶段验收通过后的改进建议（用户已批准）  
-> 状态：**阶段 4A 广告位管理闭环（含四轮验收反馈修复：图片恢复、编辑迁到广告平台、广告位绑定真实展示位置、降低广告密度/样式多样化/信息流小广告位、同页多版位不重复同一广告）已获用户验收通过；阶段 4B 投放控制/频控/广告位报表及其验收反馈（创建广告的定向标签改为真实兴趣标签多选下拉）已完成并本地验证，待用户验收；4C 待开始**
+> 状态：**阶段 4A 广告位管理闭环（含四轮验收反馈修复）已获用户验收通过；阶段 4B 投放控制/频控/广告位报表及其验收反馈（创建广告的定向标签改为真实兴趣标签多选下拉）已获用户验收通过；阶段 4C 浏览失败补报/幂等、自动化测试与 3→4 迁移收尾已完成并本地验证，待用户验收；无后续子阶段**
 
 ## 0. 背景与判断
 
@@ -91,7 +91,7 @@
 - `ProviderWorkbench` 在「结算单明细」下新增「广告位表现」表格；数据来源为现有事件，不新建聚合表。
 - 验收：新闻和微光 provider 的广告位行互不包含；同一广告跨媒体、跨 slot 的曝光/点击归属正确；admin 看到全部。
 
-## 4. 阶段 4C：浏览补报、测试与交付收尾（P2）（待 4B 验收后）
+## 4. 阶段 4C：浏览补报、测试与交付收尾（P2）（已完成，2026-12-22，待用户验收；验证记录见 §10）
 
 ### 浏览行为失败补报（幂等）
 
@@ -126,8 +126,8 @@
 | 阶段 | 状态 | 提交 | 验收 |
 |---|---|---|---|
 | 4A 广告位管理闭环 | 已完成（用户验收通过，2026-12-22） | `8adf44f` 起 + §8.6–§8.9 反馈提交（`15aec98`/`1e01438`/`63240bc`/`32393ce`） | §8 |
-| 4B 投放控制/频控/广告位报表 | 已完成（待用户验收，2026-12-22） | 本轮（见 `git log -1`） | §9 |
-| 4C 浏览补报/测试收尾 | 待开始 | | |
+| 4B 投放控制/频控/广告位报表 | 已完成（用户验收通过，2026-12-22） | `b3ddf0b` + 标签下拉反馈 `cbc3f46` | §9 |
+| 4C 浏览补报/测试收尾 | 已完成（待用户验收，2026-12-22） | 本轮（见 `git log -1`） | §10 |
 
 ## 8. 4A 验证记录（2026-12-22，待用户验收）
 
@@ -320,3 +320,35 @@
 - **验证**：平台/电商前端 `npm run build`、平台/电商后端 `mvn -DskipTests package` → 注入 jar 并重启（四站 200）。`GET /api/advertiser/tags` 与电商 `/api/ads/tags`：24/24 项断言通过（18 个、唯一、降序、真实 `userCount` 与 SQL 一致、包含手机/数码/拍照/文学等、排除 `????`/`zzz-*`/`stage2-*`、admin/merchant 200、provider/无 token 403、电商同列表）；`mvn -q -f ad-platform/backend/pom.xml test` 17 例通过。
 - **浏览器**：平台 `merchant` 创建弹窗打开下拉，可见 `数码（6 位用户）`/`手机（5 位用户）`/`拍照（5 位用户）`…，多选手机+数码提交 → SQL `target_tags='手机,数码'`、PENDING；电商商家后台同样下拉多选提交 → `target_tags='手机,数码'`、PENDING，电商本地 `platform_ad_id=17` 映射 PENDING；两端都无自由文本输入，电商 console error 0。截图 `design-proposals/final/stage4b-tag-select-platform.png`、`stage4b-tag-selected-platform.png`、`stage4b-tag-select-ecommerce.png`、`stage4b-tag-selected-ecommerce.png`。
 - **本地残留（勿清库）**：验收创建了两条测试广告 `id16`「阶段4B验收反馈-标签下拉平台验证」（平台创建，PENDING→REJECTED）与 `id17`「阶段4B验收反馈-标签下拉电商验证」（电商创建，PENDING→REJECTED；电商本地对应 ad 状态同步 REJECTED），均以 `reason=4B验收反馈-标签下拉验收测试广告` 拒绝，不再被投放；无其他新增/修改数据、无新表/列/迁移。平台/电商最新 jar 均包含本次标签下拉修复。
+
+## 10. 4C 验证记录（2026-12-22，待用户验收）
+
+用户验收通过 4B 并说“好的，完成下一阶段任务”后，按 §4 完成 4C；第四阶段至此无后续子阶段，等待用户验收 4C。
+
+### 10.1 浏览失败补报与平台幂等
+
+- **电商事件字段**：`BrowseEvent` 新增 `syncAttempts`（Integer，代码按 0/null 处理）与 `lastSyncAttemptAt`（LocalDateTime）；`browse_event` 新列 `sync_attempts`、`last_sync_attempt_at` 可空，旧行保持 NULL、不回填。`BrowseReportRequest` 新增 `requestId`。
+- **首次上报**：`BrowseService.record()` 仍先落本地 `BrowseEvent`（本地浏览不失败），统一 `sendReport` 上报；payload 带 `requestId=shop-browse-<eventId>` 和事件 `createdAt` 的 epoch；每次尝试（首次也计）`syncAttempts++`、写 `lastSyncAttemptAt`；2xx 才置 `synced=true`。失败只 WARN，不抛给 `/api/browse`，响应仍 200 返回 `synced=false`。
+- **自动补报**：`EcommerceApplication` 加 `@EnableScheduling`；新增 `BrowseSyncScheduler`，`@Scheduled(fixedDelayString="${browse.sync.retry-ms:60000}")` 默认每 60 秒调用 `BrowseService.retryUnsynced()`。只查 `findBySyncedFalseOrderByIdAsc()`（不扫已成功事件）；重发用事件里已保存的 `platformUid`、**不带用户 token**（无 token query）、同一固定 `requestId`、同一 `eventId` 推导 payload；成功置 `synced=true`，之后不会被扫到；`syncAttempts/lastSyncAttemptAt` 每次尝试更新（含失败）。
+- **平台幂等**：`BrowseEventRequest` 增加可选 `requestId`；新增 `BrowseRequestLog` 实体/表 `browse_request_log`（`request_id varchar(128) NOT NULL` 唯一约束 `uk_browse_request_id`、`platform_uid`、`created_at`）和 repository/service `BrowseIngestService`。`requestId` 非空时用 `TransactionTemplate`：先 `saveAndFlush` 唯一占位记录，再同一事务 `interestService.addTags`；重复 requestId 直接返回重复标记，**不调用 addTags**。并发唯一约束冲突事务整体回滚，捕获后若记录已存在返回重复；空 requestId 走旧 `interestService.addTags` 原路径（每次累加）。
+- `EventController.browse` 仍按 token 有效→`identityService.resolveUid`→401；空 token→`platformUid` manual；响应保留原 `ok/uid/tags/identifiedBy`，重复时额外 `duplicate:true`。不保存/不新增使用用户 token 的补报路径。
+
+### 10.2 自动化测试与构建
+
+- **平台（24 例，原 17 + 7）**：新增 `AdServeFrequencyTest`（1：同一 uid 前 3 次原最优、第 4 次下一候选；另一 uid 不受影响；日志计数 4/3/1）；`AdvertiserLifecycleTest`（2：暂停→不投/恢复→回归、归属与状态校验、非法金额 400、PAUSED 加预算、PENDING 409、越权 403）；`BrowseIdempotencyTest`（2：同 requestId 首次权重 +1、重复 `duplicate:true` 不再加、不同 requestId 再加；空 requestId 两次仍累加）；扩展 `SignatureAndIdentityTest`（跨媒体 slot 403 / 未登记 slot 200 `slot_unavailable`）与 `ReportOwnershipTest`（`/api/report/slots` provider/admin 行、slotName、CTR、advertiser 403）。原有 `BillingServiceTest` 6、`ApiSignerTest` 3、其余原样通过。
+- **新闻（1 例）**：`ContentViewControllerTest` 用 `@MockBean PlatformIdentity` 验证有 token 每次 view +1、两次=2、无/无效 token 401 不加、未知内容 404。
+- **信息流（2 例）**：`FeedInteractionTest` 验证同 uid 点赞/转发切换计数与明细一致、两个 uid 点赞=2、未登录 401；评论两条后 `content.comments = countByContentId = 2`、列表 total/条数/正文一致；空/超长评论 400 且不改计数。
+- **电商（2 例）**：`ProductManagementTest` 用本地 JDK `HttpServer` 桩 `/api/auth/me`（不依赖运行中的平台）：merchant CRUD（创建/读取/改/删）；无/无效 token 401、有效非商家 provider/consumer 403、缺名称/负价格 400、越权与失败不改商品。顺带把商品写接口鉴权从“非商家统一 401”细分为：无/无效 token 或平台不可达 `401`，有效平台身份但非精选商城商家 `403`，消息“仅商家账号可管理商品”；商家行为不变。
+- **总量**：四站合计 **29 例，0 failures / 0 errors / 0 skipped**（ad-platform 24、news 1、feed 2、ecommerce 2；surefire XML 统计）。四个后端 `mvn package`、四个前端 `npm run build` 全部成功；构建后四站入口均 200。
+- **配置检查**：`docker compose config --quiet` 退出 0（无输出）。4C 涉及平台/电商生产代码与测试、news/feed 增加测试；运行中平台/电商 jar 为已含 browse 幂等/补报与商品鉴权细分的版本，news/feed 生产代码本轮未改（仅补测试并构建通过）。
+
+### 10.3 迁移文档/脚本与幂等验证
+
+- 新增 [`UPGRADE_3_TO_4.md`](UPGRADE_3_TO_4.md)：3→4 结构增量（平台新表 `platform_slot`、`browse_request_log`；电商 `browse_event` 两列；新闻/信息流表名 `slot` 三列）、备份命令、四个 SQL 执行、上线后的 slot 同步/种子/调度、旧数据不回填归属约定（含不重跑第三阶段 +8h/媒体归属回填/评论对齐、旧事件 NULL 保持/旧 requestId 不补写、旧 `enabled=null` 视为启用、placement 不猜值）、验证与回滚。
+- 新增 `scripts/migrate-3-to-4.sh`：`bash ... --apply` 先提醒确认/备份，然后 `docker compose exec -T <db服务> psql -U postgres -d <库>` 逐个执行 `scripts/migrations/3_to_4/{platform,ecommerce,newsmedia,feedmedia}.sql`；只 `CREATE TABLE IF NOT EXISTS`、`ADD COLUMN IF NOT EXISTS`、缺失唯一约束补建，`ON_ERROR_STOP=1`；不含 UPDATE/DELETE/DROP。
+- **本地幂等重放**：四个 SQL 对已升级的本地库再次执行成功（psql 提示已存在、跳过；唯一约束 `DO` 块无变化）；迁移前后 `platform_slot` 6 行、`browse_request_log` 2 行、`ad` 17 行保持一致；未改任何旧业务数据。`UPGRADE_3_TO_4.md` 明确线上部署仍由用户执行、本地不视作线上已升级。
+
+### 10.4 真实故障演练与本地残留
+
+- **演练（`.tmp-verify/retry4c.mjs`，最终 13/13 通过）**：新注册消费者 `U024`（token 仅加第一次请求）→ `docker stop ad-system-ad-platform-1`（平台 502）→ 电商 `POST /shop/api/browse`（productId 1，tags `手机,数码,拍照`，token 有效）返回 `{ok:true,eventId:67,synced:false}`；本地 `browse_event` 行 `synced=false, sync_attempts=1, last_sync_attempt_at` 有值，`user_interest` 无新记录、权重零。`docker start` 平台 ready 后自动调度在观察 **17.7 秒**内把事件补报成功（`synced=true, sync_attempts=2`，≤60 秒），U024 仅 `手机/数码/拍照` 各 +1（权重各 `1.00`）；平台 `browse_request_log` 1 行 `request_id=shop-browse-67, platform_uid=U024`（幂等记录）。之后把同事件 `synced=false` 强制让调度再发同一 requestId，约 59.8 秒后 `synced=true, sync_attempts=3`，三个标签权重仍 `1.00`、`browse_request_log` 仍 1 行（重复不再加）。首轮 U023/event66 同样验证过（已在库）。
+- **本地残留（勿清库）**：新增用户 `U023`/`U024`（各有 `手机`/`数码`/`拍照` 权重 1.00，来自补报验收）；`browse_event` 新增事件 66、67（均 `synced=true`，`sync_attempts=3`；此前 65 条已成功事件未改，新增列 NULL）；平台 `browse_request_log` 2 行（上述 requestId），无其它请求记录；标签选项真实人数因两位新用户从 4B 的 数码6/手机5/拍照5 变为 数码8/手机7/拍照7（仍 18 个唯一标签，接口/下拉自动反映，无需手工改数据）；无新增曝光/点击/结算、无新增广告/素材；4B/4A 的本地残留（ad15、ad1 预算 967、ad16/17 REJECTED 等）保持原样。`.tmp-verify` 提交前删除。

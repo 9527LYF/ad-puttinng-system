@@ -1,12 +1,13 @@
 package com.example.adplatform.controller;
 
 import com.example.adplatform.dto.BrowseEventRequest;
+import com.example.adplatform.service.BrowseIngestService;
 import com.example.adplatform.service.IdentityService;
-import com.example.adplatform.service.InterestService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -14,11 +15,11 @@ import java.util.Map;
 @RequestMapping("/api/events")
 @CrossOrigin(origins = "*")
 public class EventController {
-    private final InterestService interestService;
+    private final BrowseIngestService browseIngestService;
     private final IdentityService identityService;
 
-    public EventController(InterestService interestService, IdentityService identityService) {
-        this.interestService = interestService;
+    public EventController(BrowseIngestService browseIngestService, IdentityService identityService) {
+        this.browseIngestService = browseIngestService;
         this.identityService = identityService;
     }
 
@@ -30,17 +31,27 @@ public class EventController {
         if (request.getCategory() != null && !request.getCategory().isBlank() && !tags.contains(request.getCategory())) {
             tags.add(request.getCategory());
         }
+        String effectiveUid;
+        String identifiedBy;
         if (token != null && !token.isBlank()) {
             String identity = identityService.resolveUid(token);
             if (identity == null) {
                 return ResponseEntity.status(401).body(Map.of("ok", false, "error", "token 无效或已过期"));
             }
-            interestService.addTags(identity, tags);
-            return ResponseEntity.ok(Map.of("ok", true, "uid", identity, "tags", tags, "identifiedBy", "token"));
+            effectiveUid = identity;
+            identifiedBy = "token";
+        } else {
+            // 空 token：保留旧的 uid 演示路径；电商补报时只带已确认的 platformUid
+            effectiveUid = request.getPlatformUid();
+            identifiedBy = "manual";
         }
-        // 空 token：保留旧的 uid 演示路径
-        String effectiveUid = request.getPlatformUid();
-        interestService.addTags(effectiveUid, tags);
-        return ResponseEntity.ok(Map.of("ok", true, "uid", effectiveUid, "tags", tags, "identifiedBy", "manual"));
+        boolean duplicate = browseIngestService.ingest(effectiveUid, tags, request.getRequestId());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("uid", effectiveUid);
+        out.put("tags", tags);
+        out.put("identifiedBy", identifiedBy);
+        if (duplicate) out.put("duplicate", true);
+        return ResponseEntity.ok(out);
     }
 }
