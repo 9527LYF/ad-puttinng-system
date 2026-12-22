@@ -4,7 +4,7 @@
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
 > 当前最新提交：以接手时的 `git log -1` 为准；阶段三提交及验收反馈修复见 `PHASE3_PLAN.md §12`；第四阶段 4A 提交及验证见 `PHASE4_PLAN.md §8`。
 > 工作目录：`D:\proj\ad-system`（Windows）；交接时工作树应保持干净。
-> **当前状态：用户已验收通过第四阶段 4A（2026-12-22）。4B「投放控制/频控/广告位报表」已完成并本地验证，等待用户验收 4B；4C（浏览补报/自动化测试与发布收尾）尚未开始，未获 4B 验收前不要进入 4C。** 第三轮阶段一/二/三（见 §3 / `PHASE3_PLAN.md`）及 4A（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`，含四轮反馈修复：图片恢复、编辑迁平台、广告位绑定真实位置与右栏、降密度/紧凑卡/feed-spot、同页去重）均保留；4B 记录见 §3.2.9 / `PHASE4_PLAN.md §9`。线上服务器仍未部署最新代码，任何新 Agent 接手前先以只读方式核验。
+> **当前状态：用户已验收通过第四阶段 4A（2026-12-22）。4B「投放控制/频控/广告位报表」及其验收反馈（创建广告的定向标签改为真实兴趣标签多选下拉）已完成并本地验证，等待用户验收 4B；4C（浏览补报/自动化测试与发布收尾）尚未开始，未获 4B 验收前不要进入 4C。** 第三轮阶段一/二/三（见 §3 / `PHASE3_PLAN.md`）及 4A（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`，含四轮反馈修复：图片恢复、编辑迁平台、广告位绑定真实位置与右栏、降密度/紧凑卡/feed-spot、同页去重）均保留；4B 记录见 §3.2.9–§3.2.10 / `PHASE4_PLAN.md §9`。线上服务器仍未部署最新代码，任何新 Agent 接手前先以只读方式核验。
 >
 > **交接前置条件**：用户明确要求“一个阶段一个阶段执行、每阶段验收一次”。4A 已验收通过；当前 4B 已完成、等待验收，未获用户明确“4B 通过”前不要开始 4C 或超范围改动（如真实出价竞价等）；用户提出 4B 问题时，只修该反馈并重新提交、验收。
 
@@ -324,9 +324,17 @@ node scripts/sync-frontend-shared.mjs
 - **本地残留（勿清库）**：新增测试广告 id15「阶段4B-零预算投放验证」（memberId1、APPROVED、测试后 budget 5.00、targetTags=`zzz-4b-topup`）；ad1 因浏览器 UI 加预算测试从 966→967；ad7/电商本地 ad7 测试后均 APPROVED；ad11–14 仍为原先 memberId 为 null 的历史测试广告（本轮未改，merchant 操作它们 403 是归属校验正确）；新建测试身份账号 `4bfreq_*`/`4bpause_*`/`4bresume_*`/`4btopup_*`（U013–U022 左右；U022 兴趣 `zzz-4b-topup` 权重 50）；新增频控测试 `ad_request_log` 行；未新增 Impression/Click，报表数不变。`.tmp-verify` 提交前删除。
 - **未做/边界**：仍无真实 eCPM 竞价、日预算/分时 pacing、素材比例变体、同 campaign 多创意；这些属于更后/4C+ 方向，不进 4C。4B 没有数据库迁移/DDL（状态是已有字符串列，配置来自 yml）。最新 jar：平台/电商=4B，news/feed=4A 反馈；完整验证细节 `PHASE4_PLAN.md §9`。
 
+### 3.2.10 4B 验收反馈：创建广告定向标签改为真实兴趣标签多选下拉（2026-12-22，待用户验收）
+
+- 用户问“创建广告的标签和真实数据绑定吗”并确认后要求“这种标签写成下拉框选择吧”。原 `targetTags` 是普通必填 `<Input placeholder="手机,数码,拍照">`（占位符不是真实选项，且与兴趣库无下拉绑定）。
+- 平台新增 `AdvertiserTagsController`：`GET /api/advertiser/tags`，仅 `ADVERTISER`/`ADMIN`（无 token/provider 403）；聚合 `user_interest` 返回 `[{tag,userCount}]`，按 userCount/权重和/tag 排序，过滤空白、>20 字、含 `?`、`weight<=0`、`stage2-*`/`zzz-*` 历史测试标签；不暴露用户、不删库、不改匹配/存储。当前 18 个真实标签：数码6、手机5、拍照5、文学3、阅读3、图书3、音乐3、耳机3、办公2、电脑2、户外2、旅行2、运动2、咖啡1、食品1、饮品1、健康1、手表1。
+- 电商后端 `AdService.tagOptions()` 调平台选项接口（缓存 advertiser token），`GET /api/ads/tags` 代理；前端平台 `AdvertiserWorkbench` / 电商 `App.jsx` 创建弹窗将 `targetTags` 改为 `Select mode="multiple" showSearch`（label 带用户数；必填≥1；多选/搜索/清除；平台 loading/错误重试；无自由输入）。提交时 `targetTags[]` → `join(',')` 回旧逗号字符串，接口/DB/serve 逻辑完全兼容旧广告。
+- **验证**：平台/电商前端 build + 后端 package/jar 注入重启（四站 200）；标签接口+电商代理 24/24 项 HTTP 断言通过（18 个唯一、真实 userCount 与 SQL 一致、过滤脏/测试标签、权限、电商同列表）；`mvn -q -f ad-platform/backend/pom.xml test` 17 例通过。平台和电商浏览器真实操作下拉多选“手机+数码”提交 → SQL `target_tags='手机,数码'` 且 PENDING（平台 ad16，电商 ad17；电商本地 platform_ad_id17 PENDING），电商 console error 0。截图 `stage4b-tag-select-platform.png`、`stage4b-tag-selected-platform.png`、`stage4b-tag-select-ecommerce.png`、`stage4b-tag-selected-ecommerce.png`。
+- **残留**：两条验收测试广告 ad16「阶段4B验收反馈-标签下拉平台验证」/ad17「阶段4B验收反馈-标签下拉电商验证」均为 REJECTED（测试后已拒绝，不再投放；电商本地 17 同步 REJECTED）；无新表/列/迁移、其他数据未改。最新平台/电商 jar 含本修复；`.tmp-verify` 提交前已删除。4B 其余记录不变（§3.2.9）。
+
 ### 3.3 待办与已知限制（接手第一件事看这里）
 
-1. **等用户验收第四阶段 4B**。4A 已获用户验收通过（2026-12-22）；4A 广告位管理闭环与四轮反馈修复均已完成并验证（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`，含图片恢复、编辑迁平台、绑定真实展示位置/右栏、降低密度/样式多样/feed-spot、同页去重）。用户随后要求开始下一阶段，**4B（投放暂停/恢复/加预算、PAUSED、30 分钟 3 次频控、广告位效果报表）已按 `PHASE4_PLAN.md §3` 完成并本地验证（§3.2.9 / `PHASE4_PLAN.md §9`），等待用户验收 4B**；**4C（浏览失败补报、自动化测试/发布收尾）尚未开始**，未获用户明确“4B 通过”前不要动 4C 或超范围（真实 eCPM 竞价/多素材变体等）。若用户反馈 4B bug，先「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」，并记到 `PHASE4_PLAN.md`。
+1. **等用户验收第四阶段 4B**。4A 已获用户验收通过（2026-12-22）；4A 广告位管理闭环与四轮反馈修复均已完成并验证（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`，含图片恢复、编辑迁平台、绑定真实展示位置/右栏、降低密度/样式多样/feed-spot、同页去重）。用户随后要求开始下一阶段，**4B（投放暂停/恢复/加预算、PAUSED、30 分钟 3 次频控、广告位效果报表，以及验收反馈：创建广告定向标签改为真实兴趣标签多选下拉）已按 `PHASE4_PLAN.md §3` 完成并本地验证（§3.2.9–§3.2.10 / `PHASE4_PLAN.md §9`），等待用户验收 4B**；**4C（浏览失败补报、自动化测试/发布收尾）尚未开始**，未获用户明确“4B 通过”前不要动 4C 或超范围（真实 eCPM 竞价/多素材变体等）。若用户反馈 4B bug，先「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」，并记到 `PHASE4_PLAN.md`。
 2. **阶段三已完成项（勿回退）**：`ad-platform/backend/src/test` 四个测试类共 17 例（计费 6、签名工具 3、报表归属 3、签名过滤器/身份 5）；四前端 build、四后端 package、compose config；浏览器主链、console error 0、390px 无横向溢出；README/PHASE3_PLAN/本文件已更新。补 MockMvc 签名测试必须用 `.queryParam()`（`.param()` 不写 query string，过滤器验签会失败）；共享 CSS 改动必须跑 `node scripts/sync-frontend-shared.mjs`。
 3. **阶段二已完成项（勿回退）**：`BillingService` 必填/APPROVED/MEDIA/预算截断/事务锁+唯一约束；四站 `ApiSigner`+`CrossSiteClient` query 签名与 ±5min；平台 `SignatureFilter` 仅保护 4 个服务端接口并查 `MemberRepository`；`browse/serve` 无效 token 401；`ReportController` 按 `mediaMemberId` 过滤（§9.4）。
 4. **线上部署未执行**：公网仍是早期版本。且见 §7.2：升级时必须做一次性时间+归属迁移，并在信息流新表创建后执行一次评论数对齐 SQL；阶段二签名协议要求四个后端同时更新；**4A 新增平台/news/feed 后端（平台先或一起），统一按部署脚本更新；4A 无额外手工 SQL**。
@@ -569,7 +577,7 @@ done
 
 ### 8.2 阶段推进规则
 
-- **当前状态：第四阶段 4A 已获用户验收通过；4B「投放控制/频控/广告位报表」已完成并本地验证，等待用户验收 4B；4C 尚未开始**。用户 2026-12-22 确认 4A 验收通过并要求开始下一阶段，4B 按 `PHASE4_PLAN.md §3` 实现并验证（§3.2.9 / `PHASE4_PLAN.md §9`）：广告主暂停/恢复/加预算与 `PAUSED`、`AdRequestLog` 30 分钟 3 次频控、`/api/report/slots` 广告位表现 + 平台/电商 UI 与标签。4A 原记录与四轮反馈（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`）全部保留。**未获用户明确“4B 通过”前不要进入 4C（浏览失败补报、自动化测试/发布收尾）或超范围改动**；用户说“4B 通过/继续”后先读 `PHASE4_PLAN.md §4`（4C）按阶段实施并停下验收。
+- **当前状态：第四阶段 4A 已获用户验收通过；4B「投放控制/频控/广告位报表」及其验收反馈（创建广告定向标签改真实兴趣标签多选下拉）已完成并本地验证，等待用户验收 4B；4C 尚未开始**。用户 2026-12-22 确认 4A 验收通过并要求开始下一阶段，4B 按 `PHASE4_PLAN.md §3` 实现并验证（§3.2.9–§3.2.10 / `PHASE4_PLAN.md §9`）：广告主暂停/恢复/加预算与 `PAUSED`、`AdRequestLog` 30 分钟 3 次频控、`/api/report/slots` 广告位表现 + 平台/电商 UI 与标签；验收反馈把创建广告的 `targetTags` 手输改为真实 `user_interest` 聚合多选下拉（平台 `GET /api/advertiser/tags`、电商 `/api/ads/tags`，提交仍写逗号字符串；测试广告 ad16/ad17 已 REJECTED）。4A 原记录与四轮反馈（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`）全部保留。**未获用户明确“4B 通过”前不要进入 4C（浏览失败补报、自动化测试/发布收尾）或超范围改动**；用户说“4B 通过/继续”后先读 `PHASE4_PLAN.md §4`（4C）按阶段实施并停下验收。
 - 用户反馈 4A 问题：复现并保存证据 → 定位根因 → 小范围修复 → 真实 HTTP/CDP 验证 → 更新本文件与 `PHASE4_PLAN.md` → 提交并 push → 请用户再次验收该反馈。历史阶段三反馈流程见 `PHASE3_PLAN.md §12.7`。
 - 不要把提交、文档、运行状态、线上部署混为同一含义；只有用户回贴线上验证结果后才能标记线上已部署/已验收。
 

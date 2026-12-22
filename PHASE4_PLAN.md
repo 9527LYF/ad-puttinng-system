@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-22　基准提交：`a2c3ff5`  
 > 依据：第三阶段验收通过后的改进建议（用户已批准）  
-> 状态：**阶段 4A 广告位管理闭环（含四轮验收反馈修复：图片恢复、编辑迁到广告平台、广告位绑定真实展示位置、降低广告密度/样式多样化/信息流小广告位、同页多版位不重复同一广告）已获用户验收通过；阶段 4B 投放控制/频控/广告位报表已完成并本地验证，待用户验收；4C 待开始**
+> 状态：**阶段 4A 广告位管理闭环（含四轮验收反馈修复：图片恢复、编辑迁到广告平台、广告位绑定真实展示位置、降低广告密度/样式多样化/信息流小广告位、同页多版位不重复同一广告）已获用户验收通过；阶段 4B 投放控制/频控/广告位报表及其验收反馈（创建广告的定向标签改为真实兴趣标签多选下拉）已完成并本地验证，待用户验收；4C 待开始**
 
 ## 0. 背景与判断
 
@@ -309,3 +309,14 @@
   - 平台 `merchant` 登录 → 「投放工作台」对 ad1 实际点击：暂停 → 行显示「已暂停」→ 恢复 →「已通过」→ 加预算（输入 1）→ 预算 `¥966.00 → ¥967.00`；截图 `stage4b-advertiser-paused.png`、`stage4b-advertiser-topup.png`。
   - 平台暂停 ad7 后，电商站用 `merchant` 登录 → 商家后台广告投放「我的广告」：`Docker Test Ad` 状态显示「已暂停」（电商本地 ad1/platformAdId7 同步为 PAUSED）；恢复平台 ad7 后刷新电商列表，本地状态回到 APPROVED；截图 `stage4b-ecommerce-paused-status.png`。
 - **本地残留（勿当 bug/勿清库）**：新增测试广告 id15「阶段4B-零预算投放验证」（memberId 1，APPROVED，测试后 budget 5.00，targetTags=`zzz-4b-topup`，用于零预算→topup→频控验证）；ad1 因浏览器 UI 加预算测试 budget 966 → 967；平台/电商 ad7 均已恢复 APPROVED；测试 ad11–14 仍为原先 `memberId` 为空的历史测试数据（未被改动，merchant 对其操作 403 属归属校验正确）。新建测试消费者账号若干（`4bfreq_*`/`4bpause_*`/`4bresume_*`/`4btopup_*`，约 U013–U022；U022 有 `zzz-4b-topup` 兴趣权重 50）；`ad_request_log` 新增频控测试请求记录；未新增 Impression/Click 事件。报告汇总数因此与 4A 结束时相同（admin 5 个有归属 slot 行）。
+
+### 9.5 4B 验收反馈：创建广告的定向标签改为真实兴趣标签多选下拉（2026-12-22，待用户验收）
+
+用户问“创建广告的标签和真实数据绑定吗”并确认后要求“这种标签写成下拉框选择吧”。此前创建表单的 `targetTags` 是普通必填 `<Input placeholder="手机,数码,拍照">`（占位符不是真实选项，也与兴趣库无下拉绑定）；现改为从真实 `user_interest` 聚合的多选下拉。
+
+- **平台只读标签选项接口**：新增 `AdvertiserTagsController` → `GET /api/advertiser/tags`，仅 `ADVERTISER`/`ADMIN`（无 token 或 `SLOT_PROVIDER` 403）。聚合 `user_interest` 为 `[{tag,userCount}]`，按 `userCount` 降序、权重和降序、tag 升序；过滤空白、长度>20、含 `?` 的脏标签、`weight<=0` 以及本地历史测试前缀 `stage2-`/`zzz-`（不删库、不改兴趣/匹配逻辑、不暴露用户）。当前返回 18 个真实可用标签（数码 6、手机 5、拍照 5、文学 3……手表 1）。
+- **电商代理**：电商后端 `AdService.tagOptions()` 用既有缓存的投放商 token 调平台 `/api/advertiser/tags`；`AdvertiserController` 新增 `GET /api/ads/tags`，前端通过 `api/ads/tags` 获取同一列表（平台不可用时返回空列表）。
+- **前端**：平台 `AdvertiserWorkbench` 与电商 `App.jsx` 的创建广告弹窗，把 `targetTags` 从手输 `Input` 改为 `Select mode="multiple" showSearch`（选项 label 带“N 位用户”）；必填规则改为至少选 1 项；无自由输入、可搜索、可清除、多选不重复；loading/空选项/失败提示（平台有“重试加载”）。创建提交前把 `values.targetTags` 数组 `join(',')` 回旧逗号字符串，payload/DB/serve 的 `targetTags` 契约不变，旧广告完全兼容。提示文案写明“选项来自真实用户兴趣标签库，共 N 个可用标签”。
+- **验证**：平台/电商前端 `npm run build`、平台/电商后端 `mvn -DskipTests package` → 注入 jar 并重启（四站 200）。`GET /api/advertiser/tags` 与电商 `/api/ads/tags`：24/24 项断言通过（18 个、唯一、降序、真实 `userCount` 与 SQL 一致、包含手机/数码/拍照/文学等、排除 `????`/`zzz-*`/`stage2-*`、admin/merchant 200、provider/无 token 403、电商同列表）；`mvn -q -f ad-platform/backend/pom.xml test` 17 例通过。
+- **浏览器**：平台 `merchant` 创建弹窗打开下拉，可见 `数码（6 位用户）`/`手机（5 位用户）`/`拍照（5 位用户）`…，多选手机+数码提交 → SQL `target_tags='手机,数码'`、PENDING；电商商家后台同样下拉多选提交 → `target_tags='手机,数码'`、PENDING，电商本地 `platform_ad_id=17` 映射 PENDING；两端都无自由文本输入，电商 console error 0。截图 `design-proposals/final/stage4b-tag-select-platform.png`、`stage4b-tag-selected-platform.png`、`stage4b-tag-select-ecommerce.png`、`stage4b-tag-selected-ecommerce.png`。
+- **本地残留（勿清库）**：验收创建了两条测试广告 `id16`「阶段4B验收反馈-标签下拉平台验证」（平台创建，PENDING→REJECTED）与 `id17`「阶段4B验收反馈-标签下拉电商验证」（电商创建，PENDING→REJECTED；电商本地对应 ad 状态同步 REJECTED），均以 `reason=4B验收反馈-标签下拉验收测试广告` 拒绝，不再被投放；无其他新增/修改数据、无新表/列/迁移。平台/电商最新 jar 均包含本次标签下拉修复。

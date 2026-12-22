@@ -123,6 +123,7 @@ java -jar ecommerce/backend/target/ecommerce-0.0.1-SNAPSHOT.jar --spring.profile
 - **加预算**：`POST /api/advertiser/ads/{id}/topup`，`{ amount }` 为 1–1,000,000 元、最多两位小数，只允许 `APPROVED`/`PAUSED`；成功后预算立即增加。新增 `PAUSED` 状态在平台和电商站同步显示为「已暂停」；**已提交的标题/素材/标签/出价不可编辑**，调整需新建投放，不能靠改内容绕过审核。
 - **频控**：同一 `uid` 在 30 分钟内已看到同一广告 3 次后，平台从候选中过滤该广告，继续按兴趣分选下一个；全部候选被过滤则返回 `ad:null`，前端隐藏、不报错。窗口/上限可在 `application.yml` 的 `ad.serve.freq-window-minutes`（默认 30）和 `ad.serve.freq-max-per-user-ad`（默认 3）调整；使用现有 `ad_request_log` 计数，不新增表，换 `uid` 不受影响。注意：频控会统计窗口内**已有**的 `ad_request_log`，所以验收时用新注册的消费者最干净。
 - **广告位表现**：平台「结算中心」（`#/settlements`，`provider` / `provider_feed` 或 `admin`）在结算单明细下新增表格。`GET /api/report/slots` 返回 `[{slotId, slotName, impressions, clicks, ctr}]`，按事件写入时的 `mediaMemberId + slotId` 汇总曝光/点击并计算 CTR（百分比两位小数）；媒体主只返回本媒体，管理员返回全部。`slotName` 从 `platform_slot` 查，查不到显示 `slotId`；无 `mediaMemberId` 归属的旧测试事件不计入。
+- **创建广告的真实兴趣标签下拉**：平台「投放工作台」和电商站「创建广告」弹窗里的「定向标签」改为从真实用户兴趣标签库读取的多选/搜索下拉（显示“标签（N 位用户）”，不能自由手输）。平台接口 `GET /api/advertiser/tags`（ADVERTISER/ADMIN），电商经 `GET /api/ads/tags` 代理；聚合 `user_interest` 的可用标签并过滤脏/历史测试标签（含 `?`，以及本地测试前缀 `stage2-`/`zzz-`）。提交时仍合成为旧的 `targetTags` 逗号分隔字符串，旧广告/分发逻辑不变；下拉带 loading、空选项、失败重试状态。
 
 ## 演示账号（广告平台）
 
@@ -136,7 +137,7 @@ java -jar ecommerce/backend/target/ecommerce-0.0.1-SNAPSHOT.jar --spring.profile
 
 ## 广告创建与审核流程
 
-1. 在电商站「我的广告」页点击「创建新广告」，填写标题、定向标签、计费方式（CPC/CPM）、预算、出价，可上传素材图片。
+1. 在电商站「我的广告」页点击「创建新广告」，填写标题、从真实兴趣标签库多选定向标签、计费方式（CPC/CPM）、预算、出价，可上传素材图片。
 2. 广告提交后状态为 `PENDING`，并同步到广告平台。
 3. 管理员在平台「广告审核」页通过或拒绝（拒绝可填原因）。
 4. 电商站「我的广告」页点击「刷新状态」可看到 `APPROVED` / `REJECTED` 及拒绝原因。

@@ -239,6 +239,9 @@ function AdManage() {
   const [size, setSize] = useState(10)
   const [status, setStatus] = useState('ALL')
   const [report, setReport] = useState([])
+  const [tagOptions, setTagOptions] = useState([])
+  const [tagsLoading, setTagsLoading] = useState(true)
+  const [tagsError, setTagsError] = useState(null)
   const [listLoading, setListLoading] = useState(false)
   const [open, setOpen] = useState(false)
   const [form] = Form.useForm()
@@ -253,12 +256,27 @@ function AdManage() {
       .finally(() => setListLoading(false))
   }
   const loadReport = () => axios.get('api/ads/report').then(r => setReport(r.data || [])).catch(() => {})
-  const load = () => { loadAds(); loadReport() }
+  const loadTags = () => {
+    setTagsLoading(true); setTagsError(null)
+    axios.get('api/ads/tags')
+      .then(r => {
+        const rows = Array.isArray(r.data) ? r.data : []
+        setTagOptions(rows.map(t => ({ value: t.tag, label: `${t.tag}（${t.userCount} 位用户）`, userCount: t.userCount })))
+      })
+      .catch(e => setTagsError(e.response?.data?.error || '加载标签选项失败'))
+      .finally(() => setTagsLoading(false))
+  }
+  const load = () => { loadAds(); loadReport(); loadTags() }
   useEffect(() => { loadAds() }, [status, page, size])
   useEffect(() => { loadReport() }, [])
+  useEffect(() => { loadTags() }, [])
 
   const submit = (values) => {
-    axios.post('api/ads', values)
+    const payload = {
+      ...values,
+      targetTags: Array.isArray(values.targetTags) ? values.targetTags.join(',') : values.targetTags,
+    }
+    axios.post('api/ads', payload)
       .then(() => { message.success('广告已提交平台审核'); setOpen(false); form.resetFields(); setPage(0); loadAds() })
       .catch(() => message.error('提交失败，请稍后重试'))
   }
@@ -280,14 +298,6 @@ function AdManage() {
       .catch(err => message.error(err.response?.data?.error || '上传失败'))
       .finally(() => { setUploading(false); setUploadPercent(0) })
     return false
-  }
-
-  const validateTags = (_, value) => {
-    if (!value) return Promise.reject(new Error('请输入定向标签'))
-    const tags = value.split(/[,，]/).map(s => s.trim()).filter(Boolean)
-    if (tags.length < 1 || tags.length > 10) return Promise.reject(new Error('标签数量需在 1–10 个之间'))
-    if (tags.some(t => t.length > 20)) return Promise.reject(new Error('单个标签不超过 20 字'))
-    return Promise.resolve()
   }
 
   const adColumns = [
@@ -357,8 +367,14 @@ function AdManage() {
           </Upload>
           {uploading && <div style={{ marginTop: 6 }}><div className="upload-progress"><span style={{ width: `${uploadPercent}%` }} /></div></div>}
         </Form.Item>
-        <Form.Item name="targetTags" label="定向标签（逗号分隔，1–10 个）" rules={[{ validator: validateTags }]}>
-          <Input placeholder="手机,数码,拍照" />
+        <Form.Item name="targetTags" label="定向标签（可多选）"
+          rules={[{ required: true, type: 'array', min: 1, message: '请至少选择一个定向标签' }]}
+          extra={tagsError ? (
+            <span>{tagsError}，<Button type="link" size="small" style={{ padding: 0, height: 'auto' }} onClick={loadTags} loading={tagsLoading}>重试加载</Button></span>
+          ) : `选项来自真实用户兴趣标签库，共 ${tagOptions.length} 个可用标签；可搜索多选`}>
+          <Select mode="multiple" showSearch optionFilterProp="label" allowClear maxTagCount="responsive"
+            placeholder="选择真实用户兴趣标签（可搜索）" loading={tagsLoading}
+            options={tagOptions} notFoundContent={tagsLoading ? '加载中…' : '暂无可选兴趣标签'} />
         </Form.Item>
         <Form.Item name="billingType" label="计费方式"><Segmented options={[{ value: 'CPC', label: 'CPC 按点击' }, { value: 'CPM', label: 'CPM 按千次曝光' }]} /></Form.Item>
         <Form.Item name="budget" label="总预算" rules={[{ required: true, message: '请输入预算' }, { type: 'number', min: 1, max: 1000000, message: '预算需在 1–1,000,000 之间' }]}>

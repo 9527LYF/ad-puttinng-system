@@ -104,6 +104,27 @@ public class AdService {
         }
     }
 
+    /** 4B 验收反馈：平台真实用户兴趣标签选项（只读代理）。 */
+    public List<Map<String, Object>> tagOptions() {
+        String token = tokenProvider.token();
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            if (token != null) headers.set("X-Token", token);
+            ResponseEntity<List> resp = restTemplate.exchange(
+                platformUrl + "/api/advertiser/tags", org.springframework.http.HttpMethod.GET,
+                new HttpEntity<>(headers), List.class);
+            if (resp.getBody() == null) return List.of();
+            List<Map<String, Object>> result = new java.util.ArrayList<>();
+            for (Object item : resp.getBody()) {
+                if (item instanceof Map) result.add((Map<String, Object>) item);
+            }
+            return result;
+        } catch (Exception e) {
+            log.warn("查询兴趣标签选项失败: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
     @Transactional
     public int syncFromPlatform() {
         String token = tokenProvider.token();

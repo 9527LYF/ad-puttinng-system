@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Button, Modal, Form, Input, InputNumber, Segmented, Space, Upload, App as AntdApp } from 'antd'
+import { Button, Modal, Form, Input, InputNumber, Segmented, Select, Space, Upload, App as AntdApp } from 'antd'
 import { ReloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import api from '../api'
@@ -39,6 +39,9 @@ export default function AdvertiserWorkbench() {
   const [report, setReport] = useState([])
   const [reportLoading, setReportLoading] = useState(true)
   const [reportError, setReportError] = useState(null)
+  const [tagOptions, setTagOptions] = useState([])
+  const [tagsLoading, setTagsLoading] = useState(true)
+  const [tagsError, setTagsError] = useState(null)
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -63,7 +66,17 @@ export default function AdvertiserWorkbench() {
       .catch(e => setReportError(e.response?.data?.error || '加载投放数据失败'))
       .finally(() => setReportLoading(false))
   }
-  const loadAll = () => { loadAds(); loadReport() }
+  const loadTags = () => {
+    setTagsLoading(true); setTagsError(null)
+    api.get('/advertiser/tags')
+      .then(r => {
+        const rows = Array.isArray(r.data) ? r.data : []
+        setTagOptions(rows.map(t => ({ value: t.tag, label: `${t.tag}（${t.userCount} 位用户）`, userCount: t.userCount })))
+      })
+      .catch(e => setTagsError(e.response?.data?.error || '加载标签选项失败'))
+      .finally(() => setTagsLoading(false))
+  }
+  const loadAll = () => { loadAds(); loadReport(); loadTags() }
   useEffect(() => { loadAll() }, [])
 
   const beforeUpload = (file) => {
@@ -96,7 +109,11 @@ export default function AdvertiserWorkbench() {
 
   const createAd = (values) => {
     setSaving(true)
-    api.post('/advertiser/ads', values)
+    const payload = {
+      ...values,
+      targetTags: Array.isArray(values.targetTags) ? values.targetTags.join(',') : values.targetTags,
+    }
+    api.post('/advertiser/ads', payload)
       .then(() => {
         message.success('投放已提交平台审核')
         setOpen(false)
@@ -238,8 +255,14 @@ export default function AdvertiserWorkbench() {
               </div>
             )}
           </Form.Item>
-          <Form.Item name="targetTags" label="定向标签（逗号分隔）" rules={[{ required: true, message: '请输入定向标签' }]}>
-            <Input placeholder="手机,数码,拍照" />
+          <Form.Item name="targetTags" label="定向标签（可多选）"
+            rules={[{ required: true, type: 'array', min: 1, message: '请至少选择一个定向标签' }]}
+            extra={tagsError ? (
+              <span>{tagsError}，<Button type="link" size="small" style={{ padding: 0, height: 'auto' }} onClick={loadTags} loading={tagsLoading}>重试加载</Button></span>
+            ) : `选项来自真实用户兴趣标签库，共 ${tagOptions.length} 个可用标签；可搜索多选`}>
+            <Select mode="multiple" showSearch optionFilterProp="label" allowClear
+              placeholder="选择真实用户兴趣标签（可搜索）" loading={tagsLoading} maxTagCount="responsive"
+              options={tagOptions} notFoundContent={tagsLoading ? '加载中…' : '暂无可选兴趣标签'} />
           </Form.Item>
           <Form.Item name="billingType" label="计费方式">
             <Segmented options={[{ value: 'CPC', label: 'CPC 按点击' }, { value: 'CPM', label: 'CPM 按千次曝光' }]} />

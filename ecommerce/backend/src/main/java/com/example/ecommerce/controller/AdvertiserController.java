@@ -89,6 +89,12 @@ public class AdvertiserController {
         return adService.report();
     }
 
+    /** 4B 验收反馈：真实用户兴趣标签选项，供创建广告多选下拉。 */
+    @GetMapping("/tags")
+    public List<Map<String, Object>> tags() {
+        return adService.tagOptions();
+    }
+
     /** 超大文件上传（Spring multipart 上限）返回友好错误，避免裸 413 页面 */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<?> onTooLarge(MaxUploadSizeExceededException e) {
