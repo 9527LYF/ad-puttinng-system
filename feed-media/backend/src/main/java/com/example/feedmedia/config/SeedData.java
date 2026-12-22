@@ -47,7 +47,9 @@ public class SeedData {
         upgradeLegacyGenerated(now);
         ensureDemoVolume(now);
         if (slotRepository.count() == 0) {
-            slotRepository.save(new AdSlot("信息流原生卡片", "feed-native", "feed-card-1"));
+            AdSlot seeded = new AdSlot("信息流原生卡片", "feed-native", "feed-card-1");
+            seeded.setPlacement("feed-inline");
+            slotRepository.save(seeded);
         }
         // 第四阶段：旧广告位补启停状态与更新时间（只填空值）
         List<AdSlot> slotFixes = new ArrayList<>();
@@ -55,6 +57,9 @@ public class SeedData {
             boolean changed = false;
             if (s.getEnabled() == null) { s.setEnabled(true); changed = true; }
             if (s.getUpdatedAt() == null) { s.setUpdatedAt(now); changed = true; }
+            if ("feed-card-1".equals(s.getPlatformSlotId()) && s.getPlacement() == null) {
+                s.setPlacement("feed-inline"); changed = true;
+            }
             if (changed) slotFixes.add(s);
         }
         if (!slotFixes.isEmpty()) slotRepository.saveAll(slotFixes);

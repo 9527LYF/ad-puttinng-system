@@ -36,21 +36,11 @@ const timeAgo = (v) => {
 }
 
 /** 原生广告卡：融入信息流但保留「推广」标识、键盘可达、上报失败可提示 */
-function AdCard({ uid, token }) {
+function AdCard({ uid, token, slot }) {
   const [ad, setAd] = useState(null)
   const [imgBroken, setImgBroken] = useState(false)
   const [reported, setReported] = useState(false)
-  const [slotId, setSlotId] = useState('')
-
-  useEffect(() => {
-    let alive = true
-    // 第三轮：广告位从本媒体的广告位接口读取，不在前端硬编码 slotId
-    axios.get('api/slots').then(r => {
-      const first = Array.isArray(r.data) ? r.data[0] : null
-      if (alive && first && first.platformSlotId) setSlotId(first.platformSlotId)
-    }).catch(() => {})
-    return () => { alive = false }
-  }, [])
+  const slotId = slot?.platformSlotId || ''
 
   useEffect(() => {
     if (!slotId) return
@@ -233,11 +223,16 @@ export default function App() {
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(5)
   const [sortMode, setSortMode] = useState('latest')
+  const [slots, setSlots] = useState([])
   const { token, me, checking, acceptSession, logout } = useIdentitySession('feed_token')
   const effectiveUid = me ? me.uid : ''
 
   useEffect(() => {
     axios.get('api/content/tags').then(r => setTags(['全部', ...(r.data || [])])).catch(() => {})
+  }, [])
+  useEffect(() => {
+    // 广告位清单（含真实展示版位 placement）；由平台/媒体后端维护，前端只按版位渲染
+    axios.get('api/slots').then(r => setSlots(Array.isArray(r.data) ? r.data : [])).catch(() => {})
   }, [])
 
   const load = () => {
@@ -264,6 +259,9 @@ export default function App() {
     : contents
   if (checking) return <IdentityLoginLoading site="feed" />
   if (!me) return <IdentityLoginPage site="feed" onSuccess={acceptSession} />
+
+  const hasPlacement = slots.some(s => s.placement)
+  const inlineSlots = hasPlacement ? slots.filter(s => s.placement === 'feed-inline') : (slots[0] ? [slots[0]] : [])
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -318,7 +316,7 @@ export default function App() {
                   {displayContents.map((item, idx) => (
                     <React.Fragment key={item.id}>
                       <PostCard item={item} token={token} onPatch={patchItem} />
-                      {idx === 0 && <AdCard uid={effectiveUid} token={token} />}
+                      {idx === 0 && inlineSlots.map(s => <AdCard key={s.id} uid={effectiveUid} token={token} slot={s} />)}
                     </React.Fragment>
                   ))}
                 </div>

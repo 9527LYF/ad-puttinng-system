@@ -54,7 +54,9 @@ public class SeedData {
         upgradeLegacyGenerated(now);
         ensureDemoVolume(now);
         if (slotRepository.count() == 0) {
-            slotRepository.save(new AdSlot("首页顶部横幅", "728x90", "news-banner-1"));
+            AdSlot seeded = new AdSlot("首页顶部横幅", "728x90", "news-banner-1");
+            seeded.setPlacement("home-top");
+            slotRepository.save(seeded);
         }
         // 第四阶段：旧广告位补启停状态与更新时间（只填空值）
         List<AdSlot> slotFixes = new ArrayList<>();
@@ -62,6 +64,9 @@ public class SeedData {
             boolean changed = false;
             if (s.getEnabled() == null) { s.setEnabled(true); changed = true; }
             if (s.getUpdatedAt() == null) { s.setUpdatedAt(now); changed = true; }
+            if ("news-banner-1".equals(s.getPlatformSlotId()) && s.getPlacement() == null) {
+                s.setPlacement("home-top"); changed = true;
+            }
             if (changed) slotFixes.add(s);
         }
         if (!slotFixes.isEmpty()) slotRepository.saveAll(slotFixes);

@@ -17,6 +17,8 @@ public class PlatformSlot {
     private Long mediaMemberId;
     private String name;
     private String size;
+    /** 媒体页面上真实存在的展示版位，如 home-top / home-right / feed-inline */
+    private String placement;
     private Boolean enabled = true;
     private LocalDateTime updatedAt = LocalDateTime.now();
 
@@ -40,6 +42,8 @@ public class PlatformSlot {
     public void setName(String name) { this.name = name; }
     public String getSize() { return size; }
     public void setSize(String size) { this.size = size; }
+    public String getPlacement() { return placement; }
+    public void setPlacement(String placement) { this.placement = placement; }
     public Boolean getEnabled() { return enabled; }
     public void setEnabled(Boolean enabled) { this.enabled = enabled; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

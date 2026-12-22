@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-22　基准提交：`a2c3ff5`  
 > 依据：第三阶段验收通过后的改进建议（用户已批准）  
-> 状态：**阶段 4A 广告位管理闭环已完成并本地验证，首轮验收反馈（图片恢复 + 广告位编辑迁到广告平台）已修复待复验；4B / 4C 待开始**
+> 状态：**阶段 4A 广告位管理闭环已完成并本地验证，两轮验收反馈（图片恢复、编辑迁到广告平台、广告位绑定真实展示位置）均已修复待复验；4B / 4C 待开始**
 
 ## 0. 背景与判断
 
@@ -131,7 +131,7 @@
 
 ## 8. 4A 验证记录（2026-12-22，待用户验收）
 
-> **2026-12-22 首轮验收反馈已修复（以 §8.6 为准）**：用户反馈 ① 全站商品图片消失；② 广告位编辑应在广告平台、不应在媒体网站。已重建并注入当前电商 jar 恢复图片；已移除媒体站媒体主入口/独立登录页，媒体主在广告平台登录并进入「广告位管理」。§8.1–8.3 保留首轮实现记录，其中「媒体站提供媒体主后台」的部分已被 §8.6 取代（媒体后端 provider API 保留，平台前端调用它）。
+> **2026-12-22 首轮验收反馈已修复（以 §8.6 为准）**：用户反馈 ① 全站商品图片消失；② 广告位编辑应在广告平台、不应在媒体网站。已重建并注入当前电商 jar 恢复图片；已移除媒体站媒体主入口/独立登录页，媒体主在广告平台登录并进入「广告位管理」。§8.1–8.3 保留首轮实现记录，其中「媒体站提供媒体主后台」的部分已被 §8.6 取代（媒体后端 provider API 保留，平台前端调用它）。**第二轮反馈（右栏广告位不显示）见 §8.7：广告位现在绑定真实展示位置并在新闻/信息流页面对应位置实际渲染。**
 
 ### 8.1 后端改动
 
@@ -183,6 +183,33 @@
 - 广告位停用后消费者页面只选择第一个启用广告位（公共接口按 id 升序，当前默认仍是 `news-banner-1`/`feed-card-1`）；没有启用广告位时前端隐藏广告（`ad:null`）不报错。没有按 slot 差异化投放策略，属于 4B 范围。
 - 不做广告位删除；停用保留历史事件归属与结算口径。
 - 上线注意：4A 仅新增表/列/接口，不改旧接口形状；旧接口只增字段（`AdSlot` 增加 enabled/updatedAt，`serve` 可返回 `reason`）。回滚直接 `git revert <4A提交>`；本地/线上 DB 新表可保留不迁移。
+- 注：上面「消费者页面只选择第一个启用广告位」是 4A 初版行为，已按第二轮反馈改为按 `placement` 版位渲染，见 §8.7。
+
+### 8.7 第二轮验收反馈：广告位必须绑定真实展示位置（2026-12-22，待用户复验）
+
+**用户反馈**：“这个新增广告位的话，实际上是你想让它在哪就在哪吗，那个右栏广告位新闻平台也看不到”。
+
+**问题确认**：4A 初版只有 `name/size/enabled`，新增的广告位只是登记数据；新闻前端只取第一个启用广告位渲染在顶部，所以名为“右栏”的广告位即使启用也不会出现在新闻右栏——名称不是真实位置，这是实现缺口。已修复：广告位必须选择媒体页面真实存在的版位，页面按版位实际渲染。
+
+**改动**：
+- 数据：`AdSlot` 与 `PlatformSlot` 均新增 `placement`。新闻可选 `home-top`（首页顶部横幅）/ `home-right`（首页右栏）；信息流可选 `feed-inline`（首条动态后原生卡片）。seed 自动补（news-banner-1→home-top，feed-card-1→feed-inline），平台 seed 同步补；已有本地测试 slot id2/id3 通过新闻 provider API 补为 `home-right`。
+- 媒体后端（news/feed）：`ProviderSlotController` POST/PUT 校验 placement（非法 400；创建缺省兼容旧客户端，默认 home-top/feed-inline；PUT 省略则保留原值）；`SlotPlatformSync` 同步带 placement；`SlotController` 公共列表只返回启用的 slot，字段新增 placement。`AdRequestLog` 等计费/上报逻辑不改。
+- 平台后端：`PlatformSlot` 新增 placement；`MediaSlotController /api/media/slots/sync` 接收 placement（old media 不发则保留原值）；`AdminSlotController` 列表返回 placement。
+- 平台前端 `ProviderSlotAdmin`：列表新增「展示位置」列；新增/编辑 Modal 增加必选「展示位置」Select（新闻 2 项/信息流 1 项），提交和开关切换都带上 placement；名称/尺寸输入加 `autoComplete="off"`。管理员 `SlotAdmin` 列表新增只读「展示位置」列。无自由坐标、无任意位置选项。
+- 新闻前端：App 统一读 `/api/slots`，`AdBanner` 接收具体 slot；所有启用且 `home-top` 的 slot 渲染在顶部横幅区，所有 `home-right` 渲染在右侧栏（新 `.news-ad-rail` 竖向卡片样式，300px 宽、上图下文）；不再由组件“取第一个”。保留无 placement 旧数据的 first-enabled 顶部兜底。
+- 信息流前端：App 统一读 `/api/slots`，`AdCard` 接收具体 slot；启用且 `feed-inline` 的 slot 全部渲染在首条动态后；保留旧数据 first-enabled 兜底。
+
+**验证**：
+- API：`POST /news/api/provider/slots` 带 `placement:"nowhere"` → 400（提示可选 home-top/home-right）；PUT `/news/api/provider/slots/2`、`/3` 设 `home-right` → 200 且平台同步；公共 `/news/api/slots` 返回 id1 `home-top` + id2 `home-right`（id3 停用不返回）；`/feed/api/slots` 返回 id1 `feed-inline`；管理员 `/api/admin/slots` 5 行均带 placement。
+- 浏览器（CDP，console error 0）：新闻读者登录 `stage1_62n9o` → 页面 `.news-ad` 顶部横幅 1 张 + `.news-ad-rail` 右侧栏 1 张（侧栏内，300×322，位于 x=1024,y=502，图片自然宽度>0）。平台 `provider` 的表格表头含「展示位置」，id2/id3 行均显示「首页右栏」；新增 Modal 默认「首页顶部横幅」，可展开选择「首页右栏（新闻页右侧栏）」；UI 新建 `阶段4A-右栏新增验证 / 300x250` → 平台生成 #4 `news-slot-eebeaff7`、展示位置「首页右栏」。
+- 新建后新闻页：右侧栏 `.news-ad-rail` 变为 2 张（y=502 与 841，都是 300×322，图片正常）；平台 Switch 停用新 slot 后新闻右栏回到 1 张；信息流登录后 `.feed-ad` 仍 1 张；390px `innerWidth=390 / scrollWidth=390` 无溢出。管理员 `/slots` 表头含「展示位置」，5 行，无 Switch（只读）；`provider_feed` 平台页仅 `feed-card-1`，展示位置「信息流原生卡片」。
+- `mvn -f ad-platform/backend/pom.xml test` 退出码 0（17 例通过）。四站前端/后端重新 build、四 jar 重新注入重启。平台/news/feed/电商四站 200。
+
+**本地测试残留（更新，勿清库）**：news `slot` id=4 `news-slot-eebeaff7`「阶段4A-右栏新增验证」300x250、`placement=home-right`、**停用**；`platform_slot` 现 5 行（#5 对应）。news id2/id3 已补 `home-right`（id2 启用，页面当前右栏展示 1 张；id3 停用）；news id1 `home-top`，feed id1 `feed-inline`。当前显示：新闻顶部 1 张 + 右栏 1 张，信息流首条动态后 1 张。
+
+**截图（更新）**：`design-proposals/final/stage4a-news-right-rail.png`（右栏广告实拍）、`stage4a-news-two-right-rail-ads.png`（新增后 2 张右栏广告）、`stage4a-platform-placement-modal.png`（版位选择弹窗）、`stage4a-platform-provider-slots.png`（带展示位置列的媒体主后台）、`stage4a-platform-provider-feed-slots.png`（微光版位页）、`stage4a-platform-admin-slots.png`（管理员只读带展示位置列）。
+
+**备注**：截图/文档 §8.1–8.3 的初版「前端取第一个启用广告位」描述已被本节取代；`§8.5` 对应边界说明同样过时。4B 的 `slot 差异化匹配` 仍未开始（当前同一版位多个 slot 会按 id 顺序分别请求广告，但投放匹配仍是旧兴趣算法）。
 
 ### 8.6 首轮验收反馈修复（2026-12-22，待用户复验）
 

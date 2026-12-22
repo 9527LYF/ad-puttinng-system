@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -21,6 +22,9 @@ import java.util.UUID;
 @RequestMapping("/api/provider/slots")
 @CrossOrigin(origins = "*")
 public class ProviderSlotController {
+    private static final String DEFAULT_PLACEMENT = "feed-inline";
+    private static final Set<String> PLACEMENTS = Set.of("feed-inline");
+
     private final AdSlotRepository slotRepository;
     private final ProviderAuth providerAuth;
     private final SlotPlatformSync slotPlatformSync;
@@ -48,8 +52,11 @@ public class ProviderSlotController {
         if (auth.status() != ProviderAuth.Status.OK) return authError(auth);
         Map<String, Object> parsed = parseBody(body);
         if (parsed == null) return badRequest();
+        String placement = body.containsKey("placement") ? text(body.get("placement")) : DEFAULT_PLACEMENT;
+        if (placement == null || !PLACEMENTS.contains(placement)) return badPlacement();
         AdSlot slot = new AdSlot((String) parsed.get("name"), (String) parsed.get("size"),
             "feed-slot-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8));
+        slot.setPlacement(placement);
         slot.setEnabled(true);
         slot.setUpdatedAt(LocalDateTime.now());
         slotRepository.save(slot);
@@ -68,6 +75,11 @@ public class ProviderSlotController {
         if (parsed == null) return badRequest();
         slot.setName((String) parsed.get("name"));
         slot.setSize((String) parsed.get("size"));
+        if (body.containsKey("placement")) {
+            String placement = text(body.get("placement"));
+            if (placement == null || !PLACEMENTS.contains(placement)) return badPlacement();
+            slot.setPlacement(placement);
+        }
         if (body.containsKey("enabled")) {
             Object enabled = body.get("enabled");
             slot.setEnabled(enabled instanceof Boolean ? (Boolean) enabled : Boolean.parseBoolean(String.valueOf(enabled)));
@@ -94,6 +106,10 @@ public class ProviderSlotController {
 
     private static ResponseEntity<?> badRequest() {
         return ResponseEntity.badRequest().body(Map.of("error", "广告位名称（1–40 字）与尺寸（1–20 字）必填"));
+    }
+
+    private static ResponseEntity<?> badPlacement() {
+        return ResponseEntity.badRequest().body(Map.of("error", "展示位置无效，可选：feed-inline（信息流原生卡片）"));
     }
 
     private static ResponseEntity<?> authError(ProviderAuth.Result auth) {

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { App as AntdApp, Button, Form, Input, Modal, Switch } from 'antd'
+import { App as AntdApp, Button, Form, Input, Modal, Select, Switch } from 'antd'
 import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import api from '../api'
@@ -10,9 +10,21 @@ import { fmtTime } from '../components/format'
 // 第四阶段 4A（按验收反馈调整）：媒体主广告位编辑统一收口到广告平台。
 // 归属仍由媒体后端的 ProviderSlotController 以平台 token 校验；平台前端只是调用该媒体 API。
 const SITE_BY_MEMBER = {
-  '2': { site: 'news', label: '新闻头条', exampleSize: '728x90' },
-  '3': { site: 'feed', label: '微光信息流', exampleSize: 'feed-native' },
+  '2': {
+    site: 'news', label: '新闻头条', exampleSize: '728x90',
+    placements: [
+      { value: 'home-top', label: '首页顶部横幅（新闻页顶部）' },
+      { value: 'home-right', label: '首页右栏（新闻页右侧栏）' },
+    ],
+  },
+  '3': {
+    site: 'feed', label: '微光信息流', exampleSize: 'feed-native',
+    placements: [
+      { value: 'feed-inline', label: '信息流原生卡片（首条动态后）' },
+    ],
+  },
 }
+const PLACEMENT_LABEL = { 'home-top': '首页顶部横幅', 'home-right': '首页右栏', 'feed-inline': '信息流原生卡片' }
 
 function providerSlotsApiBase(site) {
   const { protocol, hostname, port, origin } = window.location
@@ -61,13 +73,21 @@ export default function ProviderSlotAdmin() {
   // meta 由账号查询结果决定；token 变化（重新登录）也刷新
   useEffect(() => { if (meta) load() }, [meta?.site, token])
 
-  const openCreate = () => { setEditing(null); form.resetFields(); setModalOpen(true) }
-  const openEdit = (row) => { setEditing(row); form.setFieldsValue({ name: row.name, size: row.size }); setModalOpen(true) }
+  const openCreate = () => {
+    setEditing(null); form.resetFields()
+    form.setFieldsValue({ placement: meta.placements[0].value })
+    setModalOpen(true)
+  }
+  const openEdit = (row) => {
+    setEditing(row)
+    form.setFieldsValue({ name: row.name, size: row.size, placement: row.placement || meta.placements[0].value })
+    setModalOpen(true)
+  }
 
   const submit = (values) => {
     if (!meta) return
     setSaving(true)
-    const payload = { name: (values.name || '').trim(), size: (values.size || '').trim() }
+    const payload = { name: (values.name || '').trim(), size: (values.size || '').trim(), placement: values.placement }
     const req = editing
       ? axios.put(`${providerSlotsApiBase(meta.site)}/${editing.id}`, { ...payload, enabled: editing.enabled !== false }, { headers })
       : axios.post(providerSlotsApiBase(meta.site), payload, { headers })
@@ -83,7 +103,9 @@ export default function ProviderSlotAdmin() {
   const toggleEnabled = (row, checked) => {
     if (!meta) return
     setTogglingId(row.id)
-    axios.put(`${providerSlotsApiBase(meta.site)}/${row.id}`, { name: row.name, size: row.size, enabled: checked }, { headers })
+    const body = { name: row.name, size: row.size, enabled: checked }
+    if (row.placement) body.placement = row.placement
+    axios.put(`${providerSlotsApiBase(meta.site)}/${row.id}`, body, { headers })
       .then(() => { message.success(checked ? '广告位已启用并同步到平台' : '广告位已停用并同步到平台'); load() })
       .catch(e => message.error(e.response?.data?.error || '操作失败，请稍后重试'))
       .finally(() => setTogglingId(null))
@@ -97,6 +119,10 @@ export default function ProviderSlotAdmin() {
     },
     { title: '广告位名称', dataIndex: 'name', render: v => <span className="c-strong">{v}</span> },
     { title: '尺寸', dataIndex: 'size', width: 100 },
+    {
+      title: '展示位置', dataIndex: 'placement', width: 128,
+      render: v => PLACEMENT_LABEL[v] || <span className="c-dim">未绑定版位</span>,
+    },
     {
       title: '状态', dataIndex: 'enabled', width: 104,
       render: (enabled, row) => (
@@ -143,7 +169,7 @@ export default function ProviderSlotAdmin() {
   return (
     <div className="c-stack">
       <PageHeader kicker="PLACEMENTS" title="广告位管理"
-        desc={`管理${meta.label}的广告位：新增、改名、改尺寸、启用或停用。保存后由媒体站写回并登记到平台广告位台账；停用不删除历史投放数据。`}
+        desc={`管理${meta.label}的广告位：新增时选择页面真实存在的展示位置，也可改名、改尺寸、启用或停用。保存后由媒体站写回并登记到平台广告位台账；停用不删除历史投放数据。`}
         actions={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>刷新数据</Button>
@@ -165,13 +191,18 @@ export default function ProviderSlotAdmin() {
         onOk={() => form.submit()} okText={editing ? '保存修改' : '创建广告位'} cancelText="取消"
         confirmLoading={saving} destroyOnHidden width={500}>
         <Form form={form} layout="vertical" onFinish={submit} requiredMark={false}>
+          <Form.Item name="placement" label="展示位置"
+            rules={[{ required: true, message: '请选择展示位置' }]}
+            extra="展示位置是媒体页面中真实存在的广告区域；启用后消费者页面会在该位置渲染广告。">
+            <Select options={meta.placements} placeholder="选择广告展示在页面哪里" />
+          </Form.Item>
           <Form.Item name="name" label="广告位名称"
             rules={[{ required: true, whitespace: true, message: '请输入广告位名称' }, { max: 40, message: '名称不超过 40 字' }]}>
-            <Input placeholder={`例如：${meta.site === 'news' ? '首页右栏广告位' : '信息流第二条广告位'}`} maxLength={40} showCount />
+            <Input placeholder={`例如：${meta.site === 'news' ? '首页右栏广告位' : '信息流第二条广告位'}`} maxLength={40} showCount autoComplete="off" />
           </Form.Item>
           <Form.Item name="size" label="尺寸"
             rules={[{ required: true, whitespace: true, message: '请输入尺寸' }, { max: 20, message: '尺寸不超过 20 字' }]}>
-            <Input placeholder={`例如：${meta.exampleSize}`} maxLength={20} />
+            <Input placeholder={`例如：${meta.exampleSize}`} maxLength={20} autoComplete="off" />
           </Form.Item>
           {editing && (
             <span className="c-dim" style={{ fontSize: 12 }}>平台广告位 ID：<span className="c-mono">{editing.platformSlotId}</span>（创建后不可修改）</span>

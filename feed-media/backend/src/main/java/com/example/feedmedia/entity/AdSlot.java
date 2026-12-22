@@ -17,6 +17,8 @@ public class AdSlot {
     /** 第四阶段：广告位启停（旧数据 null 视为启用） */
     private Boolean enabled = true;
     private LocalDateTime updatedAt = LocalDateTime.now();
+    /** 第四阶段反馈：真实版位（feed-inline 信息流原生卡片） */
+    private String placement;
 
     public AdSlot() {}
 
@@ -38,4 +40,6 @@ public class AdSlot {
     public void setEnabled(Boolean enabled) { this.enabled = enabled; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public String getPlacement() { return placement; }
+    public void setPlacement(String placement) { this.placement = placement; }
 }

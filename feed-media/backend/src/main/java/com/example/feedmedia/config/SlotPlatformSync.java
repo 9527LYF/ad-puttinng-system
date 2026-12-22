@@ -41,6 +41,7 @@ public class SlotPlatformSync {
         body.put("slotKey", slot.getPlatformSlotId());
         body.put("name", slot.getName());
         body.put("size", slot.getSize());
+        body.put("placement", slot.getPlacement());
         body.put("enabled", !Boolean.FALSE.equals(slot.getEnabled()));
         try {
             ResponseEntity<Map> resp = crossSiteClient.post(platformUrl + "/api/media/slots/sync", body, Map.class);

@@ -31,21 +31,11 @@ const fmtTime = (v) => {
 }
 
 /** 广告位：明确「广告」标识、素材加载兜底、曝光/点击上报失败可提示 */
-function AdBanner({ uid, token }) {
+function AdBanner({ uid, token, slot, variant = 'banner' }) {
   const [ad, setAd] = useState(null)
   const [imgBroken, setImgBroken] = useState(false)
   const [reported, setReported] = useState(false)
-  const [slotId, setSlotId] = useState('')
-
-  useEffect(() => {
-    let alive = true
-    // 第三轮：广告位从本媒体的广告位接口读取，不在前端硬编码 slotId
-    axios.get('api/slots').then(r => {
-      const first = Array.isArray(r.data) ? r.data[0] : null
-      if (alive && first && first.platformSlotId) setSlotId(first.platformSlotId)
-    }).catch(() => {})
-    return () => { alive = false }
-  }, [])
+  const slotId = slot?.platformSlotId || ''
 
   useEffect(() => {
     if (!slotId) return
@@ -84,7 +74,7 @@ function AdBanner({ uid, token }) {
   }
 
   return (
-    <Card className="news-ad" size="small" onClick={onAdClick} hoverable role="button" tabIndex={0}
+    <Card className={`news-ad${variant === 'rail' ? ' news-ad-rail' : ''}`} size="small" onClick={onAdClick} hoverable role="button" tabIndex={0}
       aria-label={`广告：${ad.title}`}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAdClick() } }}>
       <div className="news-ad-inner">
@@ -152,11 +142,16 @@ export default function App() {
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(5)
   const [detail, setDetail] = useState(null)
+  const [slots, setSlots] = useState([])
   const { token, me, checking, acceptSession, logout } = useIdentitySession('news_token')
   const effectiveUid = me ? me.uid : ''
 
   useEffect(() => {
     axios.get('api/content/categories').then(r => setCategories(['全部', ...(r.data || [])])).catch(() => {})
+  }, [])
+  useEffect(() => {
+    // 广告位清单（含真实展示版位 placement）；由平台/媒体后端维护，前端只按版位渲染
+    axios.get('api/slots').then(r => setSlots(Array.isArray(r.data) ? r.data : [])).catch(() => {})
   }, [])
 
   const load = () => {
@@ -195,6 +190,10 @@ export default function App() {
   if (checking) return <IdentityLoginLoading site="news" />
   if (!me) return <IdentityLoginPage site="news" onSuccess={acceptSession} />
 
+  const hasPlacement = slots.some(s => s.placement)
+  const topSlots = hasPlacement ? slots.filter(s => s.placement === 'home-top') : (slots[0] ? [slots[0]] : [])
+  const rightSlots = hasPlacement ? slots.filter(s => s.placement === 'home-right') : []
+
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Header className="site-header">
@@ -221,7 +220,7 @@ export default function App() {
               onClick={() => resetPage(setCategory)(c)}>{c}</button>
           ))}
         </div>
-        <AdBanner uid={effectiveUid} token={token} />
+        {topSlots.map(s => <AdBanner key={s.id} uid={effectiveUid} token={token} slot={s} />)}
 
         <div className="news-page-grid">
           <main className="news-main-column">
@@ -254,6 +253,7 @@ export default function App() {
           </main>
 
           <aside className="news-sidebar">
+            {rightSlots.map(s => <AdBanner key={s.id} uid={effectiveUid} token={token} slot={s} variant="rail" />)}
             <Card className="news-side-card" title="今日热榜" size="small">
               <ol className="news-hot-list">
                 {hotList.map((item, i) => (

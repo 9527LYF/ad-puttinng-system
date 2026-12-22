@@ -53,6 +53,13 @@ public class MediaSlotController {
         }
         slot.setName(name);
         slot.setSize(size);
+        if (body.containsKey("placement")) {
+            String placement = text(body.get("placement"));
+            if (placement != null && placement.length() > 40) {
+                return ResponseEntity.badRequest().body(Map.of("error", "展示位置标识过长"));
+            }
+            slot.setPlacement(placement);
+        }
         slot.setEnabled(enabled);
         slot.setUpdatedAt(LocalDateTime.now());
         platformSlotRepository.save(slot);

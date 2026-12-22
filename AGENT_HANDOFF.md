@@ -4,7 +4,7 @@
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
 > 当前最新提交：以接手时的 `git log -1` 为准；阶段三提交及验收反馈修复见 `PHASE3_PLAN.md §12`；第四阶段 4A 提交及验证见 `PHASE4_PLAN.md §8`。
 > 工作目录：`D:\proj\ad-system`（Windows）；交接时工作树应保持干净。
-> **当前状态：用户已宣布第三轮阶段三验收通过，进入第四阶段。第四阶段 4A「广告位管理闭环」已完成并本地验证，等待用户验收 4A；首轮验收反馈已修复并待复验：① 电商图片恢复（旧容器 jar 重建导致）；② 广告位编辑已从媒体网站迁到广告平台（见 §3.2.5 / `PHASE4_PLAN.md §8.6`）。4B（投放控制/频控/广告位报表）与 4C（浏览补报/测试收尾）尚未开始，未获 4A 验收前不要进入 4B。** 第三轮阶段一/二/三及验收反馈修复均保留（见 §3 / `PHASE3_PLAN.md`）；4A 首轮记录见 §3.2.4，最新反馈修复见 §3.2.5 / `PHASE4_PLAN.md §8.6`。线上服务器仍未部署最新代码，任何新 Agent 接手前先以只读方式核验。
+> **当前状态：用户已宣布第三轮阶段三验收通过，进入第四阶段。第四阶段 4A「广告位管理闭环」已完成并本地验证，等待用户验收 4A；两轮验收反馈均已修复待复验：① 电商图片恢复（旧容器 jar 重建导致）② 广告位编辑已从媒体网站迁到广告平台（§3.2.5 / `PHASE4_PLAN.md §8.6`）③ 广告位新增/编辑必须绑定真实展示位置「首页顶部横幅 / 首页右栏 / 信息流原生卡片」，新闻右栏广告位现在真实渲染（§3.2.6 / `PHASE4_PLAN.md §8.7`）。4B（投放控制/频控/广告位报表）与 4C（浏览补报/测试收尾）尚未开始，未获 4A 验收前不要进入 4B。** 第三轮阶段一/二/三及验收反馈修复均保留（见 §3 / `PHASE3_PLAN.md`）；4A 首轮记录 §3.2.4，反馈修复 §3.2.5–§3.2.6。线上服务器仍未部署最新代码，任何新 Agent 接手前先以只读方式核验。
 >
 > **交接前置条件**：用户明确要求“一个阶段一个阶段执行、每阶段验收一次”。当前阶段 4A 已完成、等待验收，未获用户明确“4A 通过”前不要开始 4B/4C 或超范围改动；用户提出 4A 问题时，只修该反馈并重新提交、验收。
 
@@ -230,7 +230,7 @@ node scripts/sync-frontend-shared.mjs
 - **浏览器验收（CDP，`console error=0`；首轮历史，媒体站入口已移除，最新验证见 §3.2.5）**：新闻读者登录页出现「我是媒体主，前往广告位管理」→ 媒体主登录页（演示账号 `provider / 123456`、切回读者入口）→ 登录后后台已有 2 个广告位；UI 新增 `阶段4A-UI右栏位`（slotKey `news-slot-612af0fd`）→ 编辑 `阶段4A-UI右栏位-已改 / 320x100` → Switch 停用；平台管理员页看到 `停用`。修复首版 provider 表格 1440 下“操作”列被横向裁切：收紧列宽（56/96/176/100/148/82）并改 `scroll={{x:720}}`；复验 `tableScrollWidth=798 == tableClientWidth=798`，编辑按钮 right=1103 < 卡片 right=1144；news/feed provider 在 390 下 `overflow=false`。信息流读者登录页同样有媒体主入口，`provider_feed / 123456` 登录后仅见 `feed-card-1`，跨站取新闻 provider 数据 403。平台管理员导航含「广告位」，`#/slots` 显示 4 条，390 无横向溢出。
 - **测试残留（本地，勿清库/勿当 bug）**：news `slot` id=2 `news-slot-f9d858a7`「阶段4A-右栏广告位-已改名」300x600 启用；id=3 `news-slot-612af0fd`「阶段4A-UI右栏位-已改」320x100 停用；`platform_slot` 4 行（#1 news-banner-1/m2、#2 feed-card-1/m3、#3 news-slot-f9d858a7/m2、#4 news-slot-612af0fd/m2）；feed slot 仍只有 id=1。未产生新曝光/点击/结算，仅若干 serve `ad_request_log`。测试期间多次重新登录过 provider/provider_feed/admin，token 以最新登录为准。
 - **截图**：`design-proposals/final/stage4a-news-provider-login.png`、`stage4a-news-provider-slots.png`、`stage4a-feed-provider-slots.png`、`stage4a-platform-admin-slots.png`。
-- **已知边界/上线注意**：媒体主停用广告位后公共列表隐藏；消费者前端取第一个启用广告位（按 id 升序，当前默认 seed `news-banner-1` / `feed-card-1`），因此停用非首个启用广告位不会改变当前页面展示，但该 slot 已不可被请求；没有按 slot 差异化投放策略（4B 范围）。不做删除用停用保留历史。未改电商站。上线时平台/news/feed 后端需一起升级：平台先启动建 `platform_slot` 并补 seed，媒体启动自动补 `slot.enabled/updated_at` 并在 `ApplicationReadyEvent` 同步；若媒体先于平台 ready，启动同步会打 warn，重启媒体或任意广告位编辑会重试。全新/老库无需额外手工 SQL（若旧库 `slot` 无 enabled 列，Hibernate 自动加并由 SeedData 补 true）。回滚：`git revert <4A 提交>`，新表可保留。
+- **已知边界/上线注意**：媒体主停用广告位后公共列表隐藏；消费者前端取第一个启用广告位（按 id 升序，当前默认 seed `news-banner-1` / `feed-card-1`），因此停用非首个启用广告位不会改变当前页面展示，但该 slot 已不可被请求；没有按 slot 差异化投放策略（4B 范围）。**注：此段“取第一个启用广告位”已被 §3.2.6 的按 `placement` 版位渲染取代（顶部/右栏/内联），不要按旧行为改回。** 不做删除用停用保留历史。未改电商站。上线时平台/news/feed 后端需一起升级：平台先启动建 `platform_slot` 并补 seed，媒体启动自动补 `slot.enabled/updated_at` 并在 `ApplicationReadyEvent` 同步；若媒体先于平台 ready，启动同步会打 warn，重启媒体或任意广告位编辑会重试。全新/老库无需额外手工 SQL（若旧库 `slot` 无 enabled 列，Hibernate 自动加并由 SeedData 补 true）。回滚：`git revert <4A 提交>`，新表可保留。
 
 ### 3.2.5 4A 首轮验收反馈修复（2026-12-22，重要，待用户复验）
 
@@ -255,9 +255,30 @@ node scripts/sync-frontend-shared.mjs
   - 截图：`design-proposals/final/stage4a-platform-provider-slots.png`（平台-新闻广告位管理）、`stage4a-platform-provider-feed-slots.png`（平台-微光广告位管理）、`stage4a-platform-admin-slots.png`（管理员只读）、`stage4a-shop-images-restored.png`（电商图片恢复）。旧 `stage4a-news-provider-login.png` / `stage4a-news-provider-slots.png` / `stage4a-feed-provider-slots.png` 已删除（勿再引用）。
 - **构建/部署**：修改后四站前端都重新 `npm run build`、四站后端都重新 `mvn -q -DskipTests package`；四 jar 全部 `docker cp` 重新注入并重启（platform/ecommerce 先 ready，再重启 news/feed）。后端 Java 类无新增改动（仅平台前端/媒体前端+共享），4A 的 28 项 HTTP 与 17 例测试结论仍有效；最新浏览器回归如上。四站 200。
 
+### 3.2.6 第二轮验收反馈：广告位绑定真实展示位置（2026-12-22，待用户复验）
+
+用户反馈：“这个新增广告位的话，实际上是你想让它在哪就在哪吗，那个右栏广告位新闻平台也看不到”。
+
+- **确认缺口**：4A 初版只有 name/size/enabled；广告位只是登记数据，新闻前端只取第一个启用 slot 放在顶部，所以名为“右栏”的广告位即使启用也不会在新闻页出现。名称不是真实位置。本次新增 `placement`（展示位置）并让页面按版位实际渲染；**没有自由坐标，只能选媒体提供的真实版位**。
+- **数据/后端**：
+  - `AdSlot`（news/feed）和 `PlatformSlot` 新增 `placement` 列（Hibernate 自动加）。新闻允许 `home-top`（首页顶部横幅）/ `home-right`（首页右栏）；信息流允许 `feed-inline`（首条动态后）。seed 自动补 `news-banner-1→home-top`、`feed-card-1→feed-inline`，平台 seed 同样补；本地测试 news slot id2/id3 通过 provider API PUT 设为 `home-right`（并同步平台）。
+  - news/feed `ProviderSlotController` POST/PUT 校验 placement（非法 400；POST 缺省兼容旧客户端默认 `home-top`/`feed-inline`，PUT 省略保留原值）；`SlotPlatformSync` 同步带 placement；公共 `GET /api/slots` 只返回启用且字段含 placement。平台 `MediaSlotController` 接收并保存 placement（旧媒体不发时保留原值）；`AdminSlotController` 返回 placement。
+  - 没有改 `serve` 算法：每个启用 slot 仍由既有媒体代理带真实 slotId 请求平台 serve；同一版位多个启用 slot 都会各自请求并渲染。
+- **平台前端**：`ProviderSlotAdmin.jsx` 列表增加「展示位置」列；新增/编辑 Modal 增加必选「展示位置」Select（新闻两个选项/信息流一个）；提交/停用切换都带 placement；名称/尺寸输入加 `autoComplete="off"`。管理员 `SlotAdmin.jsx` 增加只读「展示位置」列。
+- **媒体前端**：新闻 App 统一读 `/api/slots`；`AdBanner` 改为接收具体 slot；所有启用 `home-top` 渲染顶部、所有启用 `home-right` 渲染右侧栏（新 `.news-ad-rail` 竖向卡样式 300px 宽、上图下文）；不再“取第一个”。信息流 App 同样统一读 slots，`AdCard` 接收具体 slot，所有启用 `feed-inline` 渲染在首条动态后。保留“旧数据完全没有 placement 时 first-enabled 兜底”。共享 `site-styles.css` 增 `.news-ad-rail` 规则（已 sync）。
+- **验证**：
+  - API：`POST /news/api/provider/slots` `placement:"nowhere"` → 400 `展示位置无效，可选：home-top（首页顶部横幅）/ home-right（首页右栏）`；PUT `/news/api/provider/slots/2`、`/3` 设 home-right → 200 并同步；`GET /news/api/slots` → id1 home-top，id2 home-right（id3 停用不返回）；`GET /feed/api/slots` → feed-inline；管理员 `/api/admin/slots` 5 行均带 placement。
+  - 浏览器（CDP，console error 0）：新闻 `stage1_62n9o` 登录 → 顶部 `.news-ad` 1 + 右侧栏 `.news-ad-rail` 1（300×322，位于侧栏 x=1024,y=502，图片加载成功）；新闻 390px `inner=scroll=390` 无溢出。
+  - 平台 `provider`：表头 `["ID","平台广告位 ID","广告位名称","尺寸","展示位置","状态","最近同步","操作"]`；id2/id3 行显示「首页右栏」；新增 Modal 默认「首页顶部横幅」，可展开选择「首页右栏（新闻页右侧栏）」；UI 创建 `阶段4A-右栏新增验证 / 300x250` → #4 `news-slot-eebeaff7`、展示位置首页右栏；随后新闻页 `.news-ad-rail` 变 2 张（y=502、841，均 300×322，有图）；平台把 #4 Switch 停用后新闻右栏回 1 张。信息流登录后 `.feed-ad` 仍 1 张。
+  - 管理员 `admin` `#/slots`：表头含「展示位置」，5 行，无 Switch；`provider_feed` 平台页只 `feed-card-1`，展示位置「信息流原生卡片」。
+  - `mvn -q -f ad-platform/backend/pom.xml test` 退出码 0（17 例全过）；四站前端/后端重新 build、四 jar 注入重启（platform/ecommerce 先 ready，再 news/feed），四站 200。
+- **最新测试残留（本地，勿清库）**：news slot id4 `news-slot-eebeaff7`「阶段4A-右栏新增验证」300x250 `placement=home-right`、**停用**；`platform_slot` 现 5 行；news id1 home-top、id2/id3 home-right（id2 启用、id3 停用）；feed id1 feed-inline。当前新闻顶部 1 张 + 右栏 1 张；信息流首条动态后 1 张。
+- **截图（已更新）**：`stage4a-news-right-rail.png`、`stage4a-news-two-right-rail-ads.png`、`stage4a-platform-placement-modal.png`、`stage4a-platform-provider-slots.png`、`stage4a-platform-provider-feed-slots.png`、`stage4a-platform-admin-slots.png`。
+- **重要**：§3.2.4/§3.2.5 里“前端取第一个启用广告位”“右栏只是名字不显示”的描述已过时，以本节/`PHASE4_PLAN.md §8.7` 为准。
+
 ### 3.3 待办与已知限制（接手第一件事看这里）
 
-1. **等用户验收/复验第四阶段 4A**。用户已宣布第三阶段圆满并批准第四阶段计划；4A 广告位管理闭环已按 `PHASE4_PLAN.md §2` 完成并本地验证（§3.2.4），**首轮验收反馈（图片消失 + 广告位编辑迁到广告平台）已修复并本地验证（§3.2.5 / `PHASE4_PLAN.md §8.6`），等待用户复验**；**4B（暂停/恢复/加预算、频次控制、广告位效果报表）与 4C（浏览失败补报、自动化测试/发布收尾）尚未开始**。未获用户“4A 通过”前不要动 4B/4C。若用户反馈 4A bug，先「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」，并记到 `PHASE4_PLAN.md`。
+1. **等用户验收/复验第四阶段 4A**。用户已宣布第三阶段圆满并批准第四阶段计划；4A 广告位管理闭环已按 `PHASE4_PLAN.md §2` 完成并本地验证（§3.2.4）。**首轮反馈（图片消失 + 编辑迁到广告平台）已修复并验证（§3.2.5 / `PHASE4_PLAN.md §8.6`）；第二轮反馈（新增广告位需绑定真实展示位置、右栏广告位实际显示）已修复并验证（§3.2.6 / `PHASE4_PLAN.md §8.7`）**；等待用户复验。**4B（暂停/恢复/加预算、频次控制、广告位效果报表）与 4C（浏览失败补报、自动化测试/发布收尾）尚未开始**。未获用户“4A 通过”前不要动 4B/4C。若用户反馈 4A bug，先「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」，并记到 `PHASE4_PLAN.md`。
 2. **阶段三已完成项（勿回退）**：`ad-platform/backend/src/test` 四个测试类共 17 例（计费 6、签名工具 3、报表归属 3、签名过滤器/身份 5）；四前端 build、四后端 package、compose config；浏览器主链、console error 0、390px 无横向溢出；README/PHASE3_PLAN/本文件已更新。补 MockMvc 签名测试必须用 `.queryParam()`（`.param()` 不写 query string，过滤器验签会失败）；共享 CSS 改动必须跑 `node scripts/sync-frontend-shared.mjs`。
 3. **阶段二已完成项（勿回退）**：`BillingService` 必填/APPROVED/MEDIA/预算截断/事务锁+唯一约束；四站 `ApiSigner`+`CrossSiteClient` query 签名与 ±5min；平台 `SignatureFilter` 仅保护 4 个服务端接口并查 `MemberRepository`；`browse/serve` 无效 token 401；`ReportController` 按 `mediaMemberId` 过滤（§9.4）。
 4. **线上部署未执行**：公网仍是早期版本。且见 §7.2：升级时必须做一次性时间+归属迁移，并在信息流新表创建后执行一次评论数对齐 SQL；阶段二签名协议要求四个后端同时更新；**4A 新增平台/news/feed 后端（平台先或一起），统一按部署脚本更新；4A 无额外手工 SQL**。
@@ -500,7 +521,7 @@ done
 
 ### 8.2 阶段推进规则
 
-- **当前状态是第四阶段 4A 已完成并本地验证、首轮验收反馈已修复待用户复验**。用户已宣布阶段三圆满并批准 `PHASE4_PLAN.md`；4A「广告位管理闭环」已按计划完成并验证（§3.2.4 / `PHASE4_PLAN.md §8`）；反馈「图片消失 + 编辑应迁到广告平台」已修复并验证（§3.2.5 / `PHASE4_PLAN.md §8.6`），等待用户复验。4B（广告主暂停/恢复/加预算、频次控制、广告位效果报表）与 4C（浏览失败补报 + 自动化测试/发布收尾）**尚未开始**，未获用户明确“4A 通过”前不要进入 4B/4C 或超范围改动；用户说“4A 通过/继续”后先读 `PHASE4_PLAN.md §3`（4B）按阶段实施并停下验收。
+- **当前状态是第四阶段 4A 已完成并本地验证、两轮验收反馈均已修复待用户复验**。用户已宣布阶段三圆满并批准 `PHASE4_PLAN.md`；4A「广告位管理闭环」已按计划完成并验证（§3.2.4 / `PHASE4_PLAN.md §8`）；反馈 ①「图片消失 + 编辑应迁到广告平台」已修复并验证（§3.2.5）；反馈 ②「广告位绑定真实展示位置 + 右栏广告位应在新闻页显示」已修复并验证（§3.2.6 / `PHASE4_PLAN.md §8.7`），等待用户复验。4B（广告主暂停/恢复/加预算、频次控制、广告位效果报表）与 4C（浏览失败补报 + 自动化测试/发布收尾）**尚未开始**，未获用户明确“4A 通过”前不要进入 4B/4C 或超范围改动；用户说“4A 通过/继续”后先读 `PHASE4_PLAN.md §3`（4B）按阶段实施并停下验收。
 - 用户反馈 4A 问题：复现并保存证据 → 定位根因 → 小范围修复 → 真实 HTTP/CDP 验证 → 更新本文件与 `PHASE4_PLAN.md` → 提交并 push → 请用户再次验收该反馈。历史阶段三反馈流程见 `PHASE3_PLAN.md §12.7`。
 - 不要把提交、文档、运行状态、线上部署混为同一含义；只有用户回贴线上验证结果后才能标记线上已部署/已验收。
 

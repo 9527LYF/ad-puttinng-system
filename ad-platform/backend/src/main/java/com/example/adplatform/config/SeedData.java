@@ -54,11 +54,22 @@ public class SeedData {
         }
         // 第四阶段 4A：平台登记媒体广告位（归属只来自 MEDIA 会员，不写死请求体）
         if (platformSlotRepository.findBySlotKey("news-banner-1").isEmpty()) {
-            platformSlotRepository.save(new PlatformSlot("news-banner-1", 2L, "首页顶部横幅", "728x90", true));
+            PlatformSlot seeded = new PlatformSlot("news-banner-1", 2L, "首页顶部横幅", "728x90", true);
+            seeded.setPlacement("home-top");
+            platformSlotRepository.save(seeded);
         }
         if (platformSlotRepository.findBySlotKey("feed-card-1").isEmpty()) {
-            platformSlotRepository.save(new PlatformSlot("feed-card-1", 3L, "信息流原生卡片", "feed-native", true));
+            PlatformSlot seeded = new PlatformSlot("feed-card-1", 3L, "信息流原生卡片", "feed-native", true);
+            seeded.setPlacement("feed-inline");
+            platformSlotRepository.save(seeded);
         }
+        // 第四阶段验收反馈：为已存在但未绑定版位的 seed 广告位补真实版位（只补 null）
+        platformSlotRepository.findBySlotKey("news-banner-1").ifPresent(s -> {
+            if (s.getPlacement() == null) { s.setPlacement("home-top"); platformSlotRepository.save(s); }
+        });
+        platformSlotRepository.findBySlotKey("feed-card-1").ifPresent(s -> {
+            if (s.getPlacement() == null) { s.setPlacement("feed-inline"); platformSlotRepository.save(s); }
+        });
         if (adRepository.count() == 0) {
             adRepository.saveAll(List.of(
                 ad("旗舰手机 Pro 限时特惠", "手机,数码,拍照", "CPC", 1000.0, 2.0,
