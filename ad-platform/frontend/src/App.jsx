@@ -13,11 +13,12 @@ import InterestAdmin from './pages/InterestAdmin'
 import AdvertiserWorkbench from './pages/AdvertiserWorkbench'
 import ProviderWorkbench from './pages/ProviderWorkbench'
 import SlotAdmin from './pages/SlotAdmin'
+import ProviderSlotAdmin from './pages/ProviderSlotAdmin'
 import { ErrorBoundary } from './shared/components'
 import api from './api'
 
 const ROLE_LABEL = { ADMIN: '系统管理员', ADVERTISER: '广告投放商', SLOT_PROVIDER: '广告位提供者' }
-const HOME = { ADMIN: '/overview', ADVERTISER: '/ads', SLOT_PROVIDER: '/settlements' }
+const HOME = { ADMIN: '/overview', ADVERTISER: '/ads', SLOT_PROVIDER: '/slots' }
 
 const NAV = {
   ADMIN: [
@@ -46,7 +47,13 @@ const NAV = {
     { title: '投放管理', items: [{ key: '/ads', label: '投放工作台', icon: RocketOutlined }] },
   ],
   SLOT_PROVIDER: [
-    { title: '媒体变现', items: [{ key: '/settlements', label: '结算中心', icon: AccountBookOutlined }] },
+    {
+      title: '媒体变现',
+      items: [
+        { key: '/slots', label: '广告位管理', icon: AppstoreOutlined },
+        { key: '/settlements', label: '结算中心', icon: AccountBookOutlined },
+      ],
+    },
   ],
 }
 
@@ -225,7 +232,9 @@ export default function App() {
             <Route path="/members" element={<Guard user={user} roles={['ADMIN']}><MemberAdmin /></Guard>} />
             <Route path="/review" element={<Guard user={user} roles={['ADMIN']}><AdReview /></Guard>} />
             <Route path="/interests" element={<Guard user={user} roles={['ADMIN']}><InterestAdmin /></Guard>} />
-            <Route path="/slots" element={<Guard user={user} roles={['ADMIN']}><SlotAdmin /></Guard>} />
+            <Route path="/slots" element={<Guard user={user} roles={['ADMIN', 'SLOT_PROVIDER']}>
+              {user?.role === 'SLOT_PROVIDER' ? <ProviderSlotAdmin /> : <SlotAdmin />}
+            </Guard>} />
             <Route path="/ads" element={<Guard user={user} roles={['ADVERTISER', 'ADMIN']}><AdvertiserWorkbench /></Guard>} />
             <Route path="/settlements" element={<Guard user={user} roles={['SLOT_PROVIDER', 'ADMIN']}><ProviderWorkbench /></Guard>} />
             <Route path="/" element={<HomeRedirect user={user} />} />

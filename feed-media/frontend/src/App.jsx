@@ -6,7 +6,6 @@ import {
 import { HeartOutlined, HeartFilled, CommentOutlined, RetweetOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading } from './IdentityLogin'
-import { useProviderSession, ProviderLoginPage, ProviderSlotsPanel } from './shared/ProviderSlots'
 import { ErrorState } from './shared'
 
 // 直接端口模式（如 :8084）下，上传素材与商品实拍图由电商后端 :8081 提供；nginx 80 路径/子域名模式保持相对路径
@@ -234,12 +233,8 @@ export default function App() {
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(5)
   const [sortMode, setSortMode] = useState('latest')
-  const [portal, setPortal] = useState(() => (localStorage.getItem('feed_portal') === 'provider' ? 'provider' : 'consumer'))
   const { token, me, checking, acceptSession, logout } = useIdentitySession('feed_token')
-  const providerSession = useProviderSession('feed_provider_token', 'feed')
   const effectiveUid = me ? me.uid : ''
-
-  useEffect(() => { localStorage.setItem('feed_portal', portal) }, [portal])
 
   useEffect(() => {
     axios.get('api/content/tags').then(r => setTags(['全部', ...(r.data || [])])).catch(() => {})
@@ -267,16 +262,8 @@ export default function App() {
   const displayContents = sortMode === 'hot'
     ? [...contents].sort((a, b) => (b.likes || 0) - (a.likes || 0))
     : contents
-  if (portal === 'provider') {
-    if (providerSession.checking) return <IdentityLoginLoading site="feed" />
-    if (!providerSession.me) {
-      return <ProviderLoginPage site="feed" onSuccess={providerSession.accept} onConsumer={() => setPortal('consumer')} />
-    }
-    return <ProviderSlotsPanel site="feed" token={providerSession.token} username={providerSession.me.username}
-      onLogout={providerSession.logout} />
-  }
   if (checking) return <IdentityLoginLoading site="feed" />
-  if (!me) return <IdentityLoginPage site="feed" onSuccess={acceptSession} providerEntry={() => setPortal('provider')} />
+  if (!me) return <IdentityLoginPage site="feed" onSuccess={acceptSession} />
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
