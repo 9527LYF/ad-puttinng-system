@@ -24,6 +24,7 @@ public class SlotController {
     @GetMapping
     public List<AdSlot> list() {
         return slotRepository.findAll().stream()
+            .filter(s -> !Boolean.FALSE.equals(s.getEnabled()))
             .sorted(Comparator.comparing(AdSlot::getId))
             .toList();
     }

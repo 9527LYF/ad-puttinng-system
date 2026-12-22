@@ -2,6 +2,8 @@ package com.example.feedmedia.entity;
 
 import jakarta.persistence.*;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "slot")
 public class AdSlot {
@@ -12,6 +14,9 @@ public class AdSlot {
     private String size;
     @Column(name = "platform_slot_id")
     private String platformSlotId;
+    /** 第四阶段：广告位启停（旧数据 null 视为启用） */
+    private Boolean enabled = true;
+    private LocalDateTime updatedAt = LocalDateTime.now();
 
     public AdSlot() {}
 
@@ -29,4 +34,8 @@ public class AdSlot {
     public void setSize(String size) { this.size = size; }
     public String getPlatformSlotId() { return platformSlotId; }
     public void setPlatformSlotId(String platformSlotId) { this.platformSlotId = platformSlotId; }
+    public Boolean getEnabled() { return enabled; }
+    public void setEnabled(Boolean enabled) { this.enabled = enabled; }
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }

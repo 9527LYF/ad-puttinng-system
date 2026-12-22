@@ -1,0 +1,183 @@
+# 第四阶段改良计划：先补广告位运营闭环，再做投放质量与可靠性
+
+> 更新日期：2026-12-22　基准提交：`a2c3ff5`  
+> 依据：第三阶段验收通过后的改进建议（用户已批准）  
+> 状态：**阶段 4A 广告位管理闭环已完成并本地验证，等待用户验收；4B / 4C 待开始**
+
+## 0. 背景与判断
+
+前三阶段已把题目硬要求的主链（四站四库、审核、浏览上报、兴趣匹配、计费结算、报表归属）打通。第四阶段重点补两类东西：自己 `PLAN.md` 里承诺过但还没实现的 **R10「广告位管理」**，以及让投放从「能演示」变成「可运营、可解释」的控制手段。
+
+分 3 个小阶段，每段做完停下验收：
+
+- **4A（P0，先做）**：广告位管理与媒体主入口 —— 补齐最大欠账
+- **4B（P1）**：广告投放生命周期 + 频控 + 广告位报表
+- **4C（P2）**：浏览失败补报 + 测试/发布收尾
+
+## 1. 建议清单（按性价比排序）
+
+| 优先级 | 建议 | 当前证据（缺口） |
+|---|---|---|
+| **P0** | 广告位管理闭环 + 媒体主入口（R10） | 每个媒体只有 1 个 seed `AdSlot`；只有 `GET /api/slots`，没有增删改；媒体没有广告位管理界面；`AdServeService.serve(uid, slotId)` 只把 slotId 写日志；provider 工作台只有结算；"广告位提供者账号属于媒体网站"在媒体站没有入口 |
+| **P1** | 投放商控制：暂停 / 恢复 / 增加预算 | `AdvertiserController` 只有 `POST /ads` 和 `GET /ads`；广告没有 `PAUSED` 状态，预算花完只能新建；没有编辑/暂停/充值入口 |
+| **P1** | 频次控制（防同一用户反复看同一条） | `AdServeService` 永远选分数最高的同一条；没利用已有 `AdRequestLog(uid, adId, slotId, createdAt)` 做频控/轮换 |
+| **P1** | 按广告位统计 | `summary/timeseries` 只按媒体会员过滤，没有 slot 维度；provider 看不到「各广告位表现」 |
+| **P2** | 浏览行为失败后自动补报 | `BrowseService.record` 同步调平台失败只 `log.warn`，本地 `BrowseEvent.synced=false`，没有重试任务；且 browse 请求没有 `requestId` 幂等键 |
+| **P2** | 测试与上线交付 | 17 个测试只在 `ad-platform`；电商商品管理、信息流互动、新闻阅读没有自动化测试；线上未部署，迁移脚本仍是手工 SQL；最新代码只靠 jar 注入 |
+| 暂不建议 | 视频媒体、真实推荐算法/机器学习、在线支付充值、SSO/OAuth2、CPA | 与题目和目标无关，成本高；当前应优先补 R10 与运营闭环 |
+
+**如果时间只够做一组：选 4A。**
+
+## 2. 阶段 4A：广告位管理闭环（P0）
+
+**目标**：媒体主能在自己媒体站登录、创建/改名/改尺寸/启停广告位；平台登记广告位归属与尺寸，请求广告时校验 slot 真实存在、启用且属于该媒体；前端使用启用中的广告位。不改现有消费端登录与投放主链。
+
+### 数据
+
+- `news-media` / `feed-media` 的 `slot`（`AdSlot`）新增：`enabled`（Boolean，默认 true）、`updatedAt`（LocalDateTime）。旧数据 `enabled==null` 时 backfill 为 true。
+- `ad-platform` 新增 `platform_slot` 表（实体 `PlatformSlot` + Repository）：`id`、`slotKey`（唯一，等于媒体的 `platformSlotId`）、`mediaMemberId`（归属媒体会员）、`name`、`size`、`enabled`、`updatedAt`。
+- `news-media/application.yml` 加 `site.owner-member-id: 2`，`feed-media` 加 `3`（用来校验媒体主账号的归属）。
+
+### 媒体主入口与鉴权
+
+- 新闻/信息流消费者登录页新增「我是媒体主，前往广告位管理」入口（仿电商商家入口），进入独立的 **媒体主登录页**：调用平台 `POST /api/auth/login`，只接受 `role=SLOT_PROVIDER` 且 `memberId` 等于本站 owner-member-id 的账号。
+- 媒体主 token 单独存 `news_provider_token` / `feed_provider_token`（不碰读者 `news_token` / `feed_token`）；刷新时调用平台 `GET /api/auth/me` 校验；退出只清对应 provider key。现有 `provider / 123456`（新闻）与 `provider_feed / 123456`（微光）直接使用，不新增账号、不加第四种角色。
+- 媒体站新增 provider 管理界面：广告位列表（名称 / 尺寸 / platformSlotId / 启用状态）、新增、编辑、启停；无路由新增（状态切换或 `?provider=1`）。
+- 媒体后端新增 provider 接口（要求 `X-Token`，经平台 `/api/auth/me` 校验 `SLOT_PROVIDER` 且 memberId 匹配本站）：
+  - `GET /api/provider/slots`：本媒体全部广告位（含停用）。
+  - `POST /api/provider/slots`：body `{name,size}`；校验 name 1–40、size 1–20；生成 `platformSlotId = news-slot-<uuid8>` / `feed-slot-<uuid8>`，默认 `enabled=true`。
+  - `PUT /api/provider/slots/{id}`：body `{name,size,enabled}`；只能改本媒体 slot。
+  - 不做删除（用停用代替，保留历史事件口径）。
+- 公共 `GET /api/slots` 改为只返回 `enabled=true` 的本媒体广告位（字段只增不减）；前端广告组件继续取第一个启用广告位。没有启用广告位时正常不渲染广告、不报错。
+
+### 平台登记与 serve 校验
+
+- 媒体后端在广告位创建/更新后，用 `CrossSiteClient` 以签名调用平台新接口 `POST /api/media/slots/sync`（把该路径加入平台 `SignatureFilter.PROTECTED_PATHS`，继续走 HMAC + X-Api-Key）。body `{slotKey,name,size,enabled}`；`mediaMemberId` 从 X-Api-Key 对应的 Member 取，**不信任请求体里的归属**。
+- 媒体启动时（seed/backfill 之后）把本媒体全部 slot 同步一次；平台不可达则记日志，等下次启动/更新重试，不阻断启动。
+- 平台 `AdServeController.serve`：先按 slotKey 查 `PlatformSlot`；不存在或 `enabled=false` 返回 200 `{ad:null, uid, identifiedBy, reason:"slot_unavailable"}`（前端已有 `ad:null` 隐藏逻辑）；广告位归属的 mediaMemberId 与 X-Api-Key 所属媒体不一致 → 403。空 slotId 仍 400。`AdServeService` 的现有兴趣匹配算法不变。
+- 平台新增 `GET /api/admin/slots`（admin 只读查看全部已登记广告位），管理端只用现有导航下加一张简单列表，不在本轮做广告位投放策略。
+
+### 验收（4A）
+
+1. `provider / 123456` 在新闻站媒体主入口登录，能看到广告位列表，新增「首页右栏 300x250」成功；`GET /news/api/slots` 出现新 slot（platformSlotId 自动生成）；平台 `platform_slot` 有对应的 `mediaMemberId=2` 记录。
+2. 编辑名称/尺寸、停用后消费者页不再请求该 slot（无广告且无 500）；重新启用后恢复。
+3. `provider_feed` 登录微光只能看到微光广告位；用新闻 provider token 调微光 provider 接口 403；用消费者 token 调 provider 接口 403/401；不带 HMAC 调 `/api/media/slots/sync` 401。
+4. 传入不属于本媒体的 slotId 调平台 serve 返回 403；停用 slot 返回 `ad:null`；现有浏览→匹配→曝光/点击→结算主链不变。
+5. 四站构建/相关后端 package/`docker compose config --quiet` 通过，浏览器 console error 0，390 不溢出。
+
+## 3. 阶段 4B：投放控制、频控与广告位报表（P1）（待 4A 验收后）
+
+**目标**：广告主能真正「运营」投放；用户不会反复看到同一条；媒体主能看到每个广告位的效果。
+
+### 广告生命周期与预算
+
+- `Ad.status` 增加 `PAUSED`。新增广告主接口（均校验广告属于当前 ADVERTISER 的 memberId，非本人 403）：
+  - `POST /api/advertiser/ads/{id}/pause`：仅 `APPROVED → PAUSED`。
+  - `POST /api/advertiser/ads/{id}/resume`：仅 `PAUSED → APPROVED`。
+  - `POST /api/advertiser/ads/{id}/topup`：body `{amount}`（1–1,000,000，两位小数内），只允许 APPROVED/PAUSED；把 `ad.budget` 加上金额并返回最新预算。
+  - 已完成广告不能通过改标题/标签/出价绕过审核：**不支持编辑已提交广告内容**（需新建广告）。
+- `AdServeService` 已用 `findByStatus("APPROVED")` 取候选，因此 PAUSED 自动不投放；`AdvertiserWorkbench` 广告列表新增操作列「暂停 / 恢复 / 加预算」；电商站同步到的状态显示补 `PAUSED=已暂停`，其余不变。
+- 验收：暂停后 serve 不返回该广告，恢复后重新出现；预算为 0 的广告加预算后可重新被 serve。
+
+### 用户频次控制
+
+- 利用现有 `AdRequestLog(uid, adId, slotId, createdAt)`：`AdServeService` 在候选过滤阶段跳过「最近 N 分钟内同一 uid 已看到同一 ad >= K 次」的广告；默认 `N=30 分钟, K=3`，写成 `application.yml` 可调配置（如 `ad.serve.freq-window-minutes: 30`、`ad.serve.freq-max-per-user-ad: 3`）。
+- 有匹配广告被频控过滤后继续在剩余候选中按原分数选；通用回退也只能从过滤后的候选中选，全部被过滤则返回 `ad:null`（前端隐藏，不报错）。
+- 验收：同一 uid+slot 连续请求，前 3 次返回原最优广告，第 4 次改投次优/通用广告，不出现同一广告无限重复；换 uid 不受影响。
+
+### 广告位效果报表
+
+- 新增 `GET /api/report/slots`（ADMIN / SLOT_PROVIDER）：按 `(mediaMemberId, slotId)` 分组汇总 `impressions`、`clicks`、`ctr`（沿用 Impression/Click 的 `mediaMemberId` 归属；provider 只返回本媒体；admin 全部）；返回 `[{slotId, slotName, impressions, clicks, ctr}]`，slotName 从平台 `platform_slot` 查（查不到显示 slotId）。
+- `ProviderWorkbench` 在「结算单明细」下新增「广告位表现」表格；数据来源为现有事件，不新建聚合表。
+- 验收：新闻和微光 provider 的广告位行互不包含；同一广告跨媒体、跨 slot 的曝光/点击归属正确；admin 看到全部。
+
+## 4. 阶段 4C：浏览补报、测试与交付收尾（P2）（待 4B 验收后）
+
+### 浏览行为失败补报（幂等）
+
+- ecommerce：给 `BrowseEvent` 增加同步状态相关字段（如 `syncAttempts`、`lastSyncAttemptAt`）；新增 `@Scheduled`（每 60 秒）扫描 `synced=false` 事件重发，成功后 `synced=true`；不重复上报已成功事件。
+- 幂等：给平台 `/api/events/browse` 请求体增加可选 `requestId`（电商用 `shop-browse-<eventId>`），平台新增处理记录表（或唯一键字段）去重，重复 requestId 返回 `duplicate:true` 且**不再累加兴趣权重**；保留空 requestId 的旧演示路径兼容。
+- `record()` 首次同步失败只记录，不阻断本地浏览；重试时不保存/不使用用户 token，用已确认的 platformUid 走现有无 token 路径（平台仍按 uid 更新兴趣）。
+- 验收：停止平台 → 电商浏览一条 → 本地 `synced=false`；启动平台后 ≤60 秒自动变 true、兴趣只加一次；重复重试不重复累加。
+
+### 测试与发布
+
+- 补自动化测试（复用现有 H2/test 依赖，不新增框架）：
+  - ad-platform：slot 校验/跨媒体归属、暂停/恢复/加预算、频控、slot 报表、browse 幂等；
+  - 媒体（feed/news）：点赞/转发/评论幂等与评论计数一致、新闻阅读 views 递增；
+  - ecommerce：商品写接口 401/403/400 与 CRUD。
+- 发布收尾：补「3→4 升级迁移」文档/脚本（新字段、新表、slot 同步、旧数据不回填归属的约定），`docker compose config --quiet`，四站 build；线上部署仍由用户执行并回贴结果。
+- 不做：全量 Docker 生产构建验证（网络受限，仍用 jar 注入）、线上自动部署。
+
+## 5. 跨阶段约束（继续遵守）
+
+- 四站四库独立；跨站只走 HTTP；平台签名只对服务端路径生效（4A 新增 `/api/media/slots/sync` 走签名）；浏览器 `identity/*`、`auth/login` 不要求签名。
+- 接口只增不减（无 `page` 仍返回旧 List 形状）；新列用 `ddl-auto:update`，seed/backfill 只填 `null` 值，不覆盖真实数据。
+- 固定演示账号/密码不变；不新增角色；不改 `base:'./'`、`platformApiBase()`、token 决定 uid、各站 localStorage key 约定；共享前端改动必须跑 `node scripts/sync-frontend-shared.mjs`。
+- 不改现有计费/幂等/签名/媒体归属逻辑；不 `docker compose down -v`，不清库，不重复执行本地时间 +8h/归属回填/评论数对齐。
+- 每段完成：构建/真实 HTTP/浏览器验证 → 更新 `PHASE3_PLAN.md`（新增第四阶段记录）与 `AGENT_HANDOFF.md` → `git commit` + `git push origin main` → 停下来请用户验收。**未获验收不进入下一段。**
+
+## 6. 推荐执行顺序
+
+先做 **4A 广告位管理**（最大缺口、独立可见、低风险）；验收通过后做 **4B 投放控制/频控/报表**；最后做 **4C 补报与测试收尾**。
+
+## 7. 进度记录
+
+| 阶段 | 状态 | 提交 | 验收 |
+|---|---|---|---|
+| 4A 广告位管理闭环 | 已完成（待用户验收） | 本轮（见 `git log -1`） | 见 §8 |
+| 4B 投放控制/频控/广告位报表 | 待开始 | | |
+| 4C 浏览补报/测试收尾 | 待开始 | | |
+
+## 8. 4A 验证记录（2026-12-22，待用户验收）
+
+### 8.1 后端改动
+
+- **平台**：新增 `entity/PlatformSlot.java`、`repository/PlatformSlotRepository.java`、`controller/MediaSlotController.java`（`POST /api/media/slots/sync`：只信任 X-Api-Key 解析出的 MEDIA 会员；按 `slotKey` upsert；跨媒体抢占 403）、`controller/AdminSlotController.java`（`GET /api/admin/slots`，仅 ADMIN）。`SignatureFilter.PROTECTED_PATHS` 增加 `/api/media/slots/sync`。`SeedData` 预置 `news-banner-1→media 2`、`feed-card-1→media 3` 两条已登记广告位。`AdServeController.serve` 校验调用媒体与广告位归属：广告位未知/停用返回 200 `{ad:null,reason:"slot_unavailable"}`，跨媒体 403；`ad:null` 改用 `LinkedHashMap`（`Map.of` 不允许 null）。`AdRequestLog` 仍记录请求。
+- **新闻 / 信息流媒体**：`AdSlot` 新增 `enabled`（旧数据 null 视为启用）与 `updatedAt`；`SeedData` 为旧 slot 补空值；`SlotController` 公共 `GET /api/slots` 只返回启用广告位。新增 `config/ProviderAuth.java`（经平台 `GET /api/auth/me` 校验平台 token，要求 `SLOT_PROVIDER` 且 `memberId == site.owner-member-id`；401 无/失效/读者 token，403 其它媒体主或非媒体主角色）、`config/SlotPlatformSync.java`（启动 `ApplicationReadyEvent` 同步全部广告位，平台不可达记警告等待下次启动/更新重试）、`controller/ProviderSlotController.java`：
+  - `GET /api/provider/slots`（X-Token）本媒体全部广告位含停用；
+  - `POST /api/provider/slots` `{name,size}`（1–40 / 1–20 字），生成 `news-slot-<8hex>` / `feed-slot-<8hex>`，默认启用；
+  - `PUT /api/provider/slots/{id}` `{name,size,enabled}`，仅本媒体；
+  - 创建/更新后立即签名同步平台；不做删除（用停用保留历史）。
+  - `application.yml` 增加 `site.owner-member-id`（news=2，feed=3）。
+
+### 8.2 前端改动
+
+- 新增共享 `shared/frontend/ProviderSlots.jsx`：`useProviderSession(storageKey, site)`（单独 `news_provider_token`/`feed_provider_token`；`/auth/me` 校验角色与 memberId；退出只清本站 provider key）、`ProviderLoginPage`（媒体主登录页）、`ProviderSlotsPanel`（广告位列表、新增/编辑 Modal、启用 Switch、修改尺寸/名称、中文反馈；平台不可用/401 提示返回登录）。
+- `IdentityLoginPage` 新增 `providerEntry` prop，新闻/信息流消费者登录页显示「我是媒体主，前往广告位管理」（电商商家入口仍为独立 prop，互不影响）。
+- `news-media/frontend/src/App.jsx` / `feed-media/frontend/src/App.jsx`：本地 `news_portal` / `feed_portal` 状态切换读者/媒体主；`portal==='provider'` 时渲染 `ProviderLoginPage` 或 `ProviderSlotsPanel`，读者登录页 `providerEntry={() => setPortal('provider')}`；媒体主登录页「我是读者，前往读者登录」切回读者（`news_portal='consumer'`/`feed_portal='consumer'`）。
+- 平台：新增 `pages/SlotAdmin.jsx`，`App.jsx` 管理端导航新增「广告位」(/slots，图标 `AppstoreOutlined`)，`Guard` 仅 ADMIN 可访问；只读列出全部登记广告位（ID / 平台广告位 ID / 所属媒体 / 名称 / 尺寸 / 启用状态 / 最近同步）。
+- `shared/frontend/site-styles.css` 新增 `body[data-site="news|feed"]` 作用域的 `.idp-merchant`、`.provider-slots*` 样式（含 640px 换行与 390 无横向溢出）。
+- 共享同步：`node scripts/sync-frontend-shared.mjs` 输出 8 个文件已同步四站；桌面表格列宽收紧（`scroll={{x:720}}`、列宽 56/176/100/148/82），修复首版 1440 下「操作」列被裁切问题。
+
+### 8.3 构建、部署与测试
+
+- `ad-platform`、`news-media`、`feed-media` 前端 `npm run build` 通过；三个后端 `mvn -q -DskipTests package` 通过（电商未改，无需重建）。
+- 本地首次部署遇到 Docker Desktop 引擎失响应（`docker cp`/`docker ps` 卡住，且 DB/电商/nginx 容器约 11 小时前已退出）；重启 Docker Desktop 进程并用 `docker compose up -d`（未 `down -v`）恢复 9 容器、四站 200。重新按「先注入/重启平台 → 等待 ready → 注入并重启 news/feed」完成部署；最终三站均加载 4A jar。
+- 既有后端自动化测试：`mvn -f ad-platform/backend/pom.xml test` 退出码 0（原 17 例全部通过，未新增测试框架/依赖）。
+- 真实 HTTP 验收（`node .tmp-verify/verify4a.mjs`，**28/28 PASS**）关键证据：
+  - provider/feed provider 仅列出自己广告位；news provider token 调 feed provider API 403、feed provider token 调 news 403；消费者 token 401；无 token 401。
+  - news provider 创建 `阶段4A-右栏广告位` → id=2、slotKey=`news-slot-f9d858a7`、enabled=true；空名称 400；平台 `/api/admin/slots` 立即出现 `{mediaMemberId:2, enabled:true}`；advertiser 调 admin 列表 403。
+  - 无签名 `POST /platform/api/media/slots/sync` 401 `missing api key`；用 feedmedia-key/secret 合法签名同步 news 的 slotKey → 403（不能改写别的媒体广告位）。
+  - 编辑为 `阶段4A-右栏广告位-已改名 / 300x600`，平台同步为同名同尺寸；公共 `/news/api/slots` 含新 slot；经 news 代理 serve 新 slot 200（adId=1, identifiedBy=token）。
+  - 平台直连：用 feed key 签名请求 news slot → 403 `该广告位不属于当前媒体`；用 news key 签名请求同一 slot → 200 adId=1。
+  - 停用：PUT enabled=false 后平台同步 false；公共 `/news/api/slots` 只剩 `news-banner-1`；经 news 代理 serve 该 slot → `{ad:null,reason:"slot_unavailable"}`；重新启用后公共列表恢复、seed `news-banner-1` 与 `feed-card-1` 原 serve 链路仍返回广告。
+- 真实浏览器验收（无头 Chrome/CDP，临时 profile，两轮脚本，`console error=0`）：
+  - 新闻：消费者登录页出现「我是媒体主，前往广告位管理」→ 媒体主登录页（h2 媒体主登录、演示账号 `provider / 123456`、`provider-switch`）→ 登录后广告位管理显示 2 条已有广告位；UI 新增 `阶段4A-UI右栏位`（slotKey=`news-slot-612af0fd`）→ 编辑为 `阶段4A-UI右栏位-已改 / 320x100` → Switch 停用后平台管理员页显示该条 `停用`。
+  - 布局修复复验：provider 表格 `tableScrollWidth=798 == tableClientWidth=798`，编辑按钮 right=1103 < 卡片 right=1144（未裁切）；news/feed provider 390 下 `innerWidth=390, documentElement.scrollWidth=390, overflow=false`。
+  - 微光：消费者登录页同样有媒体主入口；登录页提示 `provider_feed / 123456`；登录后只显示微光 `feed-card-1`（用户 `provider_feed`）；用微光 provider token 浏览器 fetch 新闻 provider API 返回 403。
+  - 平台管理员：导航包含「广告位」，进入 `#/slots` 显示 4 条（#1 news-banner-1 启用、#3 news-slot-f9d858a7 启用、#4 news-slot-612af0fd 停用、#2 feed-card-1 启用）；390 无横向溢出。
+  - 实机截图：`design-proposals/final/stage4a-news-provider-login.png`、`stage4a-news-provider-slots.png`、`stage4a-feed-provider-slots.png`、`stage4a-platform-admin-slots.png`。
+
+### 8.4 本地测试残留（勿当 bug / 勿重置）
+
+- news `slot`：id=1 `news-banner-1` seed 启用；id=2 `news-slot-f9d858a7` 名称「阶段4A-右栏广告位-已改名」尺寸 `300x600` 启用；id=3 `news-slot-612af0fd` 名称「阶段4A-UI右栏位-已改」尺寸 `320x100` 停用。
+- feed `slot`：id=1 `feed-card-1` seed 启用。
+- `platform_slot`：4 行（#1 news-banner-1、#2 feed-card-1、#3 news-slot-f9d858a7、#4 news-slot-612af0fd），归属分别 2/3/2/2，名字/尺寸均同步最新。
+- 测试过程中 provider/feed provider/admin 登录轮换过 token；所有测试请求未新增曝光/点击/结算，只新增了 `ad_request_log` 若干 serve 请求记录。
+
+### 8.5 4A 已知边界与回滚
+
+- 广告位停用后消费者页面只选择第一个启用广告位（公共接口按 id 升序，当前默认仍是 `news-banner-1`/`feed-card-1`）；没有启用广告位时前端隐藏广告（`ad:null`）不报错。没有按 slot 差异化投放策略，属于 4B 范围。
+- 不做广告位删除；停用保留历史事件归属与结算口径。
+- 上线注意：4A 仅新增表/列/接口，不改旧接口形状；旧接口只增字段（`AdSlot` 增加 enabled/updatedAt，`serve` 可返回 `reason`）。回滚直接 `git revert <4A提交>`；本地/线上 DB 新表可保留不迁移。

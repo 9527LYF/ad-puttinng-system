@@ -29,6 +29,7 @@ springdoc:
 
 site:
   name: newsmedia
+  owner-member-id: ${SITE_OWNER_MEMBER_ID:2}
   api:
     key: ${SITE_API_KEY:newsmedia-key}
     secret: ${SITE_API_SECRET:newsmedia-secret}

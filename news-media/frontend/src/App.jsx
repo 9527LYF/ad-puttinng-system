@@ -5,6 +5,7 @@ import {
 } from 'antd'
 import axios from 'axios'
 import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading } from './IdentityLogin'
+import { useProviderSession, ProviderLoginPage, ProviderSlotsPanel } from './shared/ProviderSlots'
 import { ErrorState } from './shared'
 
 // 直接端口模式（如 :8083）下，上传素材与商品实拍图由电商后端 :8081 提供；nginx 80 路径/子域名模式保持相对路径
@@ -152,8 +153,12 @@ export default function App() {
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(5)
   const [detail, setDetail] = useState(null)
+  const [portal, setPortal] = useState(() => (localStorage.getItem('news_portal') === 'provider' ? 'provider' : 'consumer'))
   const { token, me, checking, acceptSession, logout } = useIdentitySession('news_token')
+  const providerSession = useProviderSession('news_provider_token', 'news')
   const effectiveUid = me ? me.uid : ''
+
+  useEffect(() => { localStorage.setItem('news_portal', portal) }, [portal])
 
   useEffect(() => {
     axios.get('api/content/categories').then(r => setCategories(['全部', ...(r.data || [])])).catch(() => {})
@@ -192,8 +197,16 @@ export default function App() {
         if (e.response?.status === 401) message.warning('登录已失效，请重新登录后再阅读')
       })
   }
+  if (portal === 'provider') {
+    if (providerSession.checking) return <IdentityLoginLoading site="news" />
+    if (!providerSession.me) {
+      return <ProviderLoginPage site="news" onSuccess={providerSession.accept} onConsumer={() => setPortal('consumer')} />
+    }
+    return <ProviderSlotsPanel site="news" token={providerSession.token} username={providerSession.me.username}
+      onLogout={providerSession.logout} />
+  }
   if (checking) return <IdentityLoginLoading site="news" />
-  if (!me) return <IdentityLoginPage site="news" onSuccess={acceptSession} />
+  if (!me) return <IdentityLoginPage site="news" onSuccess={acceptSession} providerEntry={() => setPortal('provider')} />
 
   return (
     <Layout style={{ minHeight: '100vh' }}>

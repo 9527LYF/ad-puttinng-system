@@ -24,7 +24,8 @@ public class SignatureFilter extends OncePerRequestFilter {
         "/api/events/browse",
         "/api/events/impression",
         "/api/events/click",
-        "/api/ads/serve"
+        "/api/ads/serve",
+        "/api/media/slots/sync"
     );
 
     private final MemberRepository memberRepository;

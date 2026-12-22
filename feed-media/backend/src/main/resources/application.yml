@@ -29,6 +29,7 @@ springdoc:
 
 site:
   name: feedmedia
+  owner-member-id: ${SITE_OWNER_MEMBER_ID:3}
   api:
     key: ${SITE_API_KEY:feedmedia-key}
     secret: ${SITE_API_SECRET:feedmedia-secret}

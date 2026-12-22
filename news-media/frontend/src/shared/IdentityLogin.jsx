@@ -322,7 +322,7 @@ function IdentityShowcase({ site }) {
  * 消费者三站专用登录页。onSuccess 收到 { token, uid, username }，由调用方写入会话；
  * merchantEntry 仅电商站传入：点击进入不要求消费者登录的商家演示身份。
  */
-export function IdentityLoginPage({ site = 'ecommerce', onSuccess, merchantEntry }) {
+export function IdentityLoginPage({ site = 'ecommerce', onSuccess, merchantEntry, providerEntry }) {
   const c = IDP_COPY[site] || IDP_COPY.ecommerce
   const { message } = AntdApp.useApp()
   const [mode, setMode] = useState('login')
@@ -402,6 +402,11 @@ export function IdentityLoginPage({ site = 'ecommerce', onSuccess, merchantEntry
           {merchantEntry && (
             <button type="button" className="idp-merchant" onClick={merchantEntry}>
               我是商家，前往商家登录<ArrowRightOutlined />
+            </button>
+          )}
+          {providerEntry && (
+            <button type="button" className="idp-merchant idp-provider-entry" onClick={providerEntry}>
+              我是媒体主，前往广告位管理<ArrowRightOutlined />
             </button>
           )}
 

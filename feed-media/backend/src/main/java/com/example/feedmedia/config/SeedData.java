@@ -49,6 +49,15 @@ public class SeedData {
         if (slotRepository.count() == 0) {
             slotRepository.save(new AdSlot("信息流原生卡片", "feed-native", "feed-card-1"));
         }
+        // 第四阶段：旧广告位补启停状态与更新时间（只填空值）
+        List<AdSlot> slotFixes = new ArrayList<>();
+        for (AdSlot s : slotRepository.findAll()) {
+            boolean changed = false;
+            if (s.getEnabled() == null) { s.setEnabled(true); changed = true; }
+            if (s.getUpdatedAt() == null) { s.setUpdatedAt(now); changed = true; }
+            if (changed) slotFixes.add(s);
+        }
+        if (!slotFixes.isEmpty()) slotRepository.saveAll(slotFixes);
     }
 
     private static List<Content> baseContents(LocalDateTime now) {

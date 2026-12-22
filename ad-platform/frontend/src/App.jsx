@@ -3,7 +3,7 @@ import { HashRouter, Routes, Route, Navigate, Outlet, useNavigate, useLocation }
 import { Drawer, Button } from 'antd'
 import {
   DashboardOutlined, TeamOutlined, SafetyCertificateOutlined, TagsOutlined,
-  RocketOutlined, AccountBookOutlined, LogoutOutlined, MenuOutlined, CloseOutlined,
+  RocketOutlined, AccountBookOutlined, LogoutOutlined, MenuOutlined, CloseOutlined, AppstoreOutlined,
 } from '@ant-design/icons'
 import Login from './pages/Login'
 import Overview from './pages/Overview'
@@ -12,6 +12,7 @@ import AdReview from './pages/AdReview'
 import InterestAdmin from './pages/InterestAdmin'
 import AdvertiserWorkbench from './pages/AdvertiserWorkbench'
 import ProviderWorkbench from './pages/ProviderWorkbench'
+import SlotAdmin from './pages/SlotAdmin'
 import { ErrorBoundary } from './shared/components'
 import api from './api'
 
@@ -30,6 +31,7 @@ const NAV = {
         { key: '/members', label: '会员管理', icon: TeamOutlined },
         { key: '/review', label: '广告审核', icon: SafetyCertificateOutlined },
         { key: '/interests', label: '兴趣档案', icon: TagsOutlined },
+        { key: '/slots', label: '广告位', icon: AppstoreOutlined },
       ],
     },
     {
@@ -223,6 +225,7 @@ export default function App() {
             <Route path="/members" element={<Guard user={user} roles={['ADMIN']}><MemberAdmin /></Guard>} />
             <Route path="/review" element={<Guard user={user} roles={['ADMIN']}><AdReview /></Guard>} />
             <Route path="/interests" element={<Guard user={user} roles={['ADMIN']}><InterestAdmin /></Guard>} />
+            <Route path="/slots" element={<Guard user={user} roles={['ADMIN']}><SlotAdmin /></Guard>} />
             <Route path="/ads" element={<Guard user={user} roles={['ADVERTISER', 'ADMIN']}><AdvertiserWorkbench /></Guard>} />
             <Route path="/settlements" element={<Guard user={user} roles={['SLOT_PROVIDER', 'ADMIN']}><ProviderWorkbench /></Guard>} />
             <Route path="/" element={<HomeRedirect user={user} />} />

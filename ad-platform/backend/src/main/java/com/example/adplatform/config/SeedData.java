@@ -2,9 +2,11 @@ package com.example.adplatform.config;
 
 import com.example.adplatform.entity.Ad;
 import com.example.adplatform.entity.Member;
+import com.example.adplatform.entity.PlatformSlot;
 import com.example.adplatform.entity.PlatformUser;
 import com.example.adplatform.repository.AdRepository;
 import com.example.adplatform.repository.MemberRepository;
+import com.example.adplatform.repository.PlatformSlotRepository;
 import com.example.adplatform.repository.PlatformUserRepository;
 import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Component;
@@ -16,11 +18,14 @@ public class SeedData {
     private final MemberRepository memberRepository;
     private final AdRepository adRepository;
     private final PlatformUserRepository userRepository;
+    private final PlatformSlotRepository platformSlotRepository;
 
-    public SeedData(MemberRepository memberRepository, AdRepository adRepository, PlatformUserRepository userRepository) {
+    public SeedData(MemberRepository memberRepository, AdRepository adRepository, PlatformUserRepository userRepository,
+                    PlatformSlotRepository platformSlotRepository) {
         this.memberRepository = memberRepository;
         this.adRepository = adRepository;
         this.userRepository = userRepository;
+        this.platformSlotRepository = platformSlotRepository;
     }
 
     @PostConstruct
@@ -46,6 +51,13 @@ public class SeedData {
         // 微光信息流媒体主账号（memberId=3）：结算中心只显示微光归属的点击/结算
         if (userRepository.findByUsername("provider_feed").isEmpty()) {
             userRepository.save(new PlatformUser("provider_feed", "123456", "SLOT_PROVIDER", 3L));
+        }
+        // 第四阶段 4A：平台登记媒体广告位（归属只来自 MEDIA 会员，不写死请求体）
+        if (platformSlotRepository.findBySlotKey("news-banner-1").isEmpty()) {
+            platformSlotRepository.save(new PlatformSlot("news-banner-1", 2L, "首页顶部横幅", "728x90", true));
+        }
+        if (platformSlotRepository.findBySlotKey("feed-card-1").isEmpty()) {
+            platformSlotRepository.save(new PlatformSlot("feed-card-1", 3L, "信息流原生卡片", "feed-native", true));
         }
         if (adRepository.count() == 0) {
             adRepository.saveAll(List.of(
