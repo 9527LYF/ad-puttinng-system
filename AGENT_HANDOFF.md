@@ -4,7 +4,7 @@
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
 > 当前最新提交：以接手时的 `git log -1` 为准；阶段三提交及验收反馈修复见 `PHASE3_PLAN.md §12`；第四阶段 4A 提交及验证见 `PHASE4_PLAN.md §8`。
 > 工作目录：`D:\proj\ad-system`（Windows）；交接时工作树应保持干净。
-> **当前状态：用户已宣布第三轮阶段三验收通过，进入第四阶段。第四阶段 4A「广告位管理闭环」已完成并本地验证，等待用户验收 4A；三轮验收反馈均已修复待复验：① 电商图片恢复（旧容器 jar 重建导致）② 广告位编辑已从媒体网站迁到广告平台（§3.2.5 / `PHASE4_PLAN.md §8.6`）③ 广告位新增/编辑必须绑定真实展示位置，新闻右栏广告位现在真实渲染（§3.2.6 / `PHASE4_PLAN.md §8.7`）④ 降低广告密度、右栏下移并改紧凑小卡、信息流发现页故事栏右侧新增 `feed-spot` 小广告位（§3.2.7 / `PHASE4_PLAN.md §8.8`）。4B（投放控制/频控/广告位报表）与 4C（浏览补报/测试收尾）尚未开始，未获 4A 验收前不要进入 4B。** 第三轮阶段一/二/三及验收反馈修复均保留（见 §3 / `PHASE3_PLAN.md`）；4A 首轮记录 §3.2.4，反馈修复 §3.2.5–§3.2.7。线上服务器仍未部署最新代码，任何新 Agent 接手前先以只读方式核验。
+> **当前状态：用户已宣布第三轮阶段三验收通过，进入第四阶段。第四阶段 4A「广告位管理闭环」已完成并本地验证，等待用户验收 4A；四轮验收反馈均已修复待复验：① 电商图片恢复（旧容器 jar 重建导致）② 广告位编辑已从媒体网站迁到广告平台（§3.2.5 / `PHASE4_PLAN.md §8.6`）③ 广告位新增/编辑必须绑定真实展示位置，新闻右栏广告位现在真实渲染（§3.2.6 / `PHASE4_PLAN.md §8.7`）④ 降低广告密度、右栏下移并改紧凑小卡、信息流发现页故事栏右侧新增 `feed-spot` 小广告位（§3.2.7 / `PHASE4_PLAN.md §8.8`）⑤ 同页多版位去重：顶部/右栏、spot/inline 分别取不同健康广告，`excludeAdIds` 串行排除（§3.2.8 / `PHASE4_PLAN.md §8.9`）。4B（投放控制/频控/广告位报表）与 4C（浏览补报/测试收尾）尚未开始，未获 4A 验收前不要进入 4B。** 第三轮阶段一/二/三及验收反馈修复均保留（见 §3 / `PHASE3_PLAN.md`）；4A 首轮记录 §3.2.4，反馈修复 §3.2.5–§3.2.8。线上服务器仍未部署最新代码，任何新 Agent 接手前先以只读方式核验。
 >
 > **交接前置条件**：用户明确要求“一个阶段一个阶段执行、每阶段验收一次”。当前阶段 4A 已完成、等待验收，未获用户明确“4A 通过”前不要开始 4B/4C 或超范围改动；用户提出 4A 问题时，只修该反馈并重新提交、验收。
 
@@ -296,9 +296,24 @@ node scripts/sync-frontend-shared.mjs
 - **最新残留（本地，勿清库）**：feed slot id2 `feed-spot-1` 启用（新增种子）；platform_slot 6 行（#6 `feed-spot-1`）；news 不变。未新增曝光/点击/结算。
 - **截图**：`stage4a-news-right-rail.png`（已替换为下移后紧凑小卡）、`stage4a-feed-small-spot.png`、`stage4a-platform-feed-spot-option.png`；`stage4a-news-two-right-rail-ads.png` 是第二轮旧大卡版式历史图；其余截图保留。§3.2.6 的右栏大卡/“平台 5 行”描述已被本节替代。
 
+### 3.2.8 第四轮验收反馈：同页多个版位不重复同一广告（2026-12-22，待用户复验）
+
+用户反馈：“两个位置的广告现在图片一样感觉不是很好，你觉得是改成两张不一样的图片还是第二个广告位展示兴趣标签第二的广告，现实中是怎么做的”。
+
+- **建议/结论**：不要把“兴趣第二”硬绑给第二个广告位（兴趣权重有并列、广告多标签，排名不稳定）。现实中各版位独立请求/竞价（相关性 × 出价/eCPM、预算 pacing、频控、版位素材尺寸兼容），同页会做**去重/频控**；同 campaign/素材同页不重复，不同尺寸需不同比例素材。演示里采用最小合理实现：首版位取最高分，后续版位带已展示 `adId` 请求，平台跳过已展示广告再选下一候选（仍基于兴趣相关得分），图片不同、计费不变。
+- **实现**：
+  - 平台 `AdServeService`：新增 `serve(uid, slotId, Set<Long> excludeAdIds)` 重载（旧 2 参保留）；候选按 id 稳定排序；跳过 excluded；候选不足返回 null（不强行复用同一广告）；兜底也跳过 excluded。按数据质量过滤：含 `?` 的脏 `user_interest.tag` 不参与权重；title/targetTags 含 `?` 或 title/creative 空的广告不进候选。此过滤使 U009 的历史 `????` 脏兴趣（权重 10）和 ad9 乱码广告（标题 `?????????`）不再被选中，**未删库**。
+  - 平台 `AdServeController.serve`：新增可选 `excludeAdIds`（逗号分隔，非法忽略）；旧调用不传保持原行为。媒体 news/feed `AdProxyController`：新增 `excludeAdIds` 透传，**只保留 `[0-9,]` 后原样拼 query**。踩坑：若先 URLEncoder 编码逗号 `%2C`，`CrossSiteClient` 的 RestTemplate 会二次编码，导致平台 401 `invalid signature`、媒体返回 `degraded`；修复后 `excludeAdIds=1,2` 正常 200 返回 ad3。
+  - news/feed 前端 App 模块级队列：`serveSlotAd(params)` 把 `pageUsedAdIds.join(',')` 作为 `excludeAdIds` 串行请求，收集返回 adId；`AdBanner`/`AdCard` 统一调用。视图切换重置（news `uid|token`；feed `uid|token|q|tag|page|size`）。同页 `home-top→home-right`、`feed-spot→feed-inline` 依次取不同候选。feed 登录后内容二次加载会存在临时 AdCard 挂载消耗一个候选：登录后 inline 得 ad3（无线耳机），刷新后 inline 得 ad2（笔记本）；均与 spot ad1 不同且健康。news 稳定 top ad1→rail ad2。
+- **验证**：
+  - API：U009：news-banner-1→ad1（旗舰手机）；news-slot-f9d858a7 `excludeAdIds=1`→ad2（轻薄笔记本）；`excludeAdIds=1,2`→ad3（validate 媒体代理签名正常，不再 degraded）；feed-spot-1→ad1；feed-card-1 exclude1→ad2；exclude1,2→ad3。
+  - 浏览器 1440 CDP（console error 0）：新闻顶部「旗舰手机 Pro 限时特惠 / gadget-01」、右栏「轻薄笔记本 开学季 / gadget-02」；信息流 spot「旗舰手机 / gadget-01」、inline「无线耳机 音质之选 / gadget-03」；标题/图片均不同，图片 `naturalWidth>0`；两站 390 `inner=scroll=390` 无溢出。截图 `stage4a-news-distinct-ads.png`、`stage4a-feed-distinct-ads.png`。
+  - `mvn -q -f ad-platform/backend/pom.xml test` exit 0（17 例）；平台/news/feed jar rebuild+deploy（ecommerce 未动），四站 200。
+- **说明**：未新增表/列；未改出价/预算/曝光/点击/结算逻辑。仍无真实竞价/eCPM、频控时间窗口、per-slot 素材比例（`Ad` 仍只有单个 `creativeUrl`）——这些属于后续（4B 方向/更后）。本地脏数据保留，只通过候选过滤屏蔽。
+
 ### 3.3 待办与已知限制（接手第一件事看这里）
 
-1. **等用户验收/复验第四阶段 4A**。用户已宣布第三阶段圆满并批准第四阶段计划；4A 广告位管理闭环已按 `PHASE4_PLAN.md §2` 完成并本地验证（§3.2.4）。**首轮反馈（图片消失 + 编辑迁到广告平台）已修复并验证（§3.2.5 / `PHASE4_PLAN.md §8.6`）；第二轮反馈（绑定真实展示位置、右栏广告显示）已修复并验证（§3.2.6 / `PHASE4_PLAN.md §8.7`）；第三轮反馈（降低密度、样式多样、信息流故事栏右侧小广告位 feed-spot）已修复并验证（§3.2.7 / `PHASE4_PLAN.md §8.8`）**；等待用户复验。**4B（暂停/恢复/加预算、频次控制、广告位效果报表）与 4C（浏览失败补报、自动化测试/发布收尾）尚未开始**。未获用户“4A 通过”前不要动 4B/4C。若用户反馈 4A bug，先「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」，并记到 `PHASE4_PLAN.md`。
+1. **等用户验收/复验第四阶段 4A**。用户已宣布第三阶段圆满并批准第四阶段计划；4A 广告位管理闭环已按 `PHASE4_PLAN.md §2` 完成并本地验证（§3.2.4）。**首轮反馈（图片消失 + 编辑迁到广告平台）已修复并验证（§3.2.5 / `PHASE4_PLAN.md §8.6`）；第二轮反馈（绑定真实展示位置、右栏广告显示）已修复并验证（§3.2.6 / `PHASE4_PLAN.md §8.7`）；第三轮反馈（降低密度、样式多样、信息流故事栏右侧小广告位 feed-spot）已修复并验证（§3.2.7 / `PHASE4_PLAN.md §8.8`）；第四轮反馈（同页多版位不重复同一广告，同页去重 excludeAdIds + 脏数据过滤）已修复并验证（§3.2.8 / `PHASE4_PLAN.md §8.9`）**；等待用户复验。**4B（暂停/恢复/加预算、频次控制、广告位效果报表）与 4C（浏览失败补报、自动化测试/发布收尾）尚未开始**。未获用户“4A 通过”前不要动 4B/4C。若用户反馈 4A bug，先「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」，并记到 `PHASE4_PLAN.md`。
 2. **阶段三已完成项（勿回退）**：`ad-platform/backend/src/test` 四个测试类共 17 例（计费 6、签名工具 3、报表归属 3、签名过滤器/身份 5）；四前端 build、四后端 package、compose config；浏览器主链、console error 0、390px 无横向溢出；README/PHASE3_PLAN/本文件已更新。补 MockMvc 签名测试必须用 `.queryParam()`（`.param()` 不写 query string，过滤器验签会失败）；共享 CSS 改动必须跑 `node scripts/sync-frontend-shared.mjs`。
 3. **阶段二已完成项（勿回退）**：`BillingService` 必填/APPROVED/MEDIA/预算截断/事务锁+唯一约束；四站 `ApiSigner`+`CrossSiteClient` query 签名与 ±5min；平台 `SignatureFilter` 仅保护 4 个服务端接口并查 `MemberRepository`；`browse/serve` 无效 token 401；`ReportController` 按 `mediaMemberId` 过滤（§9.4）。
 4. **线上部署未执行**：公网仍是早期版本。且见 §7.2：升级时必须做一次性时间+归属迁移，并在信息流新表创建后执行一次评论数对齐 SQL；阶段二签名协议要求四个后端同时更新；**4A 新增平台/news/feed 后端（平台先或一起），统一按部署脚本更新；4A 无额外手工 SQL**。
@@ -541,7 +556,7 @@ done
 
 ### 8.2 阶段推进规则
 
-- **当前状态是第四阶段 4A 已完成并本地验证、三轮验收反馈均已修复待用户复验**。用户已宣布阶段三圆满并批准 `PHASE4_PLAN.md`；4A「广告位管理闭环」已按计划完成并验证（§3.2.4 / `PHASE4_PLAN.md §8`）；反馈 ①「图片消失 + 编辑应迁到广告平台」已修复并验证（§3.2.5）；反馈 ②「广告位绑定真实展示位置 + 右栏广告位应在新闻页显示」已修复并验证（§3.2.6 / `PHASE4_PLAN.md §8.7`）；反馈 ③「右栏下移/紧凑小卡多样化 + 信息流故事栏右侧小广告位」已修复并验证（§3.2.7 / `PHASE4_PLAN.md §8.8`），等待用户复验。4B（广告主暂停/恢复/加预算、频次控制、广告位效果报表）与 4C（浏览失败补报 + 自动化测试/发布收尾）**尚未开始**，未获用户明确“4A 通过”前不要进入 4B/4C 或超范围改动；用户说“4A 通过/继续”后先读 `PHASE4_PLAN.md §3`（4B）按阶段实施并停下验收。
+- **当前状态是第四阶段 4A 已完成并本地验证、四轮验收反馈均已修复待用户复验**。用户已宣布阶段三圆满并批准 `PHASE4_PLAN.md`；4A「广告位管理闭环」已按计划完成并验证（§3.2.4 / `PHASE4_PLAN.md §8`）；反馈 ①「图片消失 + 编辑应迁到广告平台」已修复并验证（§3.2.5）；反馈 ②「广告位绑定真实展示位置 + 右栏广告位应在新闻页显示」已修复并验证（§3.2.6 / `PHASE4_PLAN.md §8.7`）；反馈 ③「右栏下移/紧凑小卡多样化 + 信息流故事栏右侧小广告位」已修复并验证（§3.2.7 / `PHASE4_PLAN.md §8.8`）；反馈 ④「同页多个版位不要重复同一张广告」已修复并验证（§3.2.8 / `PHASE4_PLAN.md §8.9`），等待用户复验。4B（广告主暂停/恢复/加预算、频次控制、广告位效果报表）与 4C（浏览失败补报 + 自动化测试/发布收尾）**尚未开始**，未获用户明确“4A 通过”前不要进入 4B/4C 或超范围改动；用户说“4A 通过/继续”后先读 `PHASE4_PLAN.md §3`（4B）按阶段实施并停下验收。
 - 用户反馈 4A 问题：复现并保存证据 → 定位根因 → 小范围修复 → 真实 HTTP/CDP 验证 → 更新本文件与 `PHASE4_PLAN.md` → 提交并 push → 请用户再次验收该反馈。历史阶段三反馈流程见 `PHASE3_PLAN.md §12.7`。
 - 不要把提交、文档、运行状态、线上部署混为同一含义；只有用户回贴线上验证结果后才能标记线上已部署/已验收。
 

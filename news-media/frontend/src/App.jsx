@@ -7,6 +7,31 @@ import axios from 'axios'
 import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading } from './IdentityLogin'
 import { ErrorState } from './shared'
 
+// 同页多个广告位：串行请求广告，并把本页已拿到（即将展示）的广告 id 作为 excludeAdIds
+// 传给下一次 serve，避免顶部横幅和右栏等版位重复同一广告（页面级去重）。
+let pageAdChain = Promise.resolve()
+let pageUsedAdIds = []
+let lastAdViewKey = null
+function resetPageAdDedupe(viewKey) {
+  if (viewKey === lastAdViewKey) return
+  lastAdViewKey = viewKey
+  pageAdChain = Promise.resolve()
+  pageUsedAdIds = []
+}
+function serveSlotAd(params) {
+  const run = () => {
+    const excludeAdIds = pageUsedAdIds.length ? pageUsedAdIds.join(',') : undefined
+    return axios.get('api/ads/serve', { params: { ...params, excludeAdIds } }).then(r => {
+      const id = r.data?.ad?.adId
+      if (id && !pageUsedAdIds.includes(id)) pageUsedAdIds.push(id)
+      return r
+    })
+  }
+  const pending = pageAdChain.then(run, run)
+  pageAdChain = pending.catch(() => {})
+  return pending
+}
+
 // 直接端口模式（如 :8083）下，上传素材与商品实拍图由电商后端 :8081 提供；nginx 80 路径/子域名模式保持相对路径
 const mediaAssetUrl = (v) => {
   if (typeof v !== 'string' || (!v.startsWith('/uploads/') && !v.startsWith('/products/'))) return v
@@ -41,7 +66,7 @@ function AdBanner({ uid, token, slot, variant = 'banner' }) {
     if (!slotId) return
     setImgBroken(false)
     setReported(false)
-    axios.get('api/ads/serve', { params: { uid, token, slotId } }).then(r => {
+    serveSlotAd({ uid, token, slotId }).then(r => {
       const a = r.data.ad
       setAd(a && a.adId ? a : null)
       if (a && a.adId) {
@@ -145,6 +170,7 @@ export default function App() {
   const [slots, setSlots] = useState([])
   const { token, me, checking, acceptSession, logout } = useIdentitySession('news_token')
   const effectiveUid = me ? me.uid : ''
+  resetPageAdDedupe(`${me?.uid || ''}|${token || ''}`)
 
   useEffect(() => {
     axios.get('api/content/categories').then(r => setCategories(['全部', ...(r.data || [])])).catch(() => {})

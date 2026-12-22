@@ -31,7 +31,8 @@ public class AdProxyController {
     @GetMapping("/serve")
     public ResponseEntity<?> serve(@RequestParam(defaultValue = "U001") String uid,
                                    @RequestParam(defaultValue = "") String token,
-                                   @RequestParam(defaultValue = "") String slotId) {
+                                   @RequestParam(defaultValue = "") String slotId,
+                                   @RequestParam(defaultValue = "") String excludeAdIds) {
         // 第三轮：使用前端传来的真实广告位；旧调用不传 slotId 时回退到本媒体的第一个广告位
         String effectiveSlotId = slotId;
         if (effectiveSlotId == null || effectiveSlotId.isBlank()) {
@@ -46,6 +47,12 @@ public class AdProxyController {
             + "&slotId=" + java.net.URLEncoder.encode(effectiveSlotId, java.nio.charset.StandardCharsets.UTF_8);
         if (token != null && !token.isBlank()) {
             url += "&token=" + java.net.URLEncoder.encode(token, java.nio.charset.StandardCharsets.UTF_8);
+        }
+        if (excludeAdIds != null && !excludeAdIds.isBlank()) {
+            // 仅允许数字/逗号并原样拼进 query：预先 URLEncoder 会把逗号编成 %2C，
+            // RestTemplate 再编码一次导致签名（按规范化 query 计算）与平台实际收到的不一致 401
+            String safeExclude = excludeAdIds.replaceAll("[^0-9,]", "");
+            if (!safeExclude.isBlank()) url += "&excludeAdIds=" + safeExclude;
         }
         try {
             ResponseEntity<Map> resp = crossSiteClient.get(url, Map.class);

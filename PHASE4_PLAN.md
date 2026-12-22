@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-22　基准提交：`a2c3ff5`  
 > 依据：第三阶段验收通过后的改进建议（用户已批准）  
-> 状态：**阶段 4A 广告位管理闭环已完成并本地验证，三轮验收反馈（图片恢复、编辑迁到广告平台、广告位绑定真实展示位置、降低广告密度/样式多样化/信息流小广告位）均已修复待复验；4B / 4C 待开始**
+> 状态：**阶段 4A 广告位管理闭环已完成并本地验证，四轮验收反馈（图片恢复、编辑迁到广告平台、广告位绑定真实展示位置、降低广告密度/样式多样化/信息流小广告位、同页多版位不重复同一广告）均已修复待复验；4B / 4C 待开始**
 
 ## 0. 背景与判断
 
@@ -131,7 +131,7 @@
 
 ## 8. 4A 验证记录（2026-12-22，待用户验收）
 
-> **2026-12-22 首轮验收反馈已修复（以 §8.6 为准）**：用户反馈 ① 全站商品图片消失；② 广告位编辑应在广告平台、不应在媒体网站。已重建并注入当前电商 jar 恢复图片；已移除媒体站媒体主入口/独立登录页，媒体主在广告平台登录并进入「广告位管理」。§8.1–8.3 保留首轮实现记录，其中「媒体站提供媒体主后台」的部分已被 §8.6 取代（媒体后端 provider API 保留，平台前端调用它）。**第二轮反馈（右栏广告位不显示）见 §8.7：广告位现在绑定真实展示位置并在新闻/信息流页面对应位置实际渲染。第三轮反馈（右栏下移/紧凑小卡/信息流空白处小广告位）见 §8.8。**
+> **2026-12-22 首轮验收反馈已修复（以 §8.6 为准）**：用户反馈 ① 全站商品图片消失；② 广告位编辑应在广告平台、不应在媒体网站。已重建并注入当前电商 jar 恢复图片；已移除媒体站媒体主入口/独立登录页，媒体主在广告平台登录并进入「广告位管理」。§8.1–8.3 保留首轮实现记录，其中「媒体站提供媒体主后台」的部分已被 §8.6 取代（媒体后端 provider API 保留，平台前端调用它）。**第二轮反馈（右栏广告位不显示）见 §8.7：广告位现在绑定真实展示位置并在新闻/信息流页面对应位置实际渲染。第三轮反馈（右栏下移/紧凑小卡/信息流空白处小广告位）见 §8.8。第四轮反馈（同页多版位重复同一广告/现实做法）见 §8.9。**
 
 ### 8.1 后端改动
 
@@ -260,3 +260,21 @@
 **最新测试数据残留（本地，勿清库）**：feed `slot` 现有 id1 `feed-card-1`（feed-inline，启用）+ id2 `feed-spot-1`（发现页故事栏小广告，320x120，feed-spot，启用）；`platform_slot` 现 6 行（新增 #6 feed-spot-1，mediaMemberId=3）。新闻不变（id1 home-top、id2 home-right 启用、id3/id4 home-right 停用）。未新增曝光/点击/结算。
 
 **截图（更新）**：`design-proposals/final/stage4a-news-right-rail.png`（已替换为下移后的紧凑小卡）、`stage4a-feed-small-spot.png`（信息流故事栏右侧小广告）、`stage4a-platform-feed-spot-option.png`（feed 展示位置选项）；`stage4a-news-two-right-rail-ads.png` 是第二轮历史样式（旧大图卡，仅历史证据）。旧 `stage4a-news-right-rail` 版式已被本节取代。
+
+### 8.9 第四轮反馈：同页两个版位不要重复同一广告（2026-12-22，待复验）
+
+**用户反馈**：“两个位置的广告现在图片一样感觉不是很好，你觉得是改成两张不一样的图片还是第二个广告位展示兴趣标签第二的广告，现实中是怎么做的”。
+
+**结论**：不按“兴趣第 2 名硬绑第 2 个版位”。现实中每个版位独立请求/竞价，通常按相关性 × 出价/eCPM、预算 pacing、频控和版位素材兼容来选广告；同一页面通常做**同页去重/频控**，同一 campaign/素材尽量不在同页多处重复，不同尺寸版位还需不同比例素材。演示里最贴切且改动小的做法：第一个版位取当前最高分广告，后续版位请求携带已展示 `adId`（`excludeAdIds`），平台排除这些广告后选下一候选 → 两张图片不同且仍与兴趣相关；不改变出价与计费。若选“兴趣第二”会受兴趣权重并列/多标签广告影响（例如数码/办公/拍照同权重），不是稳定的广告分配逻辑。
+
+**实现**：
+- 平台 `AdServeService` 新增 `serve(uid, slotId, excludeAdIds)` 重载（原二参保留、委托空集）；候选按 id 稳定排序，跳过 excluded；候选不足返回 null（不再为了填充重复同一广告）；兜底也跳过 excluded。过滤脏数据：`user_interest.tag` 含 `?` 不参与权重；广告 title/targetTags 含 `?`、title/creative 空则不进入候选。U009 的 `????` 脏兴趣和 ad9 乱码测试广告因此不再影响匹配（**不删库**）。
+- 平台 `AdServeController.serve` 新增可选查询参数 `excludeAdIds`（逗号分隔 Long，非法项忽略），调 3 参 serve；旧调用不传行为不变。媒体 news/feed `AdProxyController` 新增同名参数并透传；**不能预先 `URLEncoder.encode`**（逗号编成 `%2C` 被 RestTemplate 再次编码，导致媒体→平台签名 401 `invalid signature`，媒体只返回 `degraded`），改为只保留 `[0-9,]` 后原样拼 query。修复后 `excludeAdIds=1,2` 正常 200 并返回 ad3。
+- news/feed 前端 App 模块级维护同页请求队列：`serveSlotAd(params)` 串行请求，把 `pageUsedAdIds.join(',')` 作为 `excludeAdIds` 传给下一次，并把返回的 `adId` 收集；`AdBanner`/`AdCard` 的 serve 都改用它。视图切换重置队列（news: `uid|token`；feed: `uid|token|q|tag|page|size`），避免跨页面污染或无限耗用候选。同页 `home-top→home-right`、`feed-spot→feed-inline` 串行，spot 拿第一个广告、inline 拿下一个；feed 登录后内容二次加载会因临时挂载多耗一个候选（inline 得 ad3，刷新后得 ad2），两者都是不同且健康广告。
+
+**验证**：
+- API（U009 token）：`news-banner-1` → ad1「旗舰手机 Pro 限时特惠」；`news-slot-f9d858a7&excludeAdIds=1` → ad2「轻薄笔记本 开学季」；`excludeAdIds=1,2` → ad3（不再 `degraded`）；`feed-spot-1` → ad1；`feed-card-1&excludeAdIds=1` → ad2；`excludeAdIds=1,2` → ad3。
+- 无头 Chrome 1440：新闻顶部「旗舰手机 Pro 限时特惠 / gadget-01」，右栏「轻薄笔记本 开学季 / gadget-02」，标题与图片都不同且图片 `naturalWidth>0`；信息流 spot「旗舰手机 / gadget-01」，inline「无线耳机 音质之选 / gadget-03」，不同且图片正常；两站 390 `inner=scroll=390`；console error 0。截图 `design-proposals/final/stage4a-news-distinct-ads.png`、`stage4a-feed-distinct-ads.png`。
+- `mvn -q -f ad-platform/backend/pom.xml test` exit 0（17 例）；平台/news/feed 后端 rebuild/deploy（电商未动），四站 200。此前 feed/spot 版位、右栏紧凑卡、平台列表等均保留。
+
+**现实差异与后续**：当前仍是演示级匹配（兴趣加权得分，无真实出价竞价/eCPM，无 per-slot 素材比例适配；`Ad` 只有一个 `creativeUrl`）。本轮只做同页去重 + 脏数据过滤，让两个位置显示不同健康广告；“出价/eCPM、频控、版位素材变体”等仍是 4B/后续方向。用户如果希望同一个 campaign 在不同版位展示不同比例素材，需要新增 creative 变体字段/表并对接上传/审核；本轮未做。
