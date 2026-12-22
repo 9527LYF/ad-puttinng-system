@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Button, Modal, Form, Input, InputNumber, Segmented, Upload, App as AntdApp } from 'antd'
+import { Button, Modal, Form, Input, InputNumber, Segmented, Space, Upload, App as AntdApp } from 'antd'
 import { ReloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
 import axios from 'axios'
 import api from '../api'
@@ -43,7 +43,12 @@ export default function AdvertiserWorkbench() {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadPercent, setUploadPercent] = useState(0)
+  const [busyAction, setBusyAction] = useState(null)
+  const [topupOpen, setTopupOpen] = useState(false)
+  const [topupAd, setTopupAd] = useState(null)
+  const [topupSaving, setTopupSaving] = useState(false)
   const [form] = Form.useForm()
+  const [topupForm] = Form.useForm()
   const creativeUrl = Form.useWatch('creativeUrl', form)
 
   const loadAds = () => {
@@ -102,6 +107,36 @@ export default function AdvertiserWorkbench() {
       .finally(() => setSaving(false))
   }
 
+  const changeStatus = (ad, action) => {
+    setBusyAction(`${action}-${ad.id}`)
+    api.post(`/advertiser/ads/${ad.id}/${action}`)
+      .then(() => {
+        message.success(action === 'pause' ? '广告已暂停，不再进入广告分发' : '广告已恢复投放')
+        loadAll()
+      })
+      .catch(e => message.error(e.response?.data?.error || '操作失败，请稍后重试'))
+      .finally(() => setBusyAction(null))
+  }
+
+  const openTopup = (ad) => {
+    setTopupAd(ad)
+    topupForm.resetFields()
+    topupForm.setFieldsValue({ amount: 100 })
+    setTopupOpen(true)
+  }
+
+  const submitTopup = (values) => {
+    if (!topupAd) return
+    setTopupSaving(true)
+    api.post(`/advertiser/ads/${topupAd.id}/topup`, { amount: values.amount })
+      .then(r => {
+        message.success(`预算已追加，当前剩余预算 ${fmtMoney(r.data?.budget ?? 0)}`)
+        setTopupOpen(false); setTopupAd(null); topupForm.resetFields(); loadAll()
+      })
+      .catch(e => message.error(e.response?.data?.error || '追加预算失败，请稍后重试'))
+      .finally(() => setTopupSaving(false))
+  }
+
   const adColumns = [
     { title: 'ID', dataIndex: 'id', width: 70, render: id => <span className="c-mono c-dim">#{id}</span> },
     { title: '标题', dataIndex: 'title', render: t => <span className="c-strong">{t}</span> },
@@ -117,6 +152,28 @@ export default function AdvertiserWorkbench() {
       title: '拒绝原因', dataIndex: 'rejectReason',
       render: v => v ? <span className="c-muted">{v}</span> : <span className="c-dim">—</span>,
     },
+    {
+      title: '操作', key: 'actions', width: 194,
+      render: (_, ad) => {
+        if (ad.status === 'APPROVED') {
+          return (
+            <Space size={4} wrap>
+              <Button size="small" loading={busyAction === `pause-${ad.id}`} onClick={() => changeStatus(ad, 'pause')}>暂停</Button>
+              <Button size="small" onClick={() => openTopup(ad)}>加预算</Button>
+            </Space>
+          )
+        }
+        if (ad.status === 'PAUSED') {
+          return (
+            <Space size={4} wrap>
+              <Button size="small" type="primary" ghost loading={busyAction === `resume-${ad.id}`} onClick={() => changeStatus(ad, 'resume')}>恢复</Button>
+              <Button size="small" onClick={() => openTopup(ad)}>加预算</Button>
+            </Space>
+          )
+        }
+        return <span className="c-dim">—</span>
+      },
+    },
   ]
 
   const reportColumns = [
@@ -131,7 +188,7 @@ export default function AdvertiserWorkbench() {
   return (
     <div className="c-stack">
       <PageHeader kicker="CAMPAIGN" title="投放工作台"
-        desc="查看广告计划状态、定向策略与投放数据表现。"
+        desc="查看广告计划状态、定向策略与投放数据表现；已通过审核的计划可暂停/恢复、追加预算。已提交的标题、标签、出价不可修改（需新建投放）。"
         actions={<>
           <Button icon={<ReloadOutlined />} onClick={loadAll} loading={adsLoading || reportLoading}>刷新数据</Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>新建投放</Button>
@@ -139,11 +196,11 @@ export default function AdvertiserWorkbench() {
 
       <Dashboard />
 
-      <Panel title="广告计划" hint={`共 ${ads.length} 个计划 · 可在平台新建投放，也可在电商站「我的广告」创建并提交审核`} flush>
+      <Panel title="广告计划" hint={`共 ${ads.length} 个计划 · 已通过计划可暂停/恢复/加预算；已提交内容不可编辑，需新建投放`} flush>
         {adsError ? <div style={{ padding: 14 }}><ErrorState message={adsError} onRetry={loadAds} /></div> : (
           <div className="c-table-wrap">
             <PageTable loading={adsLoading} rowKey="id" dataSource={ads} columns={adColumns}
-              scroll={{ x: 880 }}
+              scroll={{ x: 1080 }}
               emptyText="尚无广告，请在电商站创建" pagination={{ pageSize: 10, showSizeChanger: false }} />
           </div>
         )}
@@ -192,6 +249,23 @@ export default function AdvertiserWorkbench() {
           </Form.Item>
           <Form.Item name="bidPrice" label="出价（CPC 每次 / CPM 每千次）" rules={[{ required: true, message: '请输入出价' }, { type: 'number', min: 0.1, max: 10000, message: '出价需在 0.1–10,000 之间' }]}>
             <InputNumber min={0.1} max={10000} step={0.5} style={{ width: '100%' }} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal title={`追加预算 · ${topupAd?.title || ''}`} open={topupOpen}
+        onCancel={() => { setTopupOpen(false); setTopupAd(null) }}
+        onOk={() => topupForm.submit()} okText="确认追加" cancelText="取消"
+        confirmLoading={topupSaving} destroyOnHidden width={430}>
+        <Form form={topupForm} layout="vertical" onFinish={submitTopup}
+          initialValues={{ amount: 100 }} requiredMark={false}>
+          <div style={{ marginBottom: 12 }}>
+            当前剩余预算：<b>{fmtMoney(topupAd?.budget ?? 0)}</b>
+          </div>
+          <Form.Item name="amount" label="追加金额（元）"
+            rules={[{ required: true, message: '请输入追加金额' }, { type: 'number', min: 1, max: 1000000, message: '金额需在 1–1,000,000 之间' }]}
+            extra="追加后立即生效；金额 1–1,000,000 元，最多两位小数。">
+            <InputNumber min={1} max={1000000} precision={2} style={{ width: '100%' }} addonAfter="元" />
           </Form.Item>
         </Form>
       </Modal>

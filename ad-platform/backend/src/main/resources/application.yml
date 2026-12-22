@@ -41,3 +41,9 @@ platform:
 
 upload:
   dir: ${UPLOAD_DIR:uploads}
+
+# 4B：同一 uid 在窗口内看到同一广告达到上限后，从候选里过滤（AdRequestLog 计数）
+ad:
+  serve:
+    freq-window-minutes: ${AD_SERVE_FREQ_WINDOW_MINUTES:30}
+    freq-max-per-user-ad: ${AD_SERVE_FREQ_MAX_PER_USER_AD:3}

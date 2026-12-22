@@ -296,7 +296,14 @@ function AdManage() {
     { title: '计费', dataIndex: 'billingType', width: 80 },
     { title: '预算', dataIndex: 'budget', width: 90 },
     { title: '定向标签', dataIndex: 'targetTags', ellipsis: true },
-    { title: '状态', dataIndex: 'status', width: 100, render: s => <Tag color={s === 'APPROVED' ? 'green' : s === 'REJECTED' ? 'red' : 'orange'}>{s}</Tag> },
+    {
+      title: '状态', dataIndex: 'status', width: 100,
+      render: s => {
+        const labels = { PENDING: '待审核', APPROVED: '已通过', REJECTED: '已拒绝', PAUSED: '已暂停' }
+        const color = s === 'APPROVED' ? 'green' : s === 'REJECTED' ? 'red' : s === 'PAUSED' ? 'blue' : 'orange'
+        return <Tag color={color}>{labels[s] || s}</Tag>
+      },
+    },
     { title: '拒绝原因', dataIndex: 'rejectReason', width: 160, ellipsis: true, render: v => v || <Text type="secondary">—</Text> },
   ]
   const reportColumns = [
@@ -317,6 +324,7 @@ function AdManage() {
           { value: 'ALL', label: '全部状态' },
           { value: 'PENDING', label: '待审核' },
           { value: 'APPROVED', label: '已通过' },
+          { value: 'PAUSED', label: '已暂停' },
           { value: 'REJECTED', label: '已拒绝' },
         ]} />
     </Space>

@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-22　基准提交：`a2c3ff5`  
 > 依据：第三阶段验收通过后的改进建议（用户已批准）  
-> 状态：**阶段 4A 广告位管理闭环已完成并本地验证，四轮验收反馈（图片恢复、编辑迁到广告平台、广告位绑定真实展示位置、降低广告密度/样式多样化/信息流小广告位、同页多版位不重复同一广告）均已修复待复验；4B / 4C 待开始**
+> 状态：**阶段 4A 广告位管理闭环（含四轮验收反馈修复：图片恢复、编辑迁到广告平台、广告位绑定真实展示位置、降低广告密度/样式多样化/信息流小广告位、同页多版位不重复同一广告）已获用户验收通过；阶段 4B 投放控制/频控/广告位报表已完成并本地验证，待用户验收；4C 待开始**
 
 ## 0. 背景与判断
 
@@ -65,7 +65,7 @@
 4. 传入不属于本媒体的 slotId 调平台 serve 返回 403；停用 slot 返回 `ad:null`；现有浏览→匹配→曝光/点击→结算主链不变。
 5. 四站构建/相关后端 package/`docker compose config --quiet` 通过，浏览器 console error 0，390 不溢出。
 
-## 3. 阶段 4B：投放控制、频控与广告位报表（P1）（待 4A 验收后）
+## 3. 阶段 4B：投放控制、频控与广告位报表（P1）（已完成，2026-12-22，待用户验收；验证记录见 §9）
 
 **目标**：广告主能真正「运营」投放；用户不会反复看到同一条；媒体主能看到每个广告位的效果。
 
@@ -125,8 +125,8 @@
 
 | 阶段 | 状态 | 提交 | 验收 |
 |---|---|---|---|
-| 4A 广告位管理闭环 | 已完成（待用户验收） | 本轮（见 `git log -1`） | 见 §8 |
-| 4B 投放控制/频控/广告位报表 | 待开始 | | |
+| 4A 广告位管理闭环 | 已完成（用户验收通过，2026-12-22） | `8adf44f` 起 + §8.6–§8.9 反馈提交（`15aec98`/`1e01438`/`63240bc`/`32393ce`） | §8 |
+| 4B 投放控制/频控/广告位报表 | 已完成（待用户验收，2026-12-22） | 本轮（见 `git log -1`） | §9 |
 | 4C 浏览补报/测试收尾 | 待开始 | | |
 
 ## 8. 4A 验证记录（2026-12-22，待用户验收）
@@ -278,3 +278,34 @@
 - `mvn -q -f ad-platform/backend/pom.xml test` exit 0（17 例）；平台/news/feed 后端 rebuild/deploy（电商未动），四站 200。此前 feed/spot 版位、右栏紧凑卡、平台列表等均保留。
 
 **现实差异与后续**：当前仍是演示级匹配（兴趣加权得分，无真实出价竞价/eCPM，无 per-slot 素材比例适配；`Ad` 只有一个 `creativeUrl`）。本轮只做同页去重 + 脏数据过滤，让两个位置显示不同健康广告；“出价/eCPM、频控、版位素材变体”等仍是 4B/后续方向。用户如果希望同一个 campaign 在不同版位展示不同比例素材，需要新增 creative 变体字段/表并对接上传/审核；本轮未做。
+
+## 9. 4B 验证记录（2026-12-22，待用户验收）
+
+### 9.1 投放生命周期与预算
+
+- 平台 `AdvertiserController` 新增三个广告主接口（均 `ADVERTISER` 角色 + 广告 `memberId` 归属校验；非本人 403，不存在 404）：
+  - `POST /api/advertiser/ads/{id}/pause`：仅 `APPROVED → PAUSED`，否则 409。`AdServeService` 继续只取 `findByStatus("APPROVED")`，所以暂停广告自动不参与分发（同页去重/频控的候选里也消失）。
+  - `POST /api/advertiser/ads/{id}/resume`：仅 `PAUSED → APPROVED`，否则 409；不能把 PENDING/REJECTED 改回 APPROVED。
+  - `POST /api/advertiser/ads/{id}/topup`：body `{amount}`，1–1,000,000 元、最多两位小数；仅 `APPROVED`/`PAUSED`；非法金额 400、状态不符 409；`ad.budget` 加金额并返回最新 Ad（前端读 `budget`）。不加新表/列；不提供改标题/素材/标签/出价接口，已提交内容不可编辑（需新建投放）。
+- 平台 `AdStatus` 增加 `PAUSED=已暂停`；`AdvertiserWorkbench` 广告列表新增操作列（已通过：暂停/加预算；已暂停：恢复/加预算；其余 `—`），加预算弹窗默认 100 元、校验 1–1,000,000、两位小数，成功后刷新列表。电商站 `App.jsx` 状态标签补「已暂停」且筛选加 PAUSED；电商本地 `Ad` 仍由原有 `syncFromPlatform()` 同步平台状态。
+
+### 9.2 用户频次控制
+
+- `ad-platform/backend/.../application.yml` 新增 `ad.serve.freq-window-minutes: 30`、`ad.serve.freq-max-per-user-ad: 3`（可用环境变量 `AD_SERVE_FREQ_*` 覆盖）；`AdServeService` 用 `@Value` 读取。
+- `AdRequestLogRepository` 新增 `findByUidAndCreatedAtAfter`；`AdServeService.serve` 每次请求先按 `uid` + 窗口时间取 `AdRequestLog`，聚合 `adId → 次数`。主候选循环和通用兜底都跳过“窗口内已展示次数 ≥ K”的广告（同时仍跳过 `excludeAdIds`）；全部被过滤返回 `null`，不会重复同一广告。每次实际返回广告后仍保存一条 `AdRequestLog`（沿用原逻辑）。频控是跨 slot 按 `uid+adId` 计数（同一 uid 在任何版位看到同一广告都计入），比“同 slot”更严格，也符合“同一 uid 已看到同一 ad”。
+- 不新增表；`ad_request_log` 的既有数据在重启后也计入窗口（验收注意：先前的测试请求会让 U001/U009 在 30 分钟内提前达到阈值）。
+
+### 9.3 广告位效果报表
+
+- 新增 `SlotReportController`：`GET /api/report/slots`，需要 `ADMIN` 或 `SLOT_PROVIDER`（其它 403）。按 `(mediaMemberId, slotId)` 汇总 `Impression` / `Click` 的 `count`，`clicks/impressions` 为百分比、四舍五入两位小数（`0` 曝光时 ctr 0）；provider 只统计 `mediaMemberId = 当前会员`，admin 全部。`slotName` 从 `platform_slot.slotKey` 查，缺失回退 `slotId`。**只统计 `mediaMemberId != null` 的事件**（旧的无归属测试事件不计入；避免 admin 的 `slotId` 重复行）；未建聚合表。
+- `ProviderWorkbench` 在「结算单明细」下新增「广告位表现」Panel/表格（广告位 ID、名称、曝光、点击、CTR），`GET /api/report/slots`；刷新按钮同时刷新两张表；有加载/错误/空态。`admin` 打开同一页面时看到全部媒体行；`provider` 只本媒体。
+
+### 9.4 验证、截图与残留
+
+- **构建/部署**：平台、电商前端 `npm run build`；平台、电商后端 `mvn -DskipTests package`；`docker cp` jar 到 `ad-system-ad-platform-1` / `ad-system-ecommerce-1` 并重启（news/feed 本轮未改，未动容器）；四站 200。`mvn -q -f ad-platform/backend/pom.xml test` 通过（17 例）。
+- **真实 HTTP**（`.tmp-verify/verify4b.mjs`，38 项全 PASS）：新 uid 连续请求 `news-banner-1` 返回 `[1,1,1,2]`（前 3 次旗舰手机，第 4 次换下一候选），换新 uid 仍为 ad1；暂停广告 ad1 后新 uid 得 ad2，恢复后得 ad1；非 owner 角色（provider_feed/admin）操作 403；PENDING 广告 pause/topup 409；新建自有的零预算广告（approve 后）成立、加预算非法值（0/1.234/1000001/缺省/非数字）均 400，+3.5 后 budget=3.5 且对匹配 uid 可被 serve（之前 budget0 不可被 serve）；PAUSED 状态仍可 topup +1.5 到 5.0，恢复后 APPROVED。ad1/7 测试后均已恢复 APPROVED。
+- **浏览器**（无头 Chrome，console error 0，截图 `design-proposals/final/stage4b-*.png`）：
+  - 新闻 `provider` 登录 → `#/settlements`：「广告位表现」3 行（`news-banner-1` 1,156/17/1.47%、`news-slot-eebeaff7` 1/0/0%、`news-slot-f9d858a7` 20/0/0%），不含 `feed-card-1`；`admin` 同页 5 行（再加 `feed-card-1` 185/15/8.11%、`feed-spot-1` 11/0/0%）；浏览器数值与 SQL 汇总一致。对应截图 `stage4b-provider-slot-report.png`、`stage4b-admin-slot-report.png`。
+  - 平台 `merchant` 登录 → 「投放工作台」对 ad1 实际点击：暂停 → 行显示「已暂停」→ 恢复 →「已通过」→ 加预算（输入 1）→ 预算 `¥966.00 → ¥967.00`；截图 `stage4b-advertiser-paused.png`、`stage4b-advertiser-topup.png`。
+  - 平台暂停 ad7 后，电商站用 `merchant` 登录 → 商家后台广告投放「我的广告」：`Docker Test Ad` 状态显示「已暂停」（电商本地 ad1/platformAdId7 同步为 PAUSED）；恢复平台 ad7 后刷新电商列表，本地状态回到 APPROVED；截图 `stage4b-ecommerce-paused-status.png`。
+- **本地残留（勿当 bug/勿清库）**：新增测试广告 id15「阶段4B-零预算投放验证」（memberId 1，APPROVED，测试后 budget 5.00，targetTags=`zzz-4b-topup`，用于零预算→topup→频控验证）；ad1 因浏览器 UI 加预算测试 budget 966 → 967；平台/电商 ad7 均已恢复 APPROVED；测试 ad11–14 仍为原先 `memberId` 为空的历史测试数据（未被改动，merchant 对其操作 403 属归属校验正确）。新建测试消费者账号若干（`4bfreq_*`/`4bpause_*`/`4bresume_*`/`4btopup_*`，约 U013–U022；U022 有 `zzz-4b-topup` 兴趣权重 50）；`ad_request_log` 新增频控测试请求记录；未新增 Impression/Click 事件。报告汇总数因此与 4A 结束时相同（admin 5 个有归属 slot 行）。

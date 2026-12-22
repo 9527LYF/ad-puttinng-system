@@ -6,9 +6,11 @@ import com.example.adplatform.entity.AdRequestLog;
 import com.example.adplatform.entity.UserInterest;
 import com.example.adplatform.repository.AdRepository;
 import com.example.adplatform.repository.AdRequestLogRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -17,6 +19,12 @@ public class AdServeService {
     private final AdRepository adRepository;
     private final InterestService interestService;
     private final AdRequestLogRepository requestLogRepository;
+
+    @Value("${ad.serve.freq-window-minutes:30}")
+    private long freqWindowMinutes;
+
+    @Value("${ad.serve.freq-max-per-user-ad:3}")
+    private int freqMaxPerUserAd;
 
     public AdServeService(AdRepository adRepository, InterestService interestService, AdRequestLogRepository requestLogRepository) {
         this.adRepository = adRepository;
@@ -37,6 +45,14 @@ public class AdServeService {
     @Transactional
     public AdResponse serve(String uid, String slotId, Set<Long> excludeAdIds) {
         Set<Long> excluded = excludeAdIds == null ? Set.of() : excludeAdIds;
+        // 4B 频控：统计窗口内同一 uid 已看到每个广告的次数（AdRequestLog 为每次 serve 记录）
+        Map<Long, Long> recentAdCounts = new HashMap<>();
+        if (freqMaxPerUserAd > 0 && freqWindowMinutes > 0) {
+            LocalDateTime since = LocalDateTime.now().minusMinutes(freqWindowMinutes);
+            for (AdRequestLog log : requestLogRepository.findByUidAndCreatedAtAfter(uid, since)) {
+                if (log.getAdId() != null) recentAdCounts.merge(log.getAdId(), 1L, Long::sum);
+            }
+        }
         List<UserInterest> interests = interestService.topInterests(uid);
         Map<String, Double> weightByTag = new HashMap<>();
         for (UserInterest i : interests) {
@@ -60,6 +76,7 @@ public class AdServeService {
         for (Ad ad : candidates) {
             if (ad.getBudget() == null || ad.getBudget() <= 0) continue;
             if (excluded.contains(ad.getId())) continue;
+            if (freqBlocked(ad, recentAdCounts)) continue;
             double score = score(ad, weightByTag);
             if (score > bestScore) {
                 bestScore = score;
@@ -73,6 +90,7 @@ public class AdServeService {
             best = candidates.stream()
                 .filter(a -> a.getBudget() != null && a.getBudget() > 0)
                 .filter(a -> !excluded.contains(a.getId()))
+                .filter(a -> !freqBlocked(a, recentAdCounts))
                 .findFirst().orElse(null);
             if (best == null) return null;
             bestTag = "通用";
@@ -81,6 +99,11 @@ public class AdServeService {
         AdResponse response = new AdResponse(best.getId(), best.getTitle(), best.getCreativeUrl(), best.getBillingType(), "兴趣标签: " + bestTag);
         requestLogRepository.save(new AdRequestLog(uid, slotId, best.getId()));
         return response;
+    }
+
+    private boolean freqBlocked(Ad ad, Map<Long, Long> recentAdCounts) {
+        return freqMaxPerUserAd > 0 && freqWindowMinutes > 0
+            && recentAdCounts.getOrDefault(ad.getId(), 0L) >= freqMaxPerUserAd;
     }
 
     private double score(Ad ad, Map<String, Double> weightByTag) {

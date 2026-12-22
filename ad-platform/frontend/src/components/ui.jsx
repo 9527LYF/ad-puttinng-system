@@ -69,6 +69,7 @@ const STATUS_MAP = {
   APPROVED: ['green', '已通过'],
   PENDING: ['orange', '待审核'],
   REJECTED: ['red', '已拒绝'],
+  PAUSED: ['blue', '已暂停'],
 }
 
 /** 广告状态标签（中文文案，展示数据值不变） */

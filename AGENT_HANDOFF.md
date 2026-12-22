@@ -4,23 +4,23 @@
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
 > 当前最新提交：以接手时的 `git log -1` 为准；阶段三提交及验收反馈修复见 `PHASE3_PLAN.md §12`；第四阶段 4A 提交及验证见 `PHASE4_PLAN.md §8`。
 > 工作目录：`D:\proj\ad-system`（Windows）；交接时工作树应保持干净。
-> **当前状态：用户已宣布第三轮阶段三验收通过，进入第四阶段。第四阶段 4A「广告位管理闭环」已完成并本地验证，等待用户验收 4A；四轮验收反馈均已修复待复验：① 电商图片恢复（旧容器 jar 重建导致）② 广告位编辑已从媒体网站迁到广告平台（§3.2.5 / `PHASE4_PLAN.md §8.6`）③ 广告位新增/编辑必须绑定真实展示位置，新闻右栏广告位现在真实渲染（§3.2.6 / `PHASE4_PLAN.md §8.7`）④ 降低广告密度、右栏下移并改紧凑小卡、信息流发现页故事栏右侧新增 `feed-spot` 小广告位（§3.2.7 / `PHASE4_PLAN.md §8.8`）⑤ 同页多版位去重：顶部/右栏、spot/inline 分别取不同健康广告，`excludeAdIds` 串行排除（§3.2.8 / `PHASE4_PLAN.md §8.9`）。4B（投放控制/频控/广告位报表）与 4C（浏览补报/测试收尾）尚未开始，未获 4A 验收前不要进入 4B。** 第三轮阶段一/二/三及验收反馈修复均保留（见 §3 / `PHASE3_PLAN.md`）；4A 首轮记录 §3.2.4，反馈修复 §3.2.5–§3.2.8。线上服务器仍未部署最新代码，任何新 Agent 接手前先以只读方式核验。
+> **当前状态：用户已验收通过第四阶段 4A（2026-12-22）。4B「投放控制/频控/广告位报表」已完成并本地验证，等待用户验收 4B；4C（浏览补报/自动化测试与发布收尾）尚未开始，未获 4B 验收前不要进入 4C。** 第三轮阶段一/二/三（见 §3 / `PHASE3_PLAN.md`）及 4A（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`，含四轮反馈修复：图片恢复、编辑迁平台、广告位绑定真实位置与右栏、降密度/紧凑卡/feed-spot、同页去重）均保留；4B 记录见 §3.2.9 / `PHASE4_PLAN.md §9`。线上服务器仍未部署最新代码，任何新 Agent 接手前先以只读方式核验。
 >
-> **交接前置条件**：用户明确要求“一个阶段一个阶段执行、每阶段验收一次”。当前阶段 4A 已完成、等待验收，未获用户明确“4A 通过”前不要开始 4B/4C 或超范围改动；用户提出 4A 问题时，只修该反馈并重新提交、验收。
+> **交接前置条件**：用户明确要求“一个阶段一个阶段执行、每阶段验收一次”。4A 已验收通过；当前 4B 已完成、等待验收，未获用户明确“4B 通过”前不要开始 4C 或超范围改动（如真实出价竞价等）；用户提出 4B 问题时，只修该反馈并重新提交、验收。
 
-本文档写给接手的 AI Agent：先读第 0 节、3.3 节、第 6 节与第 8 节；改任何东西前再看对应章节。完整的第三轮计划/记录在 `PHASE3_PLAN.md`（§9–§12），第四阶段计划与 4A 记录在 `PHASE4_PLAN.md`（§8）。
+本文档写给接手的 AI Agent：先读第 0 节、3.3 节、第 6 节与第 8 节；改任何东西前再看对应章节。完整的第三轮计划/记录在 `PHASE3_PLAN.md`（§9–§12），第四阶段计划与 4A/4B 记录在 `PHASE4_PLAN.md`（§8–§9）。
 
 ---
 
 ## 0. 接手速览（TL;DR）
 
 1. **项目**：模拟「电商商家 → 广告平台 → 媒体网站」三方生态的精准广告投放系统。四站 + 四独立 PostgreSQL + Nginx，Docker Compose 共 9 个容器。
-2. **已完成并推送**：第 1–5 期生产化、消费者三站独立登录页、广告平台「墨线 Focus」改版；**第三轮阶段一/二/三**（电商商家登录/商品管理、自动浏览上报、真实 slotId、平台新建投放、上传素材跨站、计费/签名/幂等加固、17 个 H2 测试与交付）及多轮验收修复；三站前端视觉打磨、真实素材/数据扩容与多栏布局；信息流点赞/转发/评论与新闻阅读真实计数；**第四阶段 4A 广告位管理闭环**（媒体主账号在广告平台登录管理广告位——按验收反馈已从媒体站迁到平台、媒体内广告位增改启停 API、平台登记与 serve 归属校验、管理员广告位只读页、签名同步接口；§3.2.4–§3.2.5 / `PHASE4_PLAN.md §8`）。详情见 §3 与 `PHASE3_PLAN.md` §9–§12、`PHASE4_PLAN.md §8`。
-3. **当前阻塞**：用户尚未说 4A“通过”。用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」，所以**4A 已完成并本地验证，等待用户验收**；4B（投放暂停/恢复/加预算、频次控制、广告位效果报表）与 4C（浏览补报、自动化测试与发布收尾）按 `PHASE4_PLAN.md §3–4` 待 4A 验收通过后实施；若用户反馈 4A bug，先按「复现 → 小修 → 验证 → 提交」处理再请其继续验收。
-4. **线上服务器尚未部署最新代码**：公网当前仍是早期版本；所有最新提交都只在本地验证。无 SSH 私钥/凭据，部署由用户在服务器执行并回贴结果。**部署新版本时线上旧数据必须做一次性时间迁移与媒体归属回填，见 §7.2；4A 新增平台/媒体后端与表，news/feed 与平台需一起升级；阶段二签名协议仍要求四个后端一起更新。**
+2. **已完成并推送**：第 1–5 期生产化、消费者三站独立登录页、广告平台「墨线 Focus」改版；**第三轮阶段一/二/三**及多轮验收修复；三站前端视觉打磨、真实素材/数据扩容与多栏布局；信息流点赞/转发/评论与新闻阅读真实计数；**第四阶段 4A 广告位管理闭环**（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`，已通过用户验收）；**4B 投放控制/频控/广告位报表**（广告主 pause/resume/topup、`PAUSED`、`AdRequestLog` 30 分钟 3 次频控、`GET /api/report/slots` + 结算中心广告位表现；§3.2.9 / `PHASE4_PLAN.md §9`，待用户验收）。详情见 §3 与 `PHASE3_PLAN.md` §9–§12、`PHASE4_PLAN.md §8–§9`。
+3. **当前阻塞**：用户已验收通过 4A 并要求“开始下一阶段”，**4B 已完成并本地验证、等待用户验收**；用户明确要求「一个阶段一个阶段执行，每执行一个阶段我要验收一次」，所以 4C（浏览失败补报、自动化测试、发布收尾，`PHASE4_PLAN.md §4`）待 4B 验收通过后实施；若用户反馈 4B bug，先按「复现 → 小修 → 验证 → 提交」处理再请其继续验收。未获用户明确“4B 通过”前不要进入 4C、也不要扩到真实 eCPM 竞价/多素材变体。
+4. **线上服务器尚未部署最新代码**：公网当前仍是早期版本；所有最新提交都只在本地验证。无 SSH 私钥/凭据，部署由用户在服务器执行并回贴结果。**部署新版本时线上旧数据必须做一次性时间迁移与媒体归属回填，见 §7.2；4A 新增平台/媒体后端与表，news/feed 与平台需一起升级；4B 无新表/列（只加平台 `application.yml` 频控配置 + 平台/电商代码与前端），需部署平台与电商最新 jar/frontend；阶段二签名协议仍要求四个后端一起更新。**
 5. **硬约束不能破**：四站/四库独立、接口只增不减、`base:'./'`、token 决定 uid、localStorage 按站点独立、R1–R13 全保留；固定演示账号 `admin` / `advertiser` / `provider` 仍在（密码 123456），第三轮新增 `merchant` 与 `provider_feed` 同密码。详见 §2。
 6. **改完默认提交并推送**：验证通过后 `git add -A && git commit && git push origin main`；第四阶段记录写在 `PHASE4_PLAN.md`，第三轮记录在 `PHASE3_PLAN.md`（`PHASE2_PLAN.md` 是前两轮记录）。
-7. **本地验证方法**：本地 Docker 完整 `build` 易卡在拉基础镜像；本次都是 `mvn -DskipTests package` → `docker cp jar` → `docker restart`（§4.3）。4A 及其验收反馈后，共享前端最终 7 个文件（媒体站 `ProviderSlots.jsx` 已删除）；四站前端重新 `npm run build`，四个后端 `mvn -q -DskipTests package` 后都重新注入 jar（平台/电商先 ready，再重启新闻/信息流）。**教训：`docker compose up -d` 会把容器按旧镜像重建——2026-12-22 中午恢复 Docker Desktop 后它重建了电商容器，旧 jar 缺 `/products/real/*` 导致图片全 404；已重新构建注入当前电商 jar 恢复，见 §3.2.5。** 当前运行容器**不是完整 docker build 生成的镜像**；`docker compose up -d` 可能回到旧镜像，见 §4.3。当前四站 200。
+7. **本地验证方法**：本地 Docker 完整 `build` 易卡在拉基础镜像；本次都是 `mvn -DskipTests package` → `docker cp jar` → `docker restart`（§4.3）。4A/4B 各自只重建改动的站：4A 最终四站都重建过；**4B 只重建平台与电商**（前端 `npm run build`、后端 package 注入 `ad-system-ad-platform-1` / `ad-system-ecommerce-1` 并重启），news/feed 未动。**教训：`docker compose up -d` 会把容器按旧镜像重建——2026-12-22 中午恢复 Docker Desktop 后它重建了电商容器，旧 jar 缺 `/products/real/*` 导致图片全 404；已重新构建注入当前电商 jar 恢复，见 §3.2.5。** 当前运行容器**不是完整 docker build 生成的镜像**；`docker compose up -d` 可能回到旧镜像，见 §4.3。当前四站 200。
 8. **浏览器“密码串站”**：四站走 `http://localhost/shop|platform|news|feed` 时同属一个 origin，Chrome 密码管理器共用已保存账号；这不是应用登录态串站。本地请用四端口（`http://localhost:8081/` 电商、`8082` 平台、`8083` 新闻、`8084` 信息流）；详见 §6 第 12 条与 `PHASE3_PLAN.md §10`。
 
 ---
@@ -311,9 +311,22 @@ node scripts/sync-frontend-shared.mjs
   - `mvn -q -f ad-platform/backend/pom.xml test` exit 0（17 例）；平台/news/feed jar rebuild+deploy（ecommerce 未动），四站 200。
 - **说明**：未新增表/列；未改出价/预算/曝光/点击/结算逻辑。仍无真实竞价/eCPM、频控时间窗口、per-slot 素材比例（`Ad` 仍只有单个 `creativeUrl`）——这些属于后续（4B 方向/更后）。本地脏数据保留，只通过候选过滤屏蔽。
 
+### 3.2.9 阶段 4B：投放控制、频控与广告位报表（2026-12-22，本地验证，待用户验收）
+
+用户确认 4A 验收通过并要求开始下一阶段；按 `PHASE4_PLAN.md §3` 完成 4B，**4C 未开始**。
+
+- **广告主生命周期/预算**：`AdvertiserController` 新增 `POST /api/advertiser/ads/{id}/pause`（仅 `APPROVED→PAUSED`）、`resume`（仅 `PAUSED→APPROVED`）、`topup`（body `{amount}`，1–1,000,000 元、最多两位小数，仅 APPROVED/PAUSED，把预算加上并返回最新 Ad）。均要求 `ADVERTISER` 角色且广告 `memberId` 属于当前投放商（非本人 403、不存在 404、状态不符 409、非法金额 400）；不提供编辑已提交内容接口。`AdServeService` 继续只取 APPROVED，PAUSED 自动不投放。未新增表/列。
+- **前端/标签**：平台 `ui.jsx` `STATUS_MAP` 加 `PAUSED=已暂停`；`AdvertiserWorkbench` 广告列表新增操作列（APPROVED: 暂停/加预算；PAUSED: 恢复/加预算），加预算 Modal（默认 100，范围校验）；`App` 失败提示取后端 `error`。电商 `App.jsx` 状态显示补「已暂停」并给状态筛选加 `PAUSED`；电商 `syncFromPlatform` 原逻辑不变，会自动同步平台状态到本地。
+- **频控**：`application.yml` 加 `ad.serve.freq-window-minutes: ${AD_SERVE_FREQ_WINDOW_MINUTES:30}`、`ad.serve.freq-max-per-user-ad: ${AD_SERVE_FREQ_MAX_PER_USER_AD:3}`；`AdServeService` 用 `@Value` 注入，`AdRequestLogRepository.findByUidAndCreatedAtAfter(uid, now-window)` 聚合 `adId→次数`，主候选与通用兜底都跳过 `次数>=K` 的广告（并继续排除 `excludeAdIds`）；全部被过滤返回 `null`（前端不展示、不报错）；serve 成功后仍保存一条 `AdRequestLog`。按 `uid+adId` 跨 slot 计数。**注意：窗口内已有 `ad_request_log` 也计入**，之前测试用过的 U001/U009 在 30 分钟内可能已到阈值，验收频控请用新注册消费者（或用从未 serve 过的 uid）。
+- **广告位报表**：新增 `SlotReportController` → `GET /api/report/slots`，`SLOT_PROVIDER`/`ADMIN`；按 `(mediaMemberId, slotId)` 汇总 `Impression`/`Click` count，`ctr` 为点击/曝光×100 两位小数（无曝光 0）；provider 只本媒体，admin 全部；`slotName` 用 `platform_slot.slotKey` 查（找不到回退 slotId）。**只统计 `mediaMemberId != null` 的事件**（旧无归属事件不计，避免 admin 同 slotId 重复行；无新聚合表）。`ProviderWorkbench` 下方新增「广告位表现」Panel 表（slotId/slotName/曝光/点击/CTR）+ 加载/错误/空态，刷新按钮同时刷新结算单与广告位表；admin 同页面看全部。
+- **验证**：`mvn -q -f ad-platform/backend/pom.xml test` exit 0（17 例）。`.tmp-verify/verify4b.mjs` 真实 HTTP 38 项全 PASS：新 uid 连请求 `news-banner-1` `[1,1,1,2]`，换 uid 仍 ad1；暂停 ad1 后新 uid 得 ad2、恢复得 ad1；错误角色（provider_feed）与 admin（非 ADVERTISER）调用广告主接口均 403；PENDING pause/topup 409；新建自有零预算测试 ad15→admin approve→非法金额(0/1.234/1000001/缺失/非数字)400→+3.5 得 budget3.5→serve 匹配 uid 得 ad15→pause 后 +1.5 得 5.0→resume 成功。`/api/report/slots` admin 5 行与 SQL 归属分组一致，provider_feed 仅 2 行（feed-card-1/feed-spot-1）、provider 仅 news 3 行，advertiser 403，slotName 正确。
+- **浏览器**（无头 Chrome，console error 0）：`provider` 结算中心广告位表现 3 行且无 feed；`admin` 5 行；`merchant` 投放工作台对 ad1 实际点击暂停→恢复→加预算 +1（`¥966.00→¥967.00`）；平台暂停 ad7 后电商商家后台「广告投放」显示 `Docker Test Ad` 状态「已暂停」，恢复后电商本地回到 APPROVED。截图 `design-proposals/final/stage4b-provider-slot-report.png`、`stage4b-admin-slot-report.png`、`stage4b-advertiser-paused.png`、`stage4b-advertiser-topup.png`、`stage4b-ecommerce-paused-status.png`。
+- **本地残留（勿清库）**：新增测试广告 id15「阶段4B-零预算投放验证」（memberId1、APPROVED、测试后 budget 5.00、targetTags=`zzz-4b-topup`）；ad1 因浏览器 UI 加预算测试从 966→967；ad7/电商本地 ad7 测试后均 APPROVED；ad11–14 仍为原先 memberId 为 null 的历史测试广告（本轮未改，merchant 操作它们 403 是归属校验正确）；新建测试身份账号 `4bfreq_*`/`4bpause_*`/`4bresume_*`/`4btopup_*`（U013–U022 左右；U022 兴趣 `zzz-4b-topup` 权重 50）；新增频控测试 `ad_request_log` 行；未新增 Impression/Click，报表数不变。`.tmp-verify` 提交前删除。
+- **未做/边界**：仍无真实 eCPM 竞价、日预算/分时 pacing、素材比例变体、同 campaign 多创意；这些属于更后/4C+ 方向，不进 4C。4B 没有数据库迁移/DDL（状态是已有字符串列，配置来自 yml）。最新 jar：平台/电商=4B，news/feed=4A 反馈；完整验证细节 `PHASE4_PLAN.md §9`。
+
 ### 3.3 待办与已知限制（接手第一件事看这里）
 
-1. **等用户验收/复验第四阶段 4A**。用户已宣布第三阶段圆满并批准第四阶段计划；4A 广告位管理闭环已按 `PHASE4_PLAN.md §2` 完成并本地验证（§3.2.4）。**首轮反馈（图片消失 + 编辑迁到广告平台）已修复并验证（§3.2.5 / `PHASE4_PLAN.md §8.6`）；第二轮反馈（绑定真实展示位置、右栏广告显示）已修复并验证（§3.2.6 / `PHASE4_PLAN.md §8.7`）；第三轮反馈（降低密度、样式多样、信息流故事栏右侧小广告位 feed-spot）已修复并验证（§3.2.7 / `PHASE4_PLAN.md §8.8`）；第四轮反馈（同页多版位不重复同一广告，同页去重 excludeAdIds + 脏数据过滤）已修复并验证（§3.2.8 / `PHASE4_PLAN.md §8.9`）**；等待用户复验。**4B（暂停/恢复/加预算、频次控制、广告位效果报表）与 4C（浏览失败补报、自动化测试/发布收尾）尚未开始**。未获用户“4A 通过”前不要动 4B/4C。若用户反馈 4A bug，先「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」，并记到 `PHASE4_PLAN.md`。
+1. **等用户验收第四阶段 4B**。4A 已获用户验收通过（2026-12-22）；4A 广告位管理闭环与四轮反馈修复均已完成并验证（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`，含图片恢复、编辑迁平台、绑定真实展示位置/右栏、降低密度/样式多样/feed-spot、同页去重）。用户随后要求开始下一阶段，**4B（投放暂停/恢复/加预算、PAUSED、30 分钟 3 次频控、广告位效果报表）已按 `PHASE4_PLAN.md §3` 完成并本地验证（§3.2.9 / `PHASE4_PLAN.md §9`），等待用户验收 4B**；**4C（浏览失败补报、自动化测试/发布收尾）尚未开始**，未获用户明确“4B 通过”前不要动 4C 或超范围（真实 eCPM 竞价/多素材变体等）。若用户反馈 4B bug，先「复现 → 根因 → 小修 → 验证 → 提交 → 请再验收」，并记到 `PHASE4_PLAN.md`。
 2. **阶段三已完成项（勿回退）**：`ad-platform/backend/src/test` 四个测试类共 17 例（计费 6、签名工具 3、报表归属 3、签名过滤器/身份 5）；四前端 build、四后端 package、compose config；浏览器主链、console error 0、390px 无横向溢出；README/PHASE3_PLAN/本文件已更新。补 MockMvc 签名测试必须用 `.queryParam()`（`.param()` 不写 query string，过滤器验签会失败）；共享 CSS 改动必须跑 `node scripts/sync-frontend-shared.mjs`。
 3. **阶段二已完成项（勿回退）**：`BillingService` 必填/APPROVED/MEDIA/预算截断/事务锁+唯一约束；四站 `ApiSigner`+`CrossSiteClient` query 签名与 ±5min；平台 `SignatureFilter` 仅保护 4 个服务端接口并查 `MemberRepository`；`browse/serve` 无效 token 401；`ReportController` 按 `mediaMemberId` 过滤（§9.4）。
 4. **线上部署未执行**：公网仍是早期版本。且见 §7.2：升级时必须做一次性时间+归属迁移，并在信息流新表创建后执行一次评论数对齐 SQL；阶段二签名协议要求四个后端同时更新；**4A 新增平台/news/feed 后端（平台先或一起），统一按部署脚本更新；4A 无额外手工 SQL**。
@@ -556,7 +569,7 @@ done
 
 ### 8.2 阶段推进规则
 
-- **当前状态是第四阶段 4A 已完成并本地验证、四轮验收反馈均已修复待用户复验**。用户已宣布阶段三圆满并批准 `PHASE4_PLAN.md`；4A「广告位管理闭环」已按计划完成并验证（§3.2.4 / `PHASE4_PLAN.md §8`）；反馈 ①「图片消失 + 编辑应迁到广告平台」已修复并验证（§3.2.5）；反馈 ②「广告位绑定真实展示位置 + 右栏广告位应在新闻页显示」已修复并验证（§3.2.6 / `PHASE4_PLAN.md §8.7`）；反馈 ③「右栏下移/紧凑小卡多样化 + 信息流故事栏右侧小广告位」已修复并验证（§3.2.7 / `PHASE4_PLAN.md §8.8`）；反馈 ④「同页多个版位不要重复同一张广告」已修复并验证（§3.2.8 / `PHASE4_PLAN.md §8.9`），等待用户复验。4B（广告主暂停/恢复/加预算、频次控制、广告位效果报表）与 4C（浏览失败补报 + 自动化测试/发布收尾）**尚未开始**，未获用户明确“4A 通过”前不要进入 4B/4C 或超范围改动；用户说“4A 通过/继续”后先读 `PHASE4_PLAN.md §3`（4B）按阶段实施并停下验收。
+- **当前状态：第四阶段 4A 已获用户验收通过；4B「投放控制/频控/广告位报表」已完成并本地验证，等待用户验收 4B；4C 尚未开始**。用户 2026-12-22 确认 4A 验收通过并要求开始下一阶段，4B 按 `PHASE4_PLAN.md §3` 实现并验证（§3.2.9 / `PHASE4_PLAN.md §9`）：广告主暂停/恢复/加预算与 `PAUSED`、`AdRequestLog` 30 分钟 3 次频控、`/api/report/slots` 广告位表现 + 平台/电商 UI 与标签。4A 原记录与四轮反馈（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`）全部保留。**未获用户明确“4B 通过”前不要进入 4C（浏览失败补报、自动化测试/发布收尾）或超范围改动**；用户说“4B 通过/继续”后先读 `PHASE4_PLAN.md §4`（4C）按阶段实施并停下验收。
 - 用户反馈 4A 问题：复现并保存证据 → 定位根因 → 小范围修复 → 真实 HTTP/CDP 验证 → 更新本文件与 `PHASE4_PLAN.md` → 提交并 push → 请用户再次验收该反馈。历史阶段三反馈流程见 `PHASE3_PLAN.md §12.7`。
 - 不要把提交、文档、运行状态、线上部署混为同一含义；只有用户回贴线上验证结果后才能标记线上已部署/已验收。
 
