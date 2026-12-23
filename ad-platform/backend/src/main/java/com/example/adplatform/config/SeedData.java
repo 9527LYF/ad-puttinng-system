@@ -15,6 +15,11 @@ import java.util.List;
 
 @Component
 public class SeedData {
+    private static final String EARPHONE_SEED_TITLE = "无线耳机 音质之选";
+    private static final String EARPHONE_OLD_CREATIVE = "/products/real/gadget-03.jpg";
+    private static final String EARPHONE_CREATIVE = "/products/3-earbuds.jpg";
+    private static final String WATCH_SEED_TITLE = "NOVA 智能运动手表 健康监测";
+
     private final MemberRepository memberRepository;
     private final AdRepository adRepository;
     private final PlatformUserRepository userRepository;
@@ -84,8 +89,8 @@ public class SeedData {
                    "/products/real/gadget-01.jpg"),
                 ad("轻薄笔记本 开学季", "电脑,数码,办公", "CPM", 800.0, 20.0,
                    "/products/real/gadget-02.jpg"),
-                ad("无线耳机 音质之选", "耳机,数码,音乐", "CPC", 600.0, 1.5,
-                   "/products/real/gadget-03.jpg"),
+                ad(EARPHONE_SEED_TITLE, "耳机,数码,音乐", "CPC", 600.0, 1.5,
+                   EARPHONE_CREATIVE),
                 ad("手冲咖啡豆 新鲜烘焙", "咖啡,食品,饮品", "CPM", 300.0, 15.0,
                    "/products/real/food-03.jpg"),
                 ad("户外登山包 探险必备", "户外,运动,旅行", "CPC", 500.0, 1.0,
@@ -97,11 +102,30 @@ public class SeedData {
             // 只升级旧的文字 SVG 横幅广告；用户上传的真实素材一律保留，不覆盖。
             for (Ad existing : adRepository.findAll()) {
                 String url = existing.getCreativeUrl();
+                boolean dirty = false;
                 if (url != null && url.startsWith("data:image/svg+xml")) {
                     existing.setCreativeUrl(creativeFor(existing.getTitle(), existing.getId()));
-                    adRepository.save(existing);
+                    dirty = true;
+                } else if (EARPHONE_SEED_TITLE.equals(existing.getTitle())
+                        && EARPHONE_OLD_CREATIVE.equals(url)) {
+                    // 4A 素材替换时把无线耳机误配成了有线头戴耳机图；仅修正这条种子广告，保留用户上传素材
+                    existing.setCreativeUrl(EARPHONE_CREATIVE);
+                    dirty = true;
                 }
+                if (dirty) adRepository.save(existing);
             }
+        }
+        // 新用户引导标签必须至少有可投广告覆盖：补齐 手表 / 健康 两个标签的种子广告。
+        ensureSeedAd(WATCH_SEED_TITLE, "手表,健康,运动", "CPC", 500.0, 1.8,
+            "/products/real/gadget-04.jpg");
+    }
+
+    private void ensureSeedAd(String title, String tags, String billing, Double budget,
+                              Double bidPrice, String creativeUrl) {
+        boolean exists = adRepository.findAll().stream()
+            .anyMatch(a -> title.equals(a.getTitle()) && Long.valueOf(1L).equals(a.getMemberId()));
+        if (!exists) {
+            adRepository.save(ad(title, tags, billing, budget, bidPrice, creativeUrl));
         }
     }
 
@@ -122,7 +146,8 @@ public class SeedData {
         String t = title == null ? "" : title;
         if (t.contains("手机")) return "/products/real/gadget-01.jpg";
         if (t.contains("笔记本") || t.contains("电脑")) return "/products/real/gadget-02.jpg";
-        if (t.contains("耳机")) return "/products/real/gadget-03.jpg";
+        if (t.contains("耳机")) return EARPHONE_CREATIVE;
+        if (t.contains("手表") || t.contains("健康")) return "/products/real/gadget-04.jpg";
         if (t.contains("咖啡") || t.contains("食品")) return "/products/real/food-03.jpg";
         if (t.contains("户外") || t.contains("登山")) return "/products/real/outdoor-03.jpg";
         if (t.contains("书") || t.contains("阅读")) return "/products/real/books-01.jpg";

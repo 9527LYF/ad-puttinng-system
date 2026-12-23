@@ -1,7 +1,10 @@
 package com.example.adplatform;
 
+import com.example.adplatform.entity.Ad;
 import com.example.adplatform.entity.InterestAudit;
 import com.example.adplatform.entity.UserInterest;
+import com.example.adplatform.repository.AdRepository;
+import com.example.adplatform.service.AdScoreCalculator;
 import com.example.adplatform.service.AuthService;
 import com.example.adplatform.service.IdentityService;
 import com.example.adplatform.service.InterestService;
@@ -17,9 +20,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +43,7 @@ class InterestOnboardingTest {
     @Autowired IdentityService identityService;
     @Autowired InterestService interestService;
     @Autowired AuthService authService;
+    @Autowired AdRepository adRepository;
 
     private String register(String prefix) {
         return identityService.register(prefix + "-" + UUID.randomUUID(), "Test123456");
@@ -60,11 +66,33 @@ class InterestOnboardingTest {
         return objectMapper.writeValueAsString(body);
     }
 
+    private Ad createActiveAd(String targetTags) {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        Ad ad = new Ad();
+        ad.setMemberId(1L);
+        ad.setTitle("标签覆盖测试广告-" + suffix);
+        ad.setCreativeUrl("/products/real/gadget-04.jpg");
+        ad.setBudget(100.0);
+        ad.setBillingType("CPC");
+        ad.setBidPrice(1.0);
+        ad.setTargetTags(targetTags);
+        ad.setStatus("APPROVED");
+        return adRepository.saveAndFlush(ad);
+    }
+
     @Test
-    void optionsMatchAdvertiserCatalogAndRegisterCanOnboardOnce() throws Exception {
+    void offeredOptionsAreCoveredByActiveAdsAndRegisterCanOnboardOnce() throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        String tagA = "引导A-" + suffix;
+        String tagB = "引导B-" + suffix;
+        String owner = "guide-owner-" + UUID.randomUUID();
+        interestService.setWeight(owner, tagA, 1.0, "admin", "测试引导标签");
+        interestService.setWeight(owner, tagB, 1.0, "admin", "测试引导标签");
+        createActiveAd(tagA + "," + tagB);
+
         JsonNode options = optionsJson();
         assertThat(options.isArray()).isTrue();
-        assertThat(options.size()).isGreaterThanOrEqualTo(2);
+        assertThat(optionTags()).contains(tagA, tagB);
         for (JsonNode row : options) {
             String tag = row.get("tag").asText();
             assertThat(tag).isNotBlank().doesNotContain("?");
@@ -75,12 +103,25 @@ class InterestOnboardingTest {
                 .header("X-Token", advertiser))
             .andExpect(status().isOk())
             .andReturn();
-        assertThat(objectMapper.readTree(advertiserResult.getResponse().getContentAsByteArray()))
-            .isEqualTo(options);
+        JsonNode advertiserTags = objectMapper.readTree(advertiserResult.getResponse().getContentAsByteArray());
+        Set<String> advertiserTagSet = new HashSet<>();
+        for (JsonNode node : advertiserTags) advertiserTagSet.add(node.get("tag").asText());
+        Set<String> activeTargets = new HashSet<>();
+        for (Ad ad : AdScoreCalculator.candidatePool(adRepository.findByStatus("APPROVED"))) {
+            for (String part : ad.getTargetTags().split(",")) {
+                String tag = part.trim();
+                if (!tag.isEmpty()) activeTargets.add(tag);
+            }
+        }
+        for (JsonNode row : options) {
+            String tag = row.get("tag").asText();
+            assertThat(advertiserTagSet).as("广告主目录包含引导选项 %s", tag).contains(tag);
+            assertThat(activeTargets).as("引导选项 %s 有可投广告覆盖", tag).contains(tag);
+        }
 
         String token = register("onboard");
         String uid = identityService.resolveUid(token);
-        List<String> picked = List.of(optionTags().get(0), optionTags().get(1));
+        List<String> picked = List.of(tagA, tagB);
         String body = json(Map.of("token", token, "tags", picked));
 
         mockMvc.perform(post("/api/identity/onboarding")
@@ -112,9 +153,16 @@ class InterestOnboardingTest {
 
     @Test
     void onboardingValidatesAuthInputAndDoesNotOverwriteExistingInterests() throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        String tag = "引导V-" + suffix;
+        String owner = "guide-owner-" + UUID.randomUUID();
+        interestService.setWeight(owner, tag, 1.0, "admin", "测试引导标签");
+        createActiveAd(tag);
+        assertThat(optionTags()).contains(tag);
+
         String token = register("onboard-invalid");
         String uid = identityService.resolveUid(token);
-        List<String> allowed = optionTags();
+        List<String> allowed = List.of(tag);
 
         List<String> eleven = new ArrayList<>();
         for (int i = 0; i < 11; i++) eleven.add("t" + i);
@@ -148,7 +196,7 @@ class InterestOnboardingTest {
         interestService.setWeight(existingUid, existingTag, 5.0, "admin", "人工校准");
         mockMvc.perform(post("/api/identity/onboarding")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json(Map.of("token", existingToken, "tags", List.of(allowed.get(1))))))
+                .content(json(Map.of("token", existingToken, "tags", List.of(allowed.get(0))))))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.ok").value(false));
         List<UserInterest> rows = interestService.allInterests(existingUid);
@@ -156,5 +204,37 @@ class InterestOnboardingTest {
         assertThat(rows.get(0).getTag()).isEqualTo(existingTag);
         assertThat(rows.get(0).getWeight()).isEqualTo(5.0);
         assertThat(interestService.audits(existingUid)).hasSize(1);
+    }
+
+    @Test
+    void uncoveredTagIsHiddenFromOnboardingOptionsUntilAnActiveAdCoversIt() throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        String uncoveredTag = "未覆盖-" + suffix;
+        String owner = "coverage-owner-" + UUID.randomUUID();
+        interestService.setWeight(owner, uncoveredTag, 1.0, "admin", "验证未覆盖标签");
+
+        String admin = authService.login("admin", "123456").getToken();
+        MvcResult adv = mockMvc.perform(get("/api/advertiser/tags").header("X-Token", admin))
+            .andExpect(status().isOk())
+            .andReturn();
+        Set<String> advTags = new HashSet<>();
+        for (JsonNode row : objectMapper.readTree(adv.getResponse().getContentAsByteArray())) {
+            advTags.add(row.get("tag").asText());
+        }
+        assertThat(advTags).contains(uncoveredTag);
+        assertThat(optionTags()).doesNotContain(uncoveredTag);
+
+        Ad ad = new Ad();
+        ad.setMemberId(1L);
+        ad.setTitle("标签覆盖测试广告-" + suffix);
+        ad.setCreativeUrl("/products/real/gadget-04.jpg");
+        ad.setBudget(100.0);
+        ad.setBillingType("CPC");
+        ad.setBidPrice(1.0);
+        ad.setTargetTags(uncoveredTag);
+        ad.setStatus("APPROVED");
+        adRepository.saveAndFlush(ad);
+
+        assertThat(optionTags()).contains(uncoveredTag);
     }
 }

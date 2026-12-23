@@ -392,3 +392,28 @@
 
 - **本地新增残留（勿清库/勿当 bug）**：新消费者 U025–U031 共 7 个（`rank_verify_*` U025/U026、`ui_verify_*` U027/U028/U029、`ui_verify_skip_*` U030/U031；其中 U027/U030 是浏览器自动化中途超时留下的未引导账号）。U025/U028/U029 各有 `手机`/`数码` 权重 1.0（`source=MANUAL`、审计 operator=`onboarding`、reason=`新用户引导标签`），其余无兴趣；当前平台库计数：ad 17、ad_request_log 466、impression 1394、click 34、settlement 35、user_interest 63、interest_audit 15；真实标签目录仍 18 个（数码 11 / 手机 10 / 拍照 7 使用人数，接口自动反映）。无新表/列/迁移、无清理旧数据；4A/4B/4C 残留保持原样。临时 Chrome/CDP 脚本与 profile 已清理；未提交的本地测试痕迹仅保留本页记录。
 - **边界**：无兴趣且无上下文命中时全部候选公平轮播（不按出价）；有相关命中时无命中候选不参与竞争，只有相关候选也被排除/频控后才回退到剩余候选探索。CPC/CPM 分开归一化只是简化相对因子，不是真实 eCPM；质量分/CTR/CVR/预算 pacing 未做；新闻详情不展示广告（无文章标签上下文）；普通登录与老账号不弹新引导；线上部署仍未收到成功验证回贴，本轮无上线库结构变化。
+
+## 12. 种子广告图文与引导标签覆盖修复（2026-12-23，本地验证通过，待用户验收）
+
+用户反馈“有些广告和图片不匹配”，并要求“既然能让新用户选的标签，就一定要有广告，所以检查一下还有什么标签没有广告，没有则补充上”。**本节覆盖 §11 中当时的测试数（43）、`interest-options` 与广告主目录全等以及旧数据快照。**
+
+### 12.1 审计结果
+
+- **正式种子广告（初始 6 条，逐张查看 `ecommerce/frontend/public/products/` 原图）**：ad1 手机（`gadget-01.jpg` 智能手机）匹配；ad2 笔记本（`gadget-02.jpg` 笔记本实拍）匹配；**ad3「无线耳机 音质之选」错配**为 `/products/real/gadget-03.jpg`（带线的头戴式耳机）；ad4 咖啡豆（`food-03.jpg`）匹配；ad5 登山包（`outdoor-03.jpg`，背包者实拍）匹配；ad6 好书（`books-01.jpg`，读书实拍）匹配。`/products/3-earbuds.jpg` 才是白色真无线耳机+充电盒，作为 ad3 正确素材；`/products/real/gadget-04.jpg` 是手腕智能运动手表（跑步界面）。
+- **种子覆盖审计**：全部可选标签 18 个中，16 个已有可投广告，**健康、手表 两个标签无任何 `APPROVED` 且预算 >0 的健康广告定向**（两者统一由新增 ad18 定向；其它 16 个为手机/数码/拍照/电脑/办公/耳机/音乐/咖啡/食品/饮品/户外/运动/旅行/文学/图书/阅读）。历史测试广告/阶段二残留保持原样不清库；用户上传素材不覆盖。
+
+### 12.2 代码与数据修复
+
+- `SeedData.java`：空库初始 ad3 改用 `/products/3-earbuds.jpg`；已有库启动时仅当标题=`无线耳机 音质之选` 且素材=`/products/real/gadget-03.jpg` 时修正素材（用户上传不动）；`creativeFor` 的耳机/手表/健康映射同步更新；新增 `ensureSeedAd`，按“标题 + memberId=1”只补缺：`NOVA 智能运动手表 健康监测` / `手表,健康,运动` / CPC / 预算 500 / 出价 1.8 / `/products/real/gadget-04.jpg` / APPROVED。新库初始 6 条 + 1 条手表广告 = 7 条正式种子；旧库重启不重复插入。无新表/列/迁移。
+- `InterestTagCatalogService`：新增 `onboardingTagOptions()`，先取完整 `tagOptions()`，再按当前 `AdScoreCalculator.candidatePool(APPROVED)` 的可投广告 `targetTags` 白名单过滤；“至少有可投广告覆盖”由代码保证，后续出现的标签若暂无广告不会被新用户选项暴露，补上广告后自动出现。`/api/advertiser/tags` 不变（仍完整目录）。
+- `IdentityController`：`GET /api/identity/interest-options` 改用 `onboardingTagOptions()`；`POST /api/identity/onboarding` 的可选标签白名单也改用 `onboardingTagOptions()`（手工提交无广告覆盖标签亦 400）。
+
+### 12.3 测试、注入与实测
+
+- **平台测试 41 例全过**（原 38 + `InterestOnboardingTest` 新增未覆盖标签隐藏/补广告后出现 1 例 + `SeedDataTest` 2 例：空库种子素材/手表广告、旧库仅修正 ad3 且重启不重复）。`InterestOnboardingTest` 改为独立造覆盖标签/广告，不依赖共享 H2 的种子广告；`SeedDataTest` 用 Mockito 验证种子映射与重复启动幂等。其余三后端既有 1/2/2 例不受影响，四站合计 **46 例**；`mvn package` 生成平台 jar 59,570,271B 并注入 `ad-system-ad-platform-1:/app/app.jar`、重启等待 `/platform/` 200；ecommerce 当前 jar 已含 `/products/3-earbuds.jpg` 与 `/products/real/gadget-04.jpg`，HTTP 均 200 image/jpeg。
+- **本地库实测**：ad3 素材变为 `/products/3-earbuds.jpg`；新增 ad18「NOVA 智能运动手表 健康监测」`target_tags=手表,健康,运动`、`creative_url=/products/real/gadget-04.jpg`、CPC、出价1.8、预算500、APPROVED、memberId1。覆盖查询 `健康|18`、`手表|18`，无 `NONE` 标签；`GET /identity/interest-options` 18 个标签（含健康/手表），与 `/advertiser/tags` 集合一致。
+- **功能实测**：`demo3`（U032，兴趣 `手表`）的档案试算 `RELEVANT`，首条 ad18「NOVA 智能运动手表 健康监测」，`interestRaw=1, interestNorm=1, bidRaw=1.8, bidNorm=0.6, totalScore=0.72, matchReason=兴趣标签: 手表`；其新闻请求返回该手表广告与 `gadget-04.jpg`。无兴趣账号 U026 在新闻上下文「耳机」下返回 **ad3「无线耳机 音质之选」**、`creativeUrl=/products/3-earbuds.jpg`、`上下文匹配: 耳机`，素材 HTTP 200 image/jpeg 15,534B；准确验证了换图后的正式广告。
+
+### 12.4 本地残留（勿清库）
+
+- 本轮未新建消费者；使用现有 U026/U029/demo3 做接口/上下文核验，新增 ad_request_log 多次并因用户验收期浏览正常增长。修复写库时快照：**ad=18**（新增 ad18；ad3 creative 修正）、`ad_request_log=530`、`user_interest=65`、`interest_audit=17`、`impression=1455`、`click=35`、`settlement=35`；4A/4B/4C 及 §11 旧残留不清理、不重置。真实标签目录仍 18 个，`interest-options` 自动反映覆盖。无新表/列/迁移，无线上部署回贴。

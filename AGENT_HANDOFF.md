@@ -4,20 +4,20 @@
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
 > 当前最新提交：以接手时的 `git log -1` 为准；阶段三提交及验收反馈修复见 `PHASE3_PLAN.md §12`；第四阶段 4A 提交及验证见 `PHASE4_PLAN.md §8`。
 > 工作目录：`D:\proj\ad-system`（Windows）；交接时工作树应保持干净。
-> **当前状态：第四阶段 4A、4B、4C 均已完成并获用户验收通过（2026-12-22）；4B 含验收反馈真实兴趣标签多选下拉，4C 含浏览补报幂等/自动化测试/3→4 迁移收尾。第四阶段全部完成，无下一阶段。** 2026-12-23 用户确认的增量改动「广告排序 v2（`0.6×兴趣 + 0.2×上下文 + 0.2×出价`）、同分轮播、无命中公平探索、新用户注册兴趣引导、档案评分试算」已实现并通过本地自动化/真实 HTTP/浏览器验收，**等待用户验收**（§3.2.12 / `PHASE4_PLAN.md §11`）。第三轮阶段一/二/三（见 §3 / `PHASE3_PLAN.md`）及 4A（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`）、4B（§3.2.9–§3.2.10 / §9）、4C（§3.2.11 / §10）均保留。线上服务器尚未收到最新代码成功部署的回贴，后续部署见 `UPGRADE_3_TO_4.md` 并由用户执行回贴；任何新 Agent 接手前先以只读方式核验。
+> **当前状态：第四阶段 4A、4B、4C 均已完成并获用户验收通过（2026-12-22）；4B 含验收反馈真实兴趣标签多选下拉，4C 含浏览补报幂等/自动化测试/3→4 迁移收尾。第四阶段全部完成，无下一阶段。** 2026-12-23 用户确认的增量改动「广告排序 v2（`0.6×兴趣 + 0.2×上下文 + 0.2×出价`）、同分轮播、无命中公平探索、新用户注册兴趣引导、档案评分试算」已实现并通过本地自动化/真实 HTTP/浏览器验收，**等待用户验收**（§3.2.12 / `PHASE4_PLAN.md §11`）；同日修复种子广告图文（ad3 耳机图）并补齐健康/手表广告覆盖与引导选项白名单（§3.2.13 / §12），同待用户验收。第三轮阶段一/二/三（见 §3 / `PHASE3_PLAN.md`）及 4A（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`）、4B（§3.2.9–§3.2.10 / §9）、4C（§3.2.11 / §10）均保留。线上服务器尚未收到最新代码成功部署的回贴，后续部署见 `UPGRADE_3_TO_4.md` 并由用户执行回贴；任何新 Agent 接手前先以只读方式核验。
 >
 > **交接前置条件**：用户要求“一个阶段一个阶段执行、每阶段验收一次”；4A、4B、4C 均已验收通过（4C 于 2026-12-22），第四阶段完成、没有下一子阶段。2026-12-23 的排序 v2 增量由用户明确提出并审批实施计划，目前待用户验收；验收前不要再扩展算法或改动验收口径。后续任何部署或新增需求须由用户明确提出，不能把旧任务当未完成继续开发或自行上线。
 
-本文档写给接手的 AI Agent：先读第 0 节、3.3 节、第 6 节与第 8 节；改任何东西前再看对应章节。完整的第三轮计划/记录在 `PHASE3_PLAN.md`（§9–§12），第四阶段计划与 4A/4B/4C 记录及排序 v2 在 `PHASE4_PLAN.md`（§8–§11）；3→4 线上迁移见 `UPGRADE_3_TO_4.md`。
+本文档写给接手的 AI Agent：先读第 0 节、3.3 节、第 6 节与第 8 节；改任何东西前再看对应章节。完整的第三轮计划/记录在 `PHASE3_PLAN.md`（§9–§12），第四阶段计划与 4A/4B/4C 记录、排序 v2 及种子/覆盖修复在 `PHASE4_PLAN.md`（§8–§12）；3→4 线上迁移见 `UPGRADE_3_TO_4.md`。
 
 ---
 
 ## 0. 接手速览（TL;DR）
 
 1. **项目**：模拟「电商商家 → 广告平台 → 媒体网站」三方生态的精准广告投放系统。四站 + 四独立 PostgreSQL + Nginx，Docker Compose 共 9 个容器。
-2. **已完成并推送**：第 1–5 期生产化、消费者三站独立登录页、广告平台「墨线 Focus」改版；**第三轮阶段一/二/三**；三站视觉打磨、真实素材/数据扩容、多栏布局、信息流互动与新闻阅读计数；**第四阶段 4A 广告位管理（含四轮反馈）、4B 投放控制/频控/广告位报表（含真实兴趣标签下拉反馈）、4C 浏览补报/幂等 + 29 例自动化测试 + 3→4 迁移收尾**——第四阶段均已获用户验收通过（2026-12-22）；**2026-12-23 排序 v2（0.6/0.2/0.2 归一化排序、相关性门槛与无命中公平探索、同分轮播、新用户注册兴趣引导、档案页评分试算，43 例自动化测试）已完成本地验证，待用户验收**。详情见 §3 与 `PHASE3_PLAN.md §9–§12`、`PHASE4_PLAN.md §8–§11`。
-3. **当前状态**：第四阶段 4A、4B、4C 均已由用户验收通过（4C 于 2026-12-22），没有下一阶段；2026-12-23 排序 v2 增量按用户确认完成并本地验证，**待用户验收**，验收前不要继续扩写算法或改变口径；线上部署须用户明确执行并回贴，清库始终禁止。
-4. **线上服务器尚未收到最新代码部署成功的回贴**：上一轮公网仍是早期版本，部署由用户在服务器执行；本轮排序 v2 **不改数据库结构、不新增迁移**，只需正常整仓重建/部署（平台、新闻、信息流后端与共享登录前端，四站整仓更新继续保证跨站签名一致）。**部署 3→4/4C 时线上旧数据仍必须按 `UPGRADE_3_TO_4.md` 先备份、执行 `scripts/migrate-3-to-4.sh --apply`、再整仓升级，见 §7.2；4A 新增平台/媒体后端与表 `platform_slot`，news/feed 与平台需一起升级；4B 无新表/列（只加平台 `application.yml` 频控配置 + 平台/电商代码与前端）；4C 新增 `browse_request_log`（platform）与原表可空列（ecommerce `browse_event`、news/feed `slot`），且浏览器补报调度只在 ecommerce 新版本；阶段二签名协议仍要求四个后端一起更新。**
+2. **已完成并推送**：第 1–5 期生产化、消费者三站独立登录页、广告平台「墨线 Focus」改版；**第三轮阶段一/二/三**；三站视觉打磨、真实素材/数据扩容、多栏布局、信息流互动与新闻阅读计数；**第四阶段 4A 广告位管理（含四轮反馈）、4B 投放控制/频控/广告位报表（含真实兴趣标签下拉反馈）、4C 浏览补报/幂等 + 29 例自动化测试 + 3→4 迁移收尾**——第四阶段均已获用户验收通过（2026-12-22）；**2026-12-23 排序 v2（0.6/0.2/0.2 归一化排序、相关性门槛与无命中公平探索、同分轮播、新用户注册兴趣引导、档案页评分试算）已完成本地验证；并修复 ad3 耳机素材、补齐健康/手表广告、引导选项按可投广告覆盖过滤，四站合计 46 例自动化测试（平台 41 例）——均待用户验收**。详情见 §3 与 `PHASE3_PLAN.md §9–§12`、`PHASE4_PLAN.md §8–§12`。
+3. **当前状态**：第四阶段 4A、4B、4C 均已由用户验收通过（4C 于 2026-12-22），没有下一阶段；2026-12-23 排序 v2 + 种子图文/引导覆盖修复完成并本地验证，**待用户验收**，验收前不要继续扩写算法或改变口径；线上部署须用户明确执行并回贴，清库始终禁止。
+4. **线上服务器尚未收到最新代码部署成功的回贴**：上一轮公网仍是早期版本，部署由用户在服务器执行；排序 v2 与种子/覆盖修复**不改数据库结构、不新增迁移**，只需正常整仓重建/部署（平台、新闻、信息流后端与共享登录前端，四站整仓更新继续保证跨站签名一致）。**部署 3→4/4C 时线上旧数据仍必须按 `UPGRADE_3_TO_4.md` 先备份、执行 `scripts/migrate-3-to-4.sh --apply`、再整仓升级，见 §7.2；4A 新增平台/媒体后端与表 `platform_slot`，news/feed 与平台需一起升级；4B 无新表/列（只加平台 `application.yml` 频控配置 + 平台/电商代码与前端）；4C 新增 `browse_request_log`（platform）与原表可空列（ecommerce `browse_event`、news/feed `slot`），且浏览器补报调度只在 ecommerce 新版本；阶段二签名协议仍要求四个后端一起更新。**
 5. **硬约束不能破**：四站/四库独立、接口只增不减、`base:'./'`、token 决定 uid、localStorage 按站点独立、R1–R13 全保留；固定演示账号 `admin` / `advertiser` / `provider` 仍在（密码 123456），第三轮新增 `merchant` 与 `provider_feed` 同密码。详见 §2。
 6. **改完默认提交并推送**：验证通过后 `git add -A && git commit && git push origin main`；第四阶段记录写在 `PHASE4_PLAN.md`，第三轮记录在 `PHASE3_PLAN.md`（`PHASE2_PLAN.md` 是前两轮记录）。
 7. **本地验证方法**：本地 Docker 完整 `build` 易卡在拉基础镜像；本次都是 `mvn -DskipTests package` → `docker cp jar` → `docker restart`（§4.3）。**2026-12-23 排序 v2**：四个前端重新 `npm run build`，四个后端重新 `mvn -DskipTests package`；恢复 Docker Desktop 后 `docker compose up -d`（未 `down -v`，4 数据卷均在），按顺序注入四站当前 jar（平台先 ready），四容器内 jar 大小/时间与本地一致（59.9/65.9/64.5/62.5MB），9 容器 Up、四站 200，商品图 `/products/real/gadget-01.jpg` 经 `/shop` 与根路径均 200。**教训：`docker compose up -d` 会把容器按旧镜像重建——2026-12-22 中午恢复 Docker Desktop 后它重建了电商容器，旧 jar 缺 `/products/real/*` 导致图片全 404；已重新构建注入当前电商 jar 恢复，见 §3.2.5。** 当前运行容器**不是完整 docker build 生成的镜像**；`docker compose up -d` 可能回到旧镜像，见 §4.3。当前四站 200。
@@ -358,9 +358,21 @@ node scripts/sync-frontend-shared.mjs
 - **本地残留（勿清库）**：新增消费者 U025–U031（U025 `rank_verify_*`、U026 `rank_verify_ctx_*`、U027–U029 `ui_verify_*`、U030/U031 `ui_verify_skip_*`）；U025/U028/U029 有手机/数码权重 1.0，其余无兴趣（U027/U030 为自动化中途账号）。当前平台库：ad 17、ad_request_log 466、impression 1394、click 34、settlement 35、user_interest 63、interest_audit 15；真实标签目录仍 18 个（使用人数 数码11/手机10/拍照7，动态聚合自动反映）；无新表/列/迁移、未清理旧数据。临时 CDP 脚本/profile 已清理。
 - **边界**：有匹配时出价因子只占 0.2；无任何命中时全局公平轮播，不让高出价固定占位；CPC/CPM 归一化仅为相对排序近似，不是真实 eCPM；新闻详情无广告；普通登录/老账号不弹新引导；无线上部署成功回贴。
 
+### 3.2.13 种子广告图文与引导标签覆盖修复（2026-12-23，本地验证通过，待用户验收）
+
+用户指出“有些广告和图片不匹配”，并要求“既然能让新用户选的标签，就一定要有广告，所以检查一下还有什么标签没有广告，没有则补充上”。完整记录见 `PHASE4_PLAN.md §12`；**本节覆盖 §3.2.12 的旧计数/旧选项口径快照**。
+
+- **图文审计**：逐张查看正式种子广告素材，仅 ad3「无线耳机 音质之选」错配（`gadget-03.jpg` 是带线头戴式耳机）；ad1/ad2/ad4/ad5/ad6 均匹配。正确无线耳机素材是 `/products/3-earbuds.jpg`（白无线耳机+充电盒）。测试广告/阶段二残留保留不清库。
+- **标签覆盖审计**：18 个真实可选标签中 **健康、手表** 没有任何可投广告；其余 16 个已覆盖。使用 `/products/real/gadget-04.jpg`（手腕智能运动手表，跑步界面）新增正式种子 **ad18「NOVA 智能运动手表 健康监测」**，targetTags=`手表,健康,运动`，CPC、预算 500、出价 1.8、APPROVED、memberId1。
+- **SeedData**：空库初始 ad3 用 `3-earbuds.jpg`；已有库仅当标题+旧 `gadget-03.jpg` 命中的种子广告改素材（不覆盖用户上传）；`creativeFor` 更新；新增 `ensureSeedAd` 只补缺、不重复插入（重启幂等）。无新表/列/迁移。
+- **覆盖过滤**：`InterestTagCatalogService.onboardingTagOptions()` 按当前 `AdScoreCalculator.candidatePool(APPROVED)` 的定向标签白名单过滤完整目录；`GET /api/identity/interest-options` 与 `POST onboarding` 白名单均使用它；`/api/advertiser/tags` 仍返回全部真实标签。后续无广告的新标签不会暴露给新用户，广告补齐后自动出现。
+- **测试**：平台 **41 例**全过（原 38 + 未覆盖标签隐藏/补广告后出现 1 例 + `SeedDataTest` 2 例：新库素材/手表广告、旧库仅改 ad3 且重复启动不重复插入）；四站合计 **46 例**。`SeedDataTest` 用 Mockito，不依赖共享 H2（Billing/Report 测试会清空 H2 的 ad 表）。`mvn package` 通过；平台 jar 59,570,271B 已注入并重启，`/platform/` 200。
+- **实测**：本地 ad3 素材变 `/products/3-earbuds.jpg`；新增 ad18（目标 `手表,健康,运动`、`gadget-04.jpg`）；SQL 覆盖查询无 `NONE`，`GET /identity/interest-options` 18 个且与 `/advertiser/tags` 一致。`demo3`（U032，兴趣 `手表`）的档案试算变 `RELEVANT`，首条 ad18：`interestRaw=1, interestNorm=1, bidRaw=1.8, bidNorm=0.6, totalScore=0.72, matchReason=兴趣标签: 手表`；新闻实际返回 ad18/手表图。无兴趣 U026 的新闻上下文「耳机」返回 **ad3「无线耳机 音质之选」**、`creativeUrl=/products/3-earbuds.jpg`、`上下文匹配: 耳机`，素材 200 image/jpeg 15,534B。
+- **本地残留快照（勿清库）**：未新建消费者；修复写库后 `ad=18`（新增 ad18、ad3 creative 修正）、`ad_request_log=530`、`user_interest=65`、`interest_audit=17`、`impression=1455`、`click=35`、`settlement=35`（含用户验收期正常浏览/点击/调整，数字会继续增长）；§3.2.12 的 ad17/466 等是写库时旧快照，不清理、不重置。三站图片 `/products/3-earbuds.jpg` 与 `/products/real/gadget-04.jpg` 在根/`/shop`/`:8081` 路径均 200 image/jpeg。
+
 ### 3.3 待办与已知限制（接手第一件事看这里）
 
-1. **第四阶段全部验收通过（4C，2026-12-22）；当前无下一阶段，排序 v2 增量待用户验收**。4A（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`）、4B（§3.2.9–§3.2.10 / §9）、4C（§3.2.11 / §10）均已完成并获用户验收；2026-12-23 排序 v2（§3.2.12 / `PHASE4_PLAN.md §11`）已完成本地 43 例自动化、四站构建注入、真实 HTTP 与浏览器验证，**本轮不再扩展公式/功能，等用户验收**。未收到线上部署成功回贴；部署按 `UPGRADE_3_TO_4.md` 由用户执行并回贴结果。不要清库或上线；若用户提出新问题，再按反馈流程处理。
+1. **第四阶段全部验收通过（4C，2026-12-22）；当前无下一阶段，排序 v2 + 种子图文/引导覆盖修复待用户验收**。4A（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`）、4B（§3.2.9–§3.2.10 / §9）、4C（§3.2.11 / §10）均已完成并获用户验收；2026-12-23 排序 v2（§3.2.12 / §11）与种子图文/引导覆盖修复（§3.2.13 / §12）已完成本地 46 例自动化（平台 41）、四站构建注入、真实 HTTP 与浏览器验证，**本轮不再扩展功能，等用户验收**。未收到线上部署成功回贴；部署按 `UPGRADE_3_TO_4.md` 由用户执行并回贴结果。不要清库或上线；若用户提出新问题，再按反馈流程处理。
 2. **阶段三已完成项（勿回退）**：`ad-platform/backend/src/test` 四个测试类共 17 例（计费 6、签名工具 3、报表归属 3、签名过滤器/身份 5）；四前端 build、四后端 package、compose config；浏览器主链、console error 0、390px 无横向溢出；README/PHASE3_PLAN/本文件已更新。补 MockMvc 签名测试必须用 `.queryParam()`（`.param()` 不写 query string，过滤器验签会失败）；共享 CSS 改动必须跑 `node scripts/sync-frontend-shared.mjs`。
 3. **阶段二已完成项（勿回退）**：`BillingService` 必填/APPROVED/MEDIA/预算截断/事务锁+唯一约束；四站 `ApiSigner`+`CrossSiteClient` query 签名与 ±5min；平台 `SignatureFilter` 仅保护 4 个服务端接口并查 `MemberRepository`；`browse/serve` 无效 token 401；`ReportController` 按 `mediaMemberId` 过滤（§9.4）。
 4. **线上部署未执行**：公网仍是早期版本。且见 §7.2：升级时必须做一次性时间+归属迁移，并在信息流新表创建后执行一次评论数对齐 SQL；阶段二签名协议要求四个后端同时更新；**4A 新增平台/news/feed 后端（平台先或一起），统一按部署脚本更新；4A 无额外手工 SQL**。
@@ -426,7 +438,7 @@ done
 
 ### 4.2 本地 Docker 栈
 
-当前本地 9 个容器应在运行（`docker compose ps`：platform/ecommerce/news-media/feed-media + 4 DB + nginx）。本地最新 jar（2026-12-23 注入）：platform/news-media/feed-media/ecommerce 均为**排序 v2 + 共享注册引导前端 + 注入时全部当前源码**（平台含试算/引导接口；新闻/信息流含 `contextTags` 精确 URI 透传；电商含 40 张 `products/real` 图片与共享登录页）；四者均通过 §4.3 注入，不是完整镜像重建。注入时 jar：platform 59,568,886B、ecommerce 65,886,543B、news 64,520,462B、feed 62,493,022B；Docker 重启或 `docker compose up -d` 后先核对/重新注入。
+当前本地 9 个容器应在运行（`docker compose ps`：platform/ecommerce/news-media/feed-media + 4 DB + nginx）。本地最新 jar（2026-12-23 注入）：platform/news-media/feed-media/ecommerce 均为**排序 v2 + 共享注册引导前端 + 注入时全部当前源码**（平台含试算/引导接口、种子图文修复与引导覆盖过滤；新闻/信息流含 `contextTags` 精确 URI 透传；电商含 40 张 `products/real` 图片与共享登录页）；四者均通过 §4.3 注入，不是完整镜像重建。注入时 jar：platform **59,570,271B（已含种子/覆盖修复）**、ecommerce 65,886,543B、news 64,520,462B、feed 62,493,022B；Docker 重启或 `docker compose up -d` 后先核对/重新注入。
 
 ```bash
 docker compose ps
@@ -540,7 +552,7 @@ done
 10. **时间不要二次迁移**：本地数据库已完成一次 +8h 与 media_member_id 回填；再次运行 UPDATE 会变成 +16h/重复。线上未迁移，§7.2 是给线上用的（需确认线上旧值确为 UTC）。`docker exec date` 仍 UTC 是正常的，因为只设了 JVM 默认时区，没有改容器 OS 时区。
 11. **媒体报表归属**：`provider`（新闻，member2）与 `provider_feed`（微光，member3）的 summary/timeseries/settlements 都按本媒体；`admin` 全部。若改 `ReportController` 别把 provider 过滤改回 `countByAdId`（那是修复前的 bug）。旧数据未归属的 2 条曝光/1 条点击（slotId 为空）只计 admin。
 12. **浏览器密码管理器/Multi-site account isolation**：`/shop/ /platform/ /news/ /feed/` 同 origin(80) → Chrome 密码保存列表会共享；用直接端口 `8081/8082/8083/8084`（已验证四个 origin 的 localStorage 互不可见）或四个 Chrome Profile。Chrome 即使子域名也可能同站共享凭据，别把子域名当严格隔离。端口模式上传广告素材已由 `mediaAssetUrl`（news/feed App）从 `/uploads/` 改指 `:8081`，实测 naturalWidth 700。详见 `PHASE3_PLAN.md §10`。
-13. **测试数据关键值（截至交接）**：消费者 `stage1_62n9o / Test123456`（uid U009）；账号 `merchant / 123456`（ecomm 商家）、`provider_feed / 123456`（微光媒体主）、`provider / 123456`（新闻媒体主）、`admin / 123456`、`advertiser / 123456`。上传测试文件 `/uploads/1797669565684_7-watch.jpg`（当前电商容器内；重建会没）。阶段二多个「阶段二-*」测试广告与兴趣标签（见 §3.2）。**阶段三反馈真实互动残留**：feed content 12 `51 赞/1 评论/218 转发`、13 `80 赞/1 评论/235 转发`、14 `109 赞/1 评论/252 转发`；`feed_comment` id 1（12）、2（13）、3（14）均 U009；`content_like`/`content_share` 各 3 行；news content 5 `views=804`（见 §3.2.3）。**4A 测试残留**：news slot id2 `news-slot-f9d858a7`（阶段4A-右栏广告位-已改名 / 300x600 / 启用）、id3 `news-slot-612af0fd`（阶段4A-UI右栏位-已改 / 320x100 / 停用）；`platform_slot` 4 行（news seed #1、feed seed #2、上述 #3/#4）；feed slot 仍仅 id1 `feed-card-1`；未产生新曝光/点击/结算，仅 `ad_request_log` 多了几次 serve 请求。**排序 v2 本地验收残留（2026-12-23）**：新增消费者 U025–U031（`rank_verify_20261223191510`、`rank_verify_ctx_20261223111536`、`ui_verify_20261223111723`、`ui_verify_20261223111806`、`ui_verify_20261223111901`、`ui_verify_skip_20261223111910`、`ui_verify_skip_20261223111953`）；U025/U028/U029 有手机/数码权重 1.0，其他无兴趣；当前平台库计数 ad17 / ad_request_log466 / impression1394 / click34 / settlement35 / user_interest63 / interest_audit15；标签目录 18 个（使用人数 数码11/手机10/拍照7，动态聚合）。不要依赖这些数据永远一致，测试残留会增长；不要为清理数据而重置本地库。
+13. **测试数据关键值（截至交接）**：消费者 `stage1_62n9o / Test123456`（uid U009）；账号 `merchant / 123456`（ecomm 商家）、`provider_feed / 123456`（微光媒体主）、`provider / 123456`（新闻媒体主）、`admin / 123456`、`advertiser / 123456`。上传测试文件 `/uploads/1797669565684_7-watch.jpg`（当前电商容器内；重建会没）。阶段二多个「阶段二-*」测试广告与兴趣标签（见 §3.2）。**阶段三反馈真实互动残留**：feed content 12 `51 赞/1 评论/218 转发`、13 `80 赞/1 评论/235 转发`、14 `109 赞/1 评论/252 转发`；`feed_comment` id 1（12）、2（13）、3（14）均 U009；`content_like`/`content_share` 各 3 行；news content 5 `views=804`（见 §3.2.3）。**4A 测试残留**：news slot id2 `news-slot-f9d858a7`（阶段4A-右栏广告位-已改名 / 300x600 / 启用）、id3 `news-slot-612af0fd`（阶段4A-UI右栏位-已改 / 320x100 / 停用）；`platform_slot` 4 行（news seed #1、feed seed #2、上述 #3/#4）；feed slot 仍仅 id1 `feed-card-1`；未产生新曝光/点击/结算，仅 `ad_request_log` 多了几次 serve 请求。**排序 v2 本地验收残留（2026-12-23）**：新增消费者 U025–U031（`rank_verify_20261223191510`、`rank_verify_ctx_20261223111536`、`ui_verify_20261223111723`、`ui_verify_20261223111806`、`ui_verify_20261223111901`、`ui_verify_skip_20261223111910`、`ui_verify_skip_20261223111953`）；U025/U028/U029 有手机/数码权重 1.0，其他无兴趣；**2026-12-23 种子图文/覆盖修复后快照**：ad18（ad3 creative→`/products/3-earbuds.jpg`，新增 ad18 `NOVA 智能运动手表 健康监测` 定向 `手表,健康,运动`）；ad_request_log=530 / impression=1455 / click=35 / settlement=35 / user_interest=65 / interest_audit=17（含用户验收期正常浏览/调整）；标签目录 18 个且引导选项全部有广告覆盖（使用人数 数码11/手机10/拍照7，动态聚合）。不要依赖这些数据永远一致，测试残留会增长；不要为清理数据而重置本地库。
 
 ---
 
@@ -603,7 +615,7 @@ done
 
 ### 8.2 阶段推进规则
 
-- **当前状态：第四阶段全部完成并获用户验收通过（4A、4B、4C；4C 于 2026-12-22）；2026-12-23 排序 v2 增量已完成本地验证、待用户验收**。排序 v2：43 例测试全过（平台 38 + 新闻1 + 信息流2 + 电商2）、四前端 build/四后端 package、真实 HTTP 导航轮播/中文上下文代理/引导/试算、无头浏览器注册弹窗选标签与跳过、console error 0；无表/列/迁移、未清库。此前 4C 的停平台补报≤60 秒/幂等、迁移 SQL 幂等结论保持有效。**无下一阶段**；未经用户明确指令不要继续扩展算法、线上部署或清库；部署须用户执行并回贴结果。
+- **当前状态：第四阶段全部完成并获用户验收通过（4A、4B、4C；4C 于 2026-12-22）；2026-12-23 排序 v2 + 种子图文/引导覆盖修复已完成本地验证、待用户验收**。排序 v2：四前端 build/四后端 package、真实 HTTP 导航轮播/中文上下文代理/引导/试算、无头浏览器注册弹窗选标签与跳过、console error 0；同日修复 ad3 素材、补齐 ad18（手表/健康）、引导选项按可投广告覆盖过滤，**46 例测试全过（平台 41 + 新闻1 + 信息流2 + 电商2）**；无表/列/迁移、未清库。此前 4C 的停平台补报≤60 秒/幂等、迁移 SQL 幂等结论保持有效。**无下一阶段**；未经用户明确指令不要继续扩展算法、线上部署或清库；部署须用户执行并回贴结果。
 - 用户反馈 4A 问题：复现并保存证据 → 定位根因 → 小范围修复 → 真实 HTTP/CDP 验证 → 更新本文件与 `PHASE4_PLAN.md` → 提交并 push → 请用户再次验收该反馈。历史阶段三反馈流程见 `PHASE3_PLAN.md §12.7`。
 - 不要把提交、文档、运行状态、线上部署混为同一含义；只有用户回贴线上验证结果后才能标记线上已部署/已验收。
 

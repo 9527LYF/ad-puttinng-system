@@ -1,6 +1,8 @@
 package com.example.adplatform.service;
 
+import com.example.adplatform.entity.Ad;
 import com.example.adplatform.entity.UserInterest;
+import com.example.adplatform.repository.AdRepository;
 import com.example.adplatform.repository.UserInterestRepository;
 import org.springframework.stereotype.Service;
 
@@ -19,9 +21,11 @@ import java.util.Set;
 @Service
 public class InterestTagCatalogService {
     private final UserInterestRepository userInterestRepository;
+    private final AdRepository adRepository;
 
-    public InterestTagCatalogService(UserInterestRepository userInterestRepository) {
+    public InterestTagCatalogService(UserInterestRepository userInterestRepository, AdRepository adRepository) {
         this.userInterestRepository = userInterestRepository;
+        this.adRepository = adRepository;
     }
 
     public List<Map<String, Object>> tagOptions() {
@@ -54,5 +58,24 @@ public class InterestTagCatalogService {
             rows.add(row);
         }
         return rows;
+    }
+
+    /**
+     * 新用户引导可选标签：只保留至少有一条健康可投广告（APPROVED、预算>0、素材正常）
+     * 定向覆盖的真实标签。广告主标签目录仍返回全部真实标签，不受影响。
+     */
+    public List<Map<String, Object>> onboardingTagOptions() {
+        Set<String> covered = new HashSet<>();
+        for (Ad ad : AdScoreCalculator.candidatePool(adRepository.findByStatus("APPROVED"))) {
+            String raw = ad.getTargetTags();
+            if (raw == null) continue;
+            for (String part : raw.split(",")) {
+                String tag = part.trim();
+                if (!tag.isEmpty()) covered.add(tag);
+            }
+        }
+        return tagOptions().stream()
+            .filter(row -> covered.contains(String.valueOf(row.get("tag"))))
+            .toList();
     }
 }

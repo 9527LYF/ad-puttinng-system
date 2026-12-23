@@ -77,7 +77,7 @@ public class IdentityController {
     /** 新用户引导可选标签：与广告主真实标签目录同源，只返回聚合结果。 */
     @GetMapping("/interest-options")
     public ResponseEntity<?> interestOptions() {
-        return ResponseEntity.ok(tagCatalogService.tagOptions());
+        return ResponseEntity.ok(tagCatalogService.onboardingTagOptions());
     }
 
     /**
@@ -106,7 +106,7 @@ public class IdentityController {
             }
         }
         Set<String> allowed = new HashSet<>();
-        for (Map<String, Object> row : tagCatalogService.tagOptions()) {
+        for (Map<String, Object> row : tagCatalogService.onboardingTagOptions()) {
             allowed.add(String.valueOf(row.get("tag")));
         }
         if (!allowed.containsAll(tags)) {
