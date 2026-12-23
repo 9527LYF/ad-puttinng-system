@@ -28,13 +28,13 @@ class AdServeFrequencyTest {
     @Autowired AdRequestLogRepository requestLogRepository;
     @Autowired InterestService interestService;
 
-    private Ad createAd(String title, String tag) {
+    private Ad createAd(String title, String tag, double bidPrice) {
         Ad ad = new Ad();
         ad.setTitle(title);
         ad.setCreativeUrl("/uploads/freq-test.png");
         ad.setBudget(100.0);
         ad.setBillingType("CPC");
-        ad.setBidPrice(1.0);
+        ad.setBidPrice(bidPrice);
         ad.setTargetTags(tag);
         ad.setStatus("APPROVED");
         ad.setMemberId(1L);
@@ -48,8 +48,9 @@ class AdServeFrequencyTest {
         String tag = "tag" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         interestService.setWeight(uid, tag, 10.0);
         interestService.setWeight(otherUid, tag, 10.0);
-        Ad first = createAd("频率测试广告A-" + UUID.randomUUID(), tag);
-        Ad second = createAd("频率测试广告B-" + UUID.randomUUID(), tag);
+        // 用不同出价保持 A/B 分数有确定高低，专注验证频控而非同分轮播
+        Ad first = createAd("频率测试广告A-" + UUID.randomUUID(), tag, 2.0);
+        Ad second = createAd("频率测试广告B-" + UUID.randomUUID(), tag, 1.0);
 
         AdResponse r1 = adServeService.serve(uid, "news-banner-1");
         AdResponse r2 = adServeService.serve(uid, "news-banner-1");

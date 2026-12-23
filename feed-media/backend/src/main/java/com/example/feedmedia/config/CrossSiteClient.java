@@ -45,6 +45,23 @@ public class CrossSiteClient {
         return restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), responseType);
     }
 
+    /**
+     * 按已编码的精确 URI 发送并签同一 raw query，避免含中文/百分号转义的 query 被 RestTemplate 二次编码。
+     * 仅供广告代理等需要透传 UTF-8 query 的调用使用；普通 GET 保持原 get 不变。
+     */
+    public <T> ResponseEntity<T> getExact(String encodedUrl, Class<T> responseType) {
+        long ts = System.currentTimeMillis();
+        java.net.URI uri = java.net.URI.create(encodedUrl);
+        String path = uri.getPath();
+        String query = uri.getRawQuery();
+        String sig = ApiSigner.sign(secret, "GET", path, query, ts, "");
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Api-Key", apiKey);
+        headers.set("X-Timestamp", String.valueOf(ts));
+        headers.set("X-Signature", sig);
+        return restTemplate.exchange(uri, HttpMethod.GET, new HttpEntity<>(headers), responseType);
+    }
+
     private String toJson(Object body) {
         if (body == null) return "";
         try {

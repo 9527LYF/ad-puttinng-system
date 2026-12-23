@@ -61,7 +61,7 @@ const timeAgo = (v) => {
 }
 
 /** 原生广告卡：融入信息流但保留「推广」标识、键盘可达、上报失败可提示 */
-function AdCard({ uid, token, slot, variant = 'inline' }) {
+function AdCard({ uid, token, slot, contextTags = '', variant = 'inline' }) {
   const [ad, setAd] = useState(null)
   const [imgBroken, setImgBroken] = useState(false)
   const [reported, setReported] = useState(false)
@@ -71,7 +71,7 @@ function AdCard({ uid, token, slot, variant = 'inline' }) {
     if (!slotId) return
     setImgBroken(false)
     setReported(false)
-    serveSlotAd({ uid, token, slotId }).then(r => {
+    serveSlotAd({ uid, token, slotId, contextTags: contextTags || undefined }).then(r => {
       setAd(r.data.ad && r.data.ad.adId ? r.data.ad : null)
       if (r.data.degraded) message.warning('个性化广告暂不可用，稍后再试')
       if (r.data.ad && r.data.ad.adId) {
@@ -80,7 +80,7 @@ function AdCard({ uid, token, slot, variant = 'inline' }) {
           .catch(() => message.warning('曝光上报暂不可用，已本地记录'))
       }
     }).catch(() => message.warning('广告服务暂不可用'))
-  }, [uid, token, slotId])
+  }, [uid, token, slotId, contextTags])
 
   if (!ad) return null
 
@@ -274,7 +274,8 @@ export default function App() {
   const [slots, setSlots] = useState([])
   const { token, me, checking, acceptSession, logout } = useIdentitySession('feed_token')
   const effectiveUid = me ? me.uid : ''
-  resetPageAdDedupe(`${me?.uid || ''}|${token || ''}|${q}|${tag}|${page}|${size}`)
+  const contextTags = tag && tag !== '全部' ? tag : ''
+  resetPageAdDedupe(`${me?.uid || ''}|${token || ''}|${q}|${tag}|${page}|${size}|${contextTags}`)
 
   useEffect(() => {
     axios.get('api/content/tags').then(r => setTags(['全部', ...(r.data || [])])).catch(() => {})
@@ -344,7 +345,7 @@ export default function App() {
             </div>
             {spotSlots.length > 0 && (
               <div className="feed-spot" aria-label="发现页小广告位">
-                {spotSlots.map(s => <AdCard key={s.id} uid={effectiveUid} token={token} slot={s} variant="spot" />)}
+                {spotSlots.map(s => <AdCard key={s.id} uid={effectiveUid} token={token} slot={s} contextTags={contextTags} variant="spot" />)}
               </div>
             )}
           </div>
@@ -373,7 +374,7 @@ export default function App() {
                   {displayContents.map((item, idx) => (
                     <React.Fragment key={item.id}>
                       <PostCard item={item} token={token} onPatch={patchItem} />
-                      {idx === 0 && inlineSlots.map(s => <AdCard key={s.id} uid={effectiveUid} token={token} slot={s} />)}
+                      {idx === 0 && inlineSlots.map(s => <AdCard key={s.id} uid={effectiveUid} token={token} slot={s} contextTags={contextTags} />)}
                     </React.Fragment>
                   ))}
                 </div>

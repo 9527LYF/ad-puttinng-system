@@ -37,12 +37,16 @@ class AdvertiserLifecycleTest {
     }
 
     private Ad createAd(String title, String tag, long memberId, String status, double budget) {
+        return createAd(title, tag, memberId, status, budget, 1.0);
+    }
+
+    private Ad createAd(String title, String tag, long memberId, String status, double budget, double bidPrice) {
         Ad ad = new Ad();
         ad.setTitle(title);
         ad.setCreativeUrl("/uploads/lifecycle-test.png");
         ad.setBudget(budget);
         ad.setBillingType("CPC");
-        ad.setBidPrice(1.0);
+        ad.setBidPrice(bidPrice);
         ad.setTargetTags(tag);
         ad.setStatus(status);
         ad.setMemberId(memberId);
@@ -54,8 +58,9 @@ class AdvertiserLifecycleTest {
         String uid = "lifecycle-" + UUID.randomUUID();
         String tag = "tag" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         interestService.setWeight(uid, tag, 10.0);
-        Ad first = createAd("生命周期广告A-" + UUID.randomUUID(), tag, 1L, "APPROVED", 100.0);
-        Ad second = createAd("生命周期广告B-" + UUID.randomUUID(), tag, 1L, "APPROVED", 100.0);
+        // 不同出价避免同分轮播影响“暂停 -> 下一候选 / 恢复 -> 首选”的确定性验证
+        Ad first = createAd("生命周期广告A-" + UUID.randomUUID(), tag, 1L, "APPROVED", 100.0, 2.0);
+        Ad second = createAd("生命周期广告B-" + UUID.randomUUID(), tag, 1L, "APPROVED", 100.0, 1.0);
         String advertiser = token("advertiser");
 
         assertThat(adServeService.serve(uid, "news-banner-1").getAdId()).isEqualTo(first.getId());

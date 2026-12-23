@@ -32,7 +32,8 @@ public class AdProxyController {
     public ResponseEntity<?> serve(@RequestParam(defaultValue = "U001") String uid,
                                    @RequestParam(defaultValue = "") String token,
                                    @RequestParam(defaultValue = "") String slotId,
-                                   @RequestParam(defaultValue = "") String excludeAdIds) {
+                                   @RequestParam(defaultValue = "") String excludeAdIds,
+                                   @RequestParam(defaultValue = "") String contextTags) {
         // 第三轮：使用前端传来的真实广告位；旧调用不传 slotId 时回退到本媒体的第一个广告位
         String effectiveSlotId = slotId;
         if (effectiveSlotId == null || effectiveSlotId.isBlank()) {
@@ -54,8 +55,12 @@ public class AdProxyController {
             String safeExclude = excludeAdIds.replaceAll("[^0-9,]", "");
             if (!safeExclude.isBlank()) url += "&excludeAdIds=" + safeExclude;
         }
+        if (contextTags != null && !contextTags.isBlank()) {
+            // UTF-8 编码一次；CrossSiteClient.getExact 按精确 URI 发送，避免 RestTemplate 再次编码 % 导致验签 401
+            url += "&contextTags=" + java.net.URLEncoder.encode(contextTags, java.nio.charset.StandardCharsets.UTF_8);
+        }
         try {
-            ResponseEntity<Map> resp = crossSiteClient.get(url, Map.class);
+            ResponseEntity<Map> resp = crossSiteClient.getExact(url, Map.class);
             return ResponseEntity.ok(resp.getBody());
         } catch (Exception e) {
             log.warn("广告分发代理调用平台失败(uid={}): {}", uid, e.getMessage());

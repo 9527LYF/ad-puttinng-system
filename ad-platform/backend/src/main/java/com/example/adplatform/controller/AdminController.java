@@ -1,18 +1,24 @@
 package com.example.adplatform.controller;
 
+import com.example.adplatform.dto.AdScoreBreakdown;
 import com.example.adplatform.entity.Ad;
 import com.example.adplatform.entity.Member;
 import com.example.adplatform.entity.PlatformUser;
 import com.example.adplatform.entity.UserInterest;
 import com.example.adplatform.repository.AdRepository;
 import com.example.adplatform.repository.MemberRepository;
+import com.example.adplatform.service.AdScoreCalculator;
 import com.example.adplatform.service.AuthService;
 import com.example.adplatform.service.InterestService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -128,5 +134,64 @@ public class AdminController {
                                             @PathVariable String uid) {
         if (!isAdmin(token)) return ResponseEntity.status(403).body(Map.of("error", "需要管理员权限"));
         return ResponseEntity.ok(interestService.audits(uid));
+    }
+
+    /**
+     * 用户档案页广告评分试算：只读，不写投放日志、不模拟同页去重/频控。
+     * 返回原始分（展示）和归一化分（实际排序口径），与 AdServeService 共用 AdScoreCalculator。
+     */
+    @GetMapping("/users/{uid}/score-preview")
+    public ResponseEntity<?> scorePreview(@RequestHeader(value = "X-Token", required = false) String token,
+                                          @PathVariable String uid,
+                                          @RequestParam(value = "contextTag", required = false) String contextTag) {
+        if (!isAdmin(token)) return ResponseEntity.status(403).body(Map.of("error", "需要管理员权限"));
+
+        List<UserInterest> interests = interestService.allInterests(uid);
+        Set<String> contextTags = AdScoreCalculator.parseContextTags(contextTag);
+        List<AdScoreBreakdown> scored = AdScoreCalculator.scoreAll(
+            AdScoreCalculator.candidatePool(adRepository.findByStatus("APPROVED")), interests, contextTags);
+        boolean anyRelevant = scored.stream().anyMatch(AdScoreBreakdown::isRelevant);
+
+        List<AdScoreBreakdown> ordered = new ArrayList<>(scored);
+        if (anyRelevant) {
+            ordered.sort(Comparator
+                .comparingInt((AdScoreBreakdown row) -> row.isRelevant() ? 0 : 1)
+                .thenComparing(Comparator.comparingDouble(AdScoreBreakdown::getTotalScore).reversed())
+                .thenComparing(row -> row.getAd().getId(), Comparator.nullsLast(Long::compareTo)));
+        } else {
+            ordered.sort(Comparator.comparing(row -> row.getAd().getId(), Comparator.nullsLast(Long::compareTo)));
+        }
+
+        List<Map<String, Object>> candidates = new ArrayList<>();
+        for (AdScoreBreakdown row : ordered) {
+            Ad ad = row.getAd();
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("adId", ad.getId());
+            item.put("title", ad.getTitle());
+            item.put("billingType", ad.getBillingType());
+            item.put("budget", ad.getBudget());
+            item.put("bidPrice", ad.getBidPrice());
+            item.put("interestRaw", row.getInterestRaw());
+            item.put("interestNorm", row.getInterestNorm());
+            item.put("matchedInterests", row.getMatchedInterests());
+            item.put("contextRaw", row.getContextRaw());
+            item.put("contextNorm", row.getContextNorm());
+            item.put("matchedContextTags", row.getMatchedContextTags());
+            item.put("bidRaw", row.getBidRaw());
+            item.put("bidNorm", row.getBidNorm());
+            item.put("totalScore", row.getTotalScore());
+            item.put("interestHit", row.isInterestHit());
+            item.put("contextHit", row.isContextHit());
+            item.put("relevant", row.isRelevant());
+            item.put("matchReason", row.getMatchReason());
+            candidates.add(item);
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("uid", uid);
+        out.put("contextTag", String.join(",", contextTags));
+        out.put("scoringMode", anyRelevant ? "RELEVANT" : "EXPLORATION");
+        out.put("candidates", candidates);
+        return ResponseEntity.ok(out);
     }
 }

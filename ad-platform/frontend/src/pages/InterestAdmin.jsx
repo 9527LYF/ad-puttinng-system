@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Input, InputNumber, Button, Tag, Select, Typography, Drawer, Modal, App as AntdApp } from 'antd'
+import { Input, InputNumber, Button, Tag, Select, Typography, Drawer, Modal, Alert, App as AntdApp } from 'antd'
 import { PlusOutlined, HistoryOutlined, InfoCircleOutlined } from '@ant-design/icons'
 import api from '../api'
 import { PageTable, ErrorState } from '../shared/components'
@@ -10,6 +10,10 @@ const { Text, Paragraph } = Typography
 
 // 受控候选词库：来自系统标签体系，管理员优先从这里选，避免自由文本随意打标
 const TAG_LIBRARY = ['数码', '手机', '电脑', '耳机', '拍照', '音乐', '图书', '文学', '办公', '运动', '户外', '旅行', '咖啡', '食品', '阅读']
+const fmtScore = (value, digits = 2) => {
+  const n = Number(value)
+  return Number.isFinite(n) ? n.toFixed(digits) : '—'
+}
 
 export default function InterestAdmin() {
   const { message } = AntdApp.useApp()
@@ -25,6 +29,11 @@ export default function InterestAdmin() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [pending, setPending] = useState(null) // { tag, weight }
+  const [tagOptions, setTagOptions] = useState([])
+  const [previewContextTag, setPreviewContextTag] = useState(undefined)
+  const [preview, setPreview] = useState(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState(null)
 
   useEffect(() => {
     api.get('/identity/users').then(r => {
@@ -32,6 +41,9 @@ export default function InterestAdmin() {
       setUsers(list)
       if (list.length) setUid(list[0].uid)
     }).catch(() => message.error('加载用户失败'))
+    api.get('/identity/interest-options').then(r => {
+      setTagOptions(Array.isArray(r.data) ? r.data : [])
+    }).catch(() => setTagOptions([]))
   }, [])
 
   const load = () => {
@@ -42,6 +54,25 @@ export default function InterestAdmin() {
       .finally(() => setLoading(false))
   }
   useEffect(() => { load() }, [uid])
+
+  const loadPreview = () => {
+    if (!uid) {
+      setPreview(null)
+      setPreviewError(null)
+      return
+    }
+    setPreviewLoading(true)
+    setPreviewError(null)
+    api.get(`/admin/users/${uid}/score-preview`, {
+      params: { contextTag: previewContextTag || undefined },
+    }).then(r => setPreview(r.data || null))
+      .catch(e => {
+        setPreview(null)
+        setPreviewError(e.response?.data?.error || '加载评分试算失败')
+      })
+      .finally(() => setPreviewLoading(false))
+  }
+  useEffect(() => { loadPreview() }, [uid, previewContextTag])
 
   const loadAudits = () => {
     if (!uid) return
@@ -71,6 +102,12 @@ export default function InterestAdmin() {
   }
 
   const selectedUser = users.find(u => u.uid === uid)
+  const contextOptions = useMemo(() => {
+    const source = tagOptions.length
+      ? tagOptions.map(o => o?.tag)
+      : [...TAG_LIBRARY, ...rows.map(r => r.tag)]
+    return [...new Set(source.filter(Boolean))].map(t => ({ value: t, label: t }))
+  }, [tagOptions, rows])
   const stats = useMemo(() => ({
     total: rows.length,
     manual: rows.filter(r => r.source === 'MANUAL').length,
@@ -127,6 +164,86 @@ export default function InterestAdmin() {
     { title: '理由', dataIndex: 'reason' },
   ]
 
+  const previewColumns = [
+    {
+      title: '广告', dataIndex: 'title', width: 250,
+      render: (title, r) => (
+        <div>
+          <div style={{ fontWeight: 600 }}>{title}</div>
+          <div className="c-dim" style={{ fontSize: 12, marginTop: 4 }}>
+            #{r.adId} · {r.billingType || '—'} · 预算 {fmtScore(r.budget, 2)}
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: '兴趣分（原始 / 归一化）', key: 'interest', width: 230,
+      render: (_, r) => (
+        <div>
+          <div className="c-mono">
+            {fmtScore(r.interestRaw, 2)} <span className="c-dim">/ {fmtScore(r.interestNorm, 4)}</span>
+          </div>
+          <div className="c-dim" style={{ fontSize: 12, marginTop: 4 }}>
+            {r.matchedInterests?.length
+              ? r.matchedInterests.map(m => `${m.tag}×${fmtScore(m.weight, 2)}`).join(' + ')
+              : '无兴趣命中'}
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: '上下文分（原始 / 归一化）', key: 'context', width: 210,
+      render: (_, r) => (
+        <div>
+          <div className="c-mono">
+            {r.contextRaw ?? 0} <span className="c-dim">/ {fmtScore(r.contextNorm, 4)}</span>
+          </div>
+          <div className="c-dim" style={{ fontSize: 12, marginTop: 4 }}>
+            {r.matchedContextTags?.length ? r.matchedContextTags.join('、') : '无上下文命中'}
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: '出价（原始 / 归一化）', key: 'bid', width: 190,
+      render: (_, r) => {
+        const unit = r.billingType === 'CPC' ? '元/点击' : r.billingType === 'CPM' ? '元/千次' : ''
+        return (
+          <div>
+            <div className="c-mono">
+              {fmtScore(r.bidRaw, 2)} {unit} <span className="c-dim">/ {fmtScore(r.bidNorm, 4)}</span>
+            </div>
+            <div className="c-dim" style={{ fontSize: 12, marginTop: 4 }}>同计费类型相对比例</div>
+          </div>
+        )
+      },
+    },
+    {
+      title: '加权总分', dataIndex: 'totalScore', width: 120,
+      render: value => (
+        <div>
+          <span className="c-mono" style={{ fontWeight: 700 }}>{fmtScore(value, 4)}</span>
+          <div className="c-dim" style={{ fontSize: 12, marginTop: 4 }}>0.6I + 0.2C + 0.2B</div>
+        </div>
+      ),
+    },
+    {
+      title: '命中 / 排序池', key: 'hit', width: 190,
+      render: (_, r) => (
+        <div>
+          <div>
+            {r.interestHit && <Tag color="blue">兴趣命中</Tag>}
+            {r.contextHit && <Tag color="cyan">上下文命中</Tag>}
+            {!r.relevant && <Tag>无命中</Tag>}
+          </div>
+          <div className="c-dim" style={{ fontSize: 12, marginTop: 4 }}>
+            {r.relevant ? '相关候选 · 按综合分' : '仅公平探索轮播'}
+          </div>
+        </div>
+      ),
+    },
+  ]
+
   return (
     <div className="c-stack">
       <PageHeader kicker="AUDIENCE" title="兴趣档案"
@@ -168,6 +285,36 @@ export default function InterestAdmin() {
             </div>
           </div>
         </div>
+      </Panel>
+
+      <Panel title="广告评分试算"
+        hint={selectedUser ? `当前用户 ${selectedUser.username}（${selectedUser.uid}）` : '请选择用户'}
+        extra={<span className="c-dim" style={{ fontSize: 12 }}>试算不模拟同页去重与频控</span>}>
+        <Banner icon={<InfoCircleOutlined />}>
+          排序分 = <strong>0.6 × 兴趣归一化分 + 0.2 × 上下文归一化分 + 0.2 × 出价归一化分</strong>。
+          原始分仅在本页展示，实际投放按归一化分选优；同分轮播，兴趣和上下文均无命中时只做公平轮播。
+        </Banner>
+        <div className="c-toolbar" style={{ margin: '14px 0' }}>
+          <span className="c-toolbar-label">试算上下文标签</span>
+          <Select allowClear showSearch optionFilterProp="label"
+            placeholder="可选；不选则上下文分为 0"
+            value={previewContextTag} onChange={setPreviewContextTag}
+            options={contextOptions} style={{ width: 260 }} />
+        </div>
+        {preview?.scoringMode === 'EXPLORATION' && (
+          <Alert type="warning" showIcon style={{ marginBottom: 12 }}
+            message="当前无兴趣/上下文命中：实际投放将公平轮播，出价不参与排序；下表综合分仅供观察。" />
+        )}
+        {preview?.scoringMode === 'RELEVANT' && (
+          <Alert type="info" showIcon style={{ marginBottom: 12 }}
+            message="当前存在相关命中：仅兴趣或上下文命中的候选按综合分排序，无命中候选不参与本次竞争。" />
+        )}
+        {previewError ? <ErrorState message={previewError} onRetry={loadPreview} /> : (
+          <PageTable loading={previewLoading} rowKey="adId"
+            dataSource={preview?.candidates || []} columns={previewColumns}
+            scroll={{ x: 1190 }} pagination={false}
+            emptyText="当前没有可投广告候选" />
+        )}
       </Panel>
 
       <Panel title="兴趣标签" hint="修改权重或新增标签将影响广告匹配，并写入审计日志">

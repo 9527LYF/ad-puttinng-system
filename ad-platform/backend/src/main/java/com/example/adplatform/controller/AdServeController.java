@@ -37,7 +37,8 @@ public class AdServeController {
                                    @RequestParam(defaultValue = "") String slotId,
                                    @RequestParam(defaultValue = "") String token,
                                    @RequestHeader(value = "X-Api-Key", required = false) String mediaApiKey,
-                                   @RequestParam(defaultValue = "") String excludeAdIds) {
+                                   @RequestParam(defaultValue = "") String excludeAdIds,
+                                   @RequestParam(defaultValue = "") String contextTags) {
         // 第四阶段：广告位成为必填上下文（媒体前端从自己的广告位列表读取）
         if (slotId == null || slotId.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "slotId 不能为空"));
@@ -76,7 +77,7 @@ public class AdServeController {
                 try { excluded.add(Long.parseLong(part.trim())); } catch (NumberFormatException ignored) {}
             }
         }
-        AdResponse ad = adServeService.serve(effectiveUid, slotId, excluded);
+        AdResponse ad = adServeService.serve(effectiveUid, slotId, excluded, contextTags);
         if (ad == null) return ResponseEntity.ok(emptyAd(effectiveUid, identifiedBy, "no_eligible_ad"));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ad", ad);

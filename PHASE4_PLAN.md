@@ -352,3 +352,43 @@
 
 - **演练（`.tmp-verify/retry4c.mjs`，最终 13/13 通过）**：新注册消费者 `U024`（token 仅加第一次请求）→ `docker stop ad-system-ad-platform-1`（平台 502）→ 电商 `POST /shop/api/browse`（productId 1，tags `手机,数码,拍照`，token 有效）返回 `{ok:true,eventId:67,synced:false}`；本地 `browse_event` 行 `synced=false, sync_attempts=1, last_sync_attempt_at` 有值，`user_interest` 无新记录、权重零。`docker start` 平台 ready 后自动调度在观察 **17.7 秒**内把事件补报成功（`synced=true, sync_attempts=2`，≤60 秒），U024 仅 `手机/数码/拍照` 各 +1（权重各 `1.00`）；平台 `browse_request_log` 1 行 `request_id=shop-browse-67, platform_uid=U024`（幂等记录）。之后把同事件 `synced=false` 强制让调度再发同一 requestId，约 59.8 秒后 `synced=true, sync_attempts=3`，三个标签权重仍 `1.00`、`browse_request_log` 仍 1 行（重复不再加）。首轮 U023/event66 同样验证过（已在库）。
 - **本地残留（勿清库）**：新增用户 `U023`/`U024`（各有 `手机`/`数码`/`拍照` 权重 1.00，来自补报验收）；`browse_event` 新增事件 66、67（均 `synced=true`，`sync_attempts=3`；此前 65 条已成功事件未改，新增列 NULL）；平台 `browse_request_log` 2 行（上述 requestId），无其它请求记录；标签选项真实人数因两位新用户从 4B 的 数码6/手机5/拍照5 变为 数码8/手机7/拍照7（仍 18 个唯一标签，接口/下拉自动反映，无需手工改数据）；无新增曝光/点击/结算、无新增广告/素材；4B/4A 的本地残留（ad15、ad1 预算 967、ad16/17 REJECTED 等）保持原样。`.tmp-verify` 提交前删除。
+
+## 11. 排序 v2：兴趣+上下文+出价、无命中公平轮播、档案评分试算（2026-12-23，本地验证通过，待用户验收）
+
+用户在第四阶段后确认简化改进：不再只做“兴趣权重和 + 最小 ID 兜底”，采用 `0.6 × 兴趣 + 0.2 × 上下文 + 0.2 × 出价因子`，增加同分轮播、新用户注册兴趣引导，并在广告平台用户档案页展示候选广告评分试算。**不做**质量因子、CTR/CVR 模型、真实 eCPM 竞价、预算 pacing、新数据表或迁移；本轮改动为增量，不改变 4A/4B/4C 既有验收行为。
+
+### 11.1 排序口径与实现
+
+- **候选池**：健康、`APPROVED`、预算 `>0`（标题/素材/定向标签非空且无 `?`）；`excludeAdIds` 同页去重和频控是选择过滤，不参与分数/出价基线。候选池与评分逻辑抽到纯计算类 `AdScoreCalculator` / `AdScoreBreakdown`，投放与后台试算共用。
+- **兴趣 I**：`interestRaw = 命中的正向兴趣权重和`；`I = interestRaw ÷ 用户全部有效正向权重和`（分母为 0 时 I=0，限制 0–1）；忽略空标签、含 `?` 和非正权重。
+- **上下文 C**：`contextRaw = 广告 targetTags 与请求 contextTags 交集标签数`；`C = 交集 ÷ 并集`（Jaccard，任一集合为空则 0）；标签 trim 后精确匹配；请求最多取前 20 个有效标签，忽略空白/`?` 标签。
+- **出价 B**：候选池内按计费类型分别取最高 `bidPrice`，`B = clamp(bidPrice ÷ 同类型最高 bidPrice, 0, 1)`；无正向出价/未知类型为 0；CPC 与 CPM 分开归一化，不把原始出价直接混算；仅排序，不改扣费/结算。
+- **总分**：`totalScore = 0.6I + 0.2C + 0.2B`，比较/分档四舍五入到 6 位小数；原始分仅后台展示，实际排序使用归一化值。
+- **相关性门槛与公平轮播**：先过滤同页 `excludeAdIds` 和频控得到 eligible；其中存在 `interestHit || contextHit` 的候选时，只在这些命中候选中按综合分排序（同分档轮播）；若没有任何命中，忽略分数与出价，对全部 eligible 按广告 ID 升序轮播/探索。轮播偏移为 `floorMod(Objects.hashCode(uid) + 该 uid 历史成功投放总数, 候选档大小)`；`AdRequestLogRepository.countByUid` 计数；无 eligible 返回 null、不写日志。旧“bestScore>0 否则最小 ID 兜底”删除。
+- **匹配原因**：`兴趣标签: <最高权重命中标签>` / `上下文匹配: <命中标签>` / `通用推荐`（不再出现“兴趣标签: 通用”）。
+
+### 11.2 上下文透传、新用户引导与档案页试算
+
+- **上下文透传**：`GET /api/ads/serve` 新增可选 `contextTags`（UTF-8 逗号分隔，最多 20 个有效）；新闻/信息流 `AdProxyController` 接收并转发；两媒体 `CrossSiteClient.getExact` 用精确 URI 发送并签同一 raw query，避免 `%` 二次编码导致 401；旧调用不传时上下分为 0。旧 `excludeAdIds` 保持原逻辑。
+- **前端来源**：新闻 `category !== '全部'` 传栏目，信息流 `tag !== '全部'` 传话题；未选/全部不传。`contextTags` 加入 `AdBanner`/`AdCard` 请求参数、effect 依赖及 `resetPageAdDedupe` key，切换栏目/话题会重新取广告并清空同页排除列表。新闻详情是列表弹窗、不另挂广告，不取文章标签；单测与真实 HTTP 均验证。
+- **新用户引导**：新增 `GET /api/identity/interest-options`（公开读）返回与 `/api/advertiser/tags` 同源同序的真实标签聚合（18 个，过滤脏/测试标签）；标签聚合从 `AdvertiserTagsController` 抽到 `InterestTagCatalogService`，广告主接口输出不变。`POST /api/identity/onboarding`（body `{token,tags}`）：无/无效 token 401；tags 必须 1–10 个去重真实标签（400）；仅有账号当前没有任何 `user_interest` 时允许，每个标签权重 1.0，写入现有审计（operator=`onboarding`、reason=`新用户引导标签`）；已有画像 409 不覆盖、重复提交不累加。
+- **共享注册 UI**：修改 `shared/frontend/IdentityLogin.jsx` 的 `IdentityLoginPage` 仅注册成功路径：先展示「选择你感兴趣的话题」Modal，支持多选搜索真实标签（1–10 个）、重试/跳过；提交成功/409 按已完成处理并进入，网络失败可重试或跳过，选项加载失败不阻塞。普通登录不弹；老账号/跳过后不再弹。运行 `node scripts/sync-frontend-shared.mjs` 同步四站副本，重新构建三消费者前端与平台前端。
+- **广告平台档案试算**：`GET /api/admin/users/{uid}/score-preview?contextTag=<可选>`（仅 ADMIN，否则 403）；返回 `{uid,contextTag,scoringMode,candidates}`，每条含 `adId/title/billingType/budget/bidPrice`、`interestRaw/interestNorm/matchedInterests`、`contextRaw/contextNorm/matchedContextTags`、`bidRaw/bidNorm/totalScore`、`interestHit/contextHit/relevant/matchReason`；`scoringMode` 有命中为 RELEVANT、无命中为 EXPLORATION，候选按有效排序展示（相关在前按综合分，其余在后按 id）。试算只读，不写投放日志，不模拟同页去重/频控。
+- **档案页 UI**：`InterestAdmin.jsx` 增加「广告评分试算」面板：可选上下文标签下拉（清空为 0）、原始/归一化分列与加权总分、命中标签明细与排序池标签；EXPLORATION/RELEVANT 明确提示；保留原用户选择、标签权重表与人工校准/审计功能不变。
+
+### 11.3 自动测试、构建与真实验收
+
+- **自动测试（合计 43 例全过，0 failures/errors/skipped）**：ad-platform **38 例**（原 24 + 新 `AdScoreCalculatorTest` 4、`AdServeRankingTest` 5、`AdminScorePreviewTest` 2、`InterestOnboardingTest` 2、`AdServeContextApiTest` 1；并更新 `AdServeFrequencyTest`/`AdvertiserLifecycleTest` 用不同出价保留确定性）。新增测试覆盖归一化公式/CPC-CPM 分开、Jaccard 上下文、同分轮播/同页排除/无命中探索、探索不按高出价、无候选不写日志、档案原始/归一化/总分与权限、引导 1.0/审计/409/401/400、中文 `contextTags` 签名。news 1、feed 2、ecommerce 2 原有测试均通过。
+- **构建**：四个前端 `npm run build` 通过（共享 `IdentityLogin.jsx` 已同步四副本）；四个后端重新 `mvn -DskipTests package` 通过（ecommerce jar 含 40 张 `products/real` 图片）；平台全量 `mvn test` 38 例通过，news/feed/ecommerce 测试通过；`docker compose config --quiet` 通过。Docker Desktop 恢复后 `docker compose up -d` 启动旧容器（未 `down -v`、4 数据卷保留），按 §4.3 注入四站当前 jar 并依次重启；容器内 jar 大小/时间与本地 target 一致，9 容器 Up，四站入口 200，`/shop/products/real/gadget-01.jpg` 与 `/products/real/gadget-01.jpg` 200 image/jpeg。
+- **真实 HTTP**：
+  - 新注册 `rank_verify_20261223191510`（U025）：未引导空兴趣时管理员试算 `EXPLORATION`；新闻两次无上下文返回 ad7、ad12（均为通用推荐，存在轮播）；带中文 `contextTags=手机` 经新闻代理返回 ad1「上下文匹配: 手机」、200 非降级；引导选择手机/数码成功后，再试算 `RELEVANT`（10 个候选、3 个相关），首条 ad1 为 `interestRaw=2, interestNorm=1, contextRaw=0, contextNorm=0, bidRaw=2, bidNorm=0.666667, totalScore=0.733333`；再次引导 409。
+  - 新注册无兴趣 `rank_verify_ctx_20261223111536`（U026）：试算 `EXPLORATION` 且全部候选无命中；新闻无上下文两次依次 ad12、ad14（通用推荐、不按出价固定）；带中文 `contextTags=手机` 经新闻与信息流代理均返回 ad1「上下文匹配: 手机」、200、非降级；混合脏参 `????, ,手机,不存在测试标签` 容错返回上下文 ad1；`GET /identity/interest-options` 与管理员 `/advertiser/tags` 均为 18 个且 JSON 一致。
+- **浏览器（无头 Chrome CDP，1440px，console error 0）**：
+  - 新闻站注册新账号 `ui_verify_20261223111901`（U029）→ 弹出兴趣引导 Modal → 真实选「手机」「数码」→ 保存并进入（interest-options 200、onboarding 200，随后 `/news/api/ads/serve` 与两个版位正常调用）；管理员试算该 UID 为 `RELEVANT`，首条 ad1 兴趣原始 2/归一化 1、总分 0.733333。
+  - 跳过链路：新账号 `ui_verify_skip_20261223111953`（U031）注册 → 点「跳过」进入新闻站（无兴趣记录）；管理员试算 `EXPLORATION` 且全部不相关。
+  - 平台 admin 登录 → 兴趣档案页「广告评分试算」显示 10 条候选和原始/归一化/总分列与命中/探索提示，无 JS 异常；截图 `design-proposals/final/stage4d-new-user-onboarding.png`、`stage4d-admin-score-preview.png`。
+
+### 11.4 本地残留与边界
+
+- **本地新增残留（勿清库/勿当 bug）**：新消费者 U025–U031 共 7 个（`rank_verify_*` U025/U026、`ui_verify_*` U027/U028/U029、`ui_verify_skip_*` U030/U031；其中 U027/U030 是浏览器自动化中途超时留下的未引导账号）。U025/U028/U029 各有 `手机`/`数码` 权重 1.0（`source=MANUAL`、审计 operator=`onboarding`、reason=`新用户引导标签`），其余无兴趣；当前平台库计数：ad 17、ad_request_log 466、impression 1394、click 34、settlement 35、user_interest 63、interest_audit 15；真实标签目录仍 18 个（数码 11 / 手机 10 / 拍照 7 使用人数，接口自动反映）。无新表/列/迁移、无清理旧数据；4A/4B/4C 残留保持原样。临时 Chrome/CDP 脚本与 profile 已清理；未提交的本地测试痕迹仅保留本页记录。
+- **边界**：无兴趣且无上下文命中时全部候选公平轮播（不按出价）；有相关命中时无命中候选不参与竞争，只有相关候选也被排除/频控后才回退到剩余候选探索。CPC/CPM 分开归一化只是简化相对因子，不是真实 eCPM；质量分/CTR/CVR/预算 pacing 未做；新闻详情不展示广告（无文章标签上下文）；普通登录与老账号不弹新引导；线上部署仍未收到成功验证回贴，本轮无上线库结构变化。

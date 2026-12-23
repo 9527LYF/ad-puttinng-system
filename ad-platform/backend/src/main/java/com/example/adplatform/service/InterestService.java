@@ -80,4 +80,19 @@ public class InterestService {
     public List<InterestAudit> audits(String platformUid) {
         return auditRepository.findByPlatformUidOrderByCreatedAtDesc(platformUid);
     }
+
+    /**
+     * 新用户引导：仅允许没有任何 user_interest 记录的账号初始化兴趣，避免覆盖人工校准/浏览权重。
+     * 每个选中标签权重 1.0（与一次浏览信号同量级），写入现有审计机制。
+     */
+    @Transactional
+    public boolean onboard(String platformUid, List<String> tags) {
+        if (tags == null || tags.isEmpty()) return false;
+        if (platformUid == null || platformUid.isBlank()) return false;
+        if (!repository.findAllByPlatformUid(platformUid).isEmpty()) return false;
+        for (String tag : tags) {
+            setWeight(platformUid, tag, 1.0, "onboarding", "新用户引导标签");
+        }
+        return true;
+    }
 }

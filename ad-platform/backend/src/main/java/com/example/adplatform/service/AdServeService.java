@@ -1,6 +1,7 @@
 package com.example.adplatform.service;
 
 import com.example.adplatform.dto.AdResponse;
+import com.example.adplatform.dto.AdScoreBreakdown;
 import com.example.adplatform.entity.Ad;
 import com.example.adplatform.entity.AdRequestLog;
 import com.example.adplatform.entity.UserInterest;
@@ -11,8 +12,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 public class AdServeService {
@@ -34,17 +40,23 @@ public class AdServeService {
 
     @Transactional
     public AdResponse serve(String uid, String slotId) {
-        return serve(uid, slotId, Set.of());
+        return serve(uid, slotId, Set.of(), "");
+    }
+
+    @Transactional
+    public AdResponse serve(String uid, String slotId, Set<Long> excludeAdIds) {
+        return serve(uid, slotId, excludeAdIds, "");
     }
 
     /**
-     * 同页多个广告位时，前端按顺序调用 serve，并把已分配（即将展示）的 adId 通过 excludeAdIds 传入，
-     * 这里在候选排序中跳过这些广告，保证一个页面里不会多个版位重复展示同一张广告；
-     * 候选不足时宁可不展示（返回 null），不再为了填充而重复同一广告。
+     * 排序 v2：0.6*兴趣归一化 + 0.2*上下文归一化 + 0.2*出价归一化。
+     * 同页 excludeAdIds 和频控先过滤；剩余候选里有兴趣/上下文命中的，只按综合分选（同分轮播）；
+     * 没有任何命中时才进入公平探索轮播，不让高出一价者固定占首页。
      */
     @Transactional
-    public AdResponse serve(String uid, String slotId, Set<Long> excludeAdIds) {
+    public AdResponse serve(String uid, String slotId, Set<Long> excludeAdIds, String contextTags) {
         Set<Long> excluded = excludeAdIds == null ? Set.of() : excludeAdIds;
+
         // 4B 频控：统计窗口内同一 uid 已看到每个广告的次数（AdRequestLog 为每次 serve 记录）
         Map<Long, Long> recentAdCounts = new HashMap<>();
         if (freqMaxPerUserAd > 0 && freqWindowMinutes > 0) {
@@ -53,50 +65,54 @@ public class AdServeService {
                 if (log.getAdId() != null) recentAdCounts.merge(log.getAdId(), 1L, Long::sum);
             }
         }
+
         List<UserInterest> interests = interestService.topInterests(uid);
-        Map<String, Double> weightByTag = new HashMap<>();
-        for (UserInterest i : interests) {
-            String tag = i.getTag();
-            // 历史测试遗留的乱码兴趣标签（如 "????"）不参与匹配，避免把乱码测试广告推到正式版位
-            if (tag == null || tag.isBlank() || tag.indexOf('?') >= 0) continue;
-            weightByTag.put(tag, i.getWeight());
-        }
+        // 候选池健康过滤、按 id 升序；出价归一化基线取整池（排除/频控之前），同页多次请求分数稳定
+        List<Ad> pool = AdScoreCalculator.candidatePool(adRepository.findByStatus("APPROVED"));
+        Set<String> contextTagSet = AdScoreCalculator.parseContextTags(contextTags);
+        List<AdScoreBreakdown> scored = AdScoreCalculator.scoreAll(pool, interests, contextTagSet);
 
-        List<Ad> candidates = adRepository.findByStatus("APPROVED").stream()
-            // 基本素材校验 + 固定按 id 排序，避免无排序的兜底选中历史乱码测试广告
-            .filter(ad -> ad.getTitle() != null && !ad.getTitle().isBlank() && ad.getTitle().indexOf('?') < 0)
-            .filter(ad -> ad.getCreativeUrl() != null && !ad.getCreativeUrl().isBlank())
-            .filter(ad -> ad.getTargetTags() != null && !ad.getTargetTags().isBlank() && ad.getTargetTags().indexOf('?') < 0)
-            .sorted(Comparator.comparing(Ad::getId))
-            .toList();
-        Ad best = null;
-        double bestScore = 0;
-        String bestTag = null;
-
-        for (Ad ad : candidates) {
-            if (ad.getBudget() == null || ad.getBudget() <= 0) continue;
+        List<AdScoreBreakdown> eligible = new ArrayList<>();
+        for (AdScoreBreakdown row : scored) {
+            Ad ad = row.getAd();
             if (excluded.contains(ad.getId())) continue;
             if (freqBlocked(ad, recentAdCounts)) continue;
-            double score = score(ad, weightByTag);
-            if (score > bestScore) {
-                bestScore = score;
-                best = ad;
-                bestTag = topMatchedTag(ad, weightByTag);
-            }
+            eligible.add(row);
+        }
+        if (eligible.isEmpty()) return null;
+
+        long servedCount = requestLogRepository.countByUid(uid);
+        long rotationBase = (long) Objects.hashCode(uid) + servedCount;
+
+        List<AdScoreBreakdown> relevant = eligible.stream()
+            .filter(AdScoreBreakdown::isRelevant)
+            .toList();
+        AdScoreBreakdown chosen;
+        if (!relevant.isEmpty()) {
+            // 有命中：仅命中候选按加权总分竞争；同分档内按 uid+历史投放数确定性轮播
+            double bestScore = relevant.stream()
+                .mapToDouble(AdScoreBreakdown::getTotalScore)
+                .max().orElse(0.0);
+            List<AdScoreBreakdown> tied = relevant.stream()
+                .filter(row -> Double.compare(row.getTotalScore(), bestScore) == 0)
+                .sorted(Comparator.comparing((AdScoreBreakdown row) -> row.getAd().getId(),
+                    Comparator.nullsLast(Long::compareTo)))
+                .toList();
+            int start = (int) Math.floorMod(rotationBase, (long) tied.size());
+            chosen = tied.get(start);
+        } else {
+            // 兴趣、上下文都没有命中：忽略综合分/出价，按全部可投候选公平轮播（探索）
+            List<AdScoreBreakdown> explore = eligible.stream()
+                .sorted(Comparator.comparing((AdScoreBreakdown row) -> row.getAd().getId(),
+                    Comparator.nullsLast(Long::compareTo)))
+                .toList();
+            int start = (int) Math.floorMod(rotationBase, (long) explore.size());
+            chosen = explore.get(start);
         }
 
-        if (best == null) {
-            // 无匹配广告或匹配广告均已在本页展示过时，取一条未展示的通用广告；没有则不展示
-            best = candidates.stream()
-                .filter(a -> a.getBudget() != null && a.getBudget() > 0)
-                .filter(a -> !excluded.contains(a.getId()))
-                .filter(a -> !freqBlocked(a, recentAdCounts))
-                .findFirst().orElse(null);
-            if (best == null) return null;
-            bestTag = "通用";
-        }
-
-        AdResponse response = new AdResponse(best.getId(), best.getTitle(), best.getCreativeUrl(), best.getBillingType(), "兴趣标签: " + bestTag);
+        Ad best = chosen.getAd();
+        AdResponse response = new AdResponse(best.getId(), best.getTitle(), best.getCreativeUrl(),
+            best.getBillingType(), chosen.getMatchReason());
         requestLogRepository.save(new AdRequestLog(uid, slotId, best.getId()));
         return response;
     }
@@ -104,24 +120,5 @@ public class AdServeService {
     private boolean freqBlocked(Ad ad, Map<Long, Long> recentAdCounts) {
         return freqMaxPerUserAd > 0 && freqWindowMinutes > 0
             && recentAdCounts.getOrDefault(ad.getId(), 0L) >= freqMaxPerUserAd;
-    }
-
-    private double score(Ad ad, Map<String, Double> weightByTag) {
-        if (ad.getTargetTags() == null || ad.getTargetTags().isBlank()) return 0;
-        double score = 0;
-        for (String tag : ad.getTargetTags().split(",")) {
-            Double w = weightByTag.get(tag.trim());
-            if (w != null) score += w;
-        }
-        return score;
-    }
-
-    private String topMatchedTag(Ad ad, Map<String, Double> weightByTag) {
-        if (ad.getTargetTags() == null) return "通用";
-        return Arrays.stream(ad.getTargetTags().split(","))
-            .map(String::trim)
-            .filter(weightByTag::containsKey)
-            .max(Comparator.comparingDouble(weightByTag::get))
-            .orElse("通用");
     }
 }

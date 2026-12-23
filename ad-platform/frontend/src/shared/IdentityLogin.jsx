@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { Button, Modal, Input, Space, Typography, Card, Form, Spin, App as AntdApp } from 'antd'
+import { Button, Modal, Input, Space, Typography, Card, Form, Spin, Select, App as AntdApp } from 'antd'
 import { UserOutlined, LockOutlined, ArrowRightOutlined, HeartOutlined, CommentOutlined, RetweetOutlined } from '@ant-design/icons'
 import axios from 'axios'
 
@@ -329,11 +329,72 @@ export function IdentityLoginPage({ site = 'ecommerce', onSuccess, merchantEntry
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [form] = Form.useForm()
+  const [onboarding, setOnboarding] = useState(null)
 
   const switchMode = (next) => {
     if (next === mode) return
     setMode(next)
     setError('')
+  }
+
+  const finishRegistration = (pending) => {
+    if (!pending) return
+    message.success('注册成功，已自动登录')
+    setOnboarding(null)
+    onSuccess && onSuccess({ token: pending.token, uid: pending.uid, username: pending.username })
+  }
+
+  const loadOnboardingOptions = (pending) => {
+    axios.get(`${platformApiBase()}/identity/interest-options`)
+      .then(res => {
+        setOnboarding(cur => cur && cur.token === pending.token
+          ? { ...cur, options: Array.isArray(res.data) ? res.data : [], loading: false, optionError: '' }
+          : cur)
+      })
+      .catch(() => {
+        setOnboarding(cur => cur && cur.token === pending.token
+          ? { ...cur, loading: false, optionError: '标签选项加载失败，可点击重新加载或直接跳过进入站点' }
+          : cur)
+      })
+  }
+
+  const skipOnboarding = () => {
+    if (!onboarding || onboarding.submitting) return
+    finishRegistration(onboarding)
+  }
+
+  const submitOnboarding = async () => {
+    const pending = onboarding
+    if (!pending || pending.submitting || pending.loading || !pending.selected.length) return
+    setOnboarding(cur => cur && cur.token === pending.token ? { ...cur, submitting: true, error: '' } : cur)
+    try {
+      const r = await axios.post(`${platformApiBase()}/identity/onboarding`, {
+        token: pending.token,
+        tags: pending.selected,
+      })
+      if (r.data?.ok) {
+        finishRegistration(pending)
+      } else {
+        setOnboarding(cur => cur && cur.token === pending.token
+          ? { ...cur, submitting: false, error: r.data?.error || '保存失败，请重试或跳过' }
+          : cur)
+      }
+    } catch (e) {
+      // 409：账号已有兴趣标签（例如重复提交/并发），按已完成处理进入站点
+      if (e.response?.status === 409) {
+        finishRegistration(pending)
+        return
+      }
+      setOnboarding(cur => cur && cur.token === pending.token
+        ? { ...cur, submitting: false, error: e.response?.data?.error || '保存失败，请重试或跳过' }
+        : cur)
+    }
+  }
+
+  const handleOnboardingSelect = (vals) => {
+    const list = Array.isArray(vals) ? vals : []
+    if (list.length > 10) message.warning('最多选择 10 个兴趣标签')
+    setOnboarding(cur => cur ? { ...cur, selected: list.slice(0, 10), error: '' } : cur)
   }
 
   const submit = async (values) => {
@@ -345,8 +406,14 @@ export function IdentityLoginPage({ site = 'ecommerce', onSuccess, merchantEntry
         password: values.password || '',
       })
       if (r.data?.ok && r.data.token) {
-        message.success(mode === 'login' ? '登录成功，正在进入…' : '注册成功，已自动登录')
-        onSuccess && onSuccess({ token: r.data.token, uid: r.data.uid, username: r.data.username })
+        if (mode === 'register') {
+          const pending = { token: r.data.token, uid: r.data.uid, username: r.data.username }
+          setOnboarding({ ...pending, options: [], selected: [], loading: true, submitting: false, error: '', optionError: '' })
+          loadOnboardingOptions(pending)
+        } else {
+          message.success('登录成功，正在进入…')
+          onSuccess && onSuccess({ token: r.data.token, uid: r.data.uid, username: r.data.username })
+        }
       } else {
         setError(r.data?.error || '操作失败，请稍后重试')
       }
@@ -361,7 +428,15 @@ export function IdentityLoginPage({ site = 'ecommerce', onSuccess, merchantEntry
       ? ['WEIGUANG · 微光', '分享此刻，遇见同频']
       : ['JINGXUAN · CURATED GOODS', '优选好物 / 认真生活']
 
+  const onboardingOptions = (onboarding?.options || [])
+    .filter(o => o && o.tag)
+    .map(o => ({
+      value: o.tag,
+      label: o.userCount != null ? `${o.tag}（${o.userCount} 位用户）` : o.tag,
+    }))
+
   return (
+    <>
     <div className={`idp idp-${site}`}>
       <aside className="idp-visual">
         <IdentityBrand site={site} />
@@ -410,5 +485,59 @@ export function IdentityLoginPage({ site = 'ecommerce', onSuccess, merchantEntry
         <div className="idp-copy">{c.copyright}</div>
       </main>
     </div>
+    <Modal
+      open={!!onboarding}
+      title="选择你感兴趣的话题"
+      okText="保存并进入"
+      cancelText="跳过"
+      onOk={submitOnboarding}
+      onCancel={skipOnboarding}
+      confirmLoading={!!onboarding?.submitting}
+      okButtonProps={{ disabled: !!onboarding?.submitting || !!onboarding?.loading || !(onboarding?.selected?.length) }}
+      cancelButtonProps={{ disabled: !!onboarding?.submitting }}
+      closable={!onboarding?.submitting}
+      keyboard={!onboarding?.submitting}
+      maskClosable={false}
+      width={560}
+    >
+      {onboarding && (
+        <div>
+          <Paragraph type="secondary" style={{ marginTop: 0 }}>
+            选择 1–10 个你关注的话题，之后广告会优先匹配这些兴趣；也可以直接跳过，稍后通过浏览内容积累兴趣。
+          </Paragraph>
+          {onboarding.optionError && (
+            <div className="idp-error" role="alert" style={{ marginBottom: 12 }}>
+              {onboarding.optionError}{' '}
+              <Button type="link" size="small" style={{ padding: 0 }}
+                onClick={() => {
+                  setOnboarding(cur => cur ? { ...cur, loading: true, optionError: '' } : cur)
+                  loadOnboardingOptions(onboarding)
+                }}>重新加载</Button>
+            </div>
+          )}
+          <Select
+            mode="multiple"
+            showSearch
+            allowClear
+            optionFilterProp="label"
+            placeholder="搜索并选择兴趣标签"
+            value={onboarding.selected}
+            onChange={handleOnboardingSelect}
+            options={onboardingOptions}
+            loading={onboarding.loading}
+            maxTagCount="responsive"
+            style={{ width: '100%' }}
+            notFoundContent={onboarding.loading ? '加载中…' : '暂无可选标签，可直接跳过'}
+          />
+          {onboarding.error && (
+            <div className="idp-error" role="alert" style={{ marginTop: 12 }}>{onboarding.error}</div>
+          )}
+          <div style={{ marginTop: 8, fontSize: 12, color: 'rgba(0,0,0,.45)' }}>
+            已选 {onboarding.selected.length}/10；标签来自系统真实兴趣标签库。
+          </div>
+        </div>
+      )}
+    </Modal>
+    </>
   )
 }

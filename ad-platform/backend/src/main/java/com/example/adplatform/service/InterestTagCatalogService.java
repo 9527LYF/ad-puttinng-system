@@ -1,0 +1,58 @@
+package com.example.adplatform.service;
+
+import com.example.adplatform.entity.UserInterest;
+import com.example.adplatform.repository.UserInterestRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 真实兴趣标签目录：聚合 user_interest，过滤历史脏/测试标签，不暴露单个用户。
+ * 供广告主创建广告下拉、新用户引导选项共用，保证两端标签一致。
+ */
+@Service
+public class InterestTagCatalogService {
+    private final UserInterestRepository userInterestRepository;
+
+    public InterestTagCatalogService(UserInterestRepository userInterestRepository) {
+        this.userInterestRepository = userInterestRepository;
+    }
+
+    public List<Map<String, Object>> tagOptions() {
+        Map<String, Set<String>> usersByTag = new HashMap<>();
+        Map<String, Double> weightByTag = new HashMap<>();
+        for (UserInterest interest : userInterestRepository.findAll()) {
+            String raw = interest.getTag();
+            if (raw == null || interest.getPlatformUid() == null) continue;
+            String tag = raw.trim();
+            if (tag.isEmpty() || tag.length() > 20 || tag.indexOf('?') >= 0
+                    || tag.startsWith("stage2-") || tag.startsWith("zzz-")) continue;
+            if (interest.getWeight() == null || interest.getWeight() <= 0) continue;
+            usersByTag.computeIfAbsent(tag, k -> new HashSet<>()).add(interest.getPlatformUid());
+            weightByTag.merge(tag, interest.getWeight(), Double::sum);
+        }
+
+        List<String> sortedTags = new ArrayList<>(usersByTag.keySet());
+        sortedTags.sort((a, b) -> {
+            int byUsers = Integer.compare(usersByTag.get(b).size(), usersByTag.get(a).size());
+            if (byUsers != 0) return byUsers;
+            int byWeight = Double.compare(weightByTag.getOrDefault(b, 0.0), weightByTag.getOrDefault(a, 0.0));
+            if (byWeight != 0) return byWeight;
+            return a.compareTo(b);
+        });
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (String tag : sortedTags) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("tag", tag);
+            row.put("userCount", usersByTag.get(tag).size());
+            rows.add(row);
+        }
+        return rows;
+    }
+}
