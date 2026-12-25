@@ -48,17 +48,57 @@ public class AdService {
      * 本地广告先落库并提交；平台调用放在数据库事务外，失败留待定时任务按 externalId 幂等重试。
      */
     public Ad create(Map<String, Object> body, String merchantToken) {
+        String title = text(body.get("title"));
+        if (title == null || title.length() > 60) throw new IllegalArgumentException("广告标题必填且不超过 60 字");
+        String creativeUrl = text(body.get("creativeUrl"));
+        if (creativeUrl == null || creativeUrl.length() > 2048 || !(creativeUrl.startsWith("/uploads/")
+            || creativeUrl.startsWith("/products/") || creativeUrl.startsWith("http://")
+            || creativeUrl.startsWith("https://") || creativeUrl.startsWith("data:image/"))) {
+            throw new IllegalArgumentException("素材 URL 无效");
+        }
+        String billingType = text(body.get("billingType"));
+        billingType = billingType == null ? "CPC" : billingType.toUpperCase();
+        if (!"CPC".equals(billingType) && !"CPM".equals(billingType)) {
+            throw new IllegalArgumentException("计费方式仅支持 CPC / CPM");
+        }
+        Double budget = parseDouble(body.get("budget"));
+        if (budget == null || !Double.isFinite(budget) || budget < 1 || budget > 1_000_000) {
+            throw new IllegalArgumentException("预算需在 1–1,000,000 之间");
+        }
+        Double bidPrice = parseDouble(body.get("bidPrice"));
+        if (bidPrice == null || !Double.isFinite(bidPrice) || bidPrice < 0.1 || bidPrice > 10_000) {
+            throw new IllegalArgumentException("出价需在 0.1–10,000 之间");
+        }
+        String targetTags = text(body.get("targetTags"));
+        if (targetTags == null || targetTags.length() > 200) {
+            throw new IllegalArgumentException("定向标签必填且不超过 200 字");
+        }
         Ad ad = new Ad();
-        ad.setTitle(String.valueOf(body.getOrDefault("title", "")));
-        ad.setCreativeUrl(String.valueOf(body.getOrDefault("creativeUrl", "")));
-        ad.setBudget(Double.valueOf(String.valueOf(body.getOrDefault("budget", "0"))));
-        ad.setBillingType(String.valueOf(body.getOrDefault("billingType", "CPC")));
-        ad.setBidPrice(Double.valueOf(String.valueOf(body.getOrDefault("bidPrice", "1"))));
-        ad.setTargetTags(String.valueOf(body.getOrDefault("targetTags", "")));
+        ad.setTitle(title);
+        ad.setCreativeUrl(creativeUrl);
+        ad.setBudget(budget);
+        ad.setBillingType(billingType);
+        ad.setBidPrice(bidPrice);
+        ad.setTargetTags(targetTags);
         ad.setStatus("PENDING");
         ad = adRepository.save(ad);
         submitToPlatform(ad, merchantToken);
         return adRepository.findById(ad.getId()).orElse(ad);
+    }
+
+    private static String text(Object value) {
+        if (value == null) return null;
+        String s = String.valueOf(value).trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    private static Double parseDouble(Object value) {
+        if (value == null) return null;
+        try {
+            return Double.parseDouble(String.valueOf(value).trim());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** 定时/手动重试尚未成功登记到平台的本地广告。 */

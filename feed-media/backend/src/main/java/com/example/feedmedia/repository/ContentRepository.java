@@ -2,9 +2,12 @@ package com.example.feedmedia.repository;
 
 import com.example.feedmedia.entity.Content;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 
 public interface ContentRepository extends JpaRepository<Content, Long> {
 
@@ -27,4 +30,8 @@ public interface ContentRepository extends JpaRepository<Content, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Content c set c.comments = :count where c.id = :id")
     int setComments(@Param("id") Long id, @Param("count") int count);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Content c where c.id = :id")
+    Optional<Content> findByIdForUpdate(@Param("id") Long id);
 }

@@ -33,7 +33,7 @@ public class FeedInteractionService {
 
     @Transactional
     public Map<String, Object> toggleLike(Long contentId, String uid) {
-        requireContent(contentId);
+        lockContent(contentId);
         boolean liked;
         if (likeRepository.deleteByContentIdAndUid(contentId, uid) == 0) {
             likeRepository.saveAndFlush(new ContentLike(contentId, uid));
@@ -52,7 +52,7 @@ public class FeedInteractionService {
 
     @Transactional
     public Map<String, Object> toggleShare(Long contentId, String uid) {
-        requireContent(contentId);
+        lockContent(contentId);
         boolean shared;
         if (shareRepository.deleteByContentIdAndUid(contentId, uid) == 0) {
             shareRepository.saveAndFlush(new ContentShare(contentId, uid));
@@ -71,7 +71,7 @@ public class FeedInteractionService {
 
     @Transactional
     public Map<String, Object> addComment(Long contentId, String uid, String username, String body) {
-        requireContent(contentId);
+        lockContent(contentId);
         String text = body == null ? "" : body.trim();
         if (text.isEmpty()) throw new IllegalArgumentException("评论内容不能为空");
         if (text.length() > 500) throw new IllegalArgumentException("评论不能超过 500 字");
@@ -103,6 +103,11 @@ public class FeedInteractionService {
     @Transactional(readOnly = true)
     public boolean shared(Long contentId, String uid) {
         return uid != null && !uid.isBlank() && shareRepository.existsByContentIdAndUid(contentId, uid);
+    }
+
+    private void lockContent(Long contentId) {
+        contentRepository.findByIdForUpdate(contentId)
+            .orElseThrow(() -> new IllegalArgumentException("动态不存在: " + contentId));
     }
 
     private Content requireContent(Long contentId) {

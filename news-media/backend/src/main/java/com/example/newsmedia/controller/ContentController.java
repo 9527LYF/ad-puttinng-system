@@ -71,8 +71,10 @@ public class ContentController {
     }
 
     @GetMapping("/{id}")
-    public Content get(@PathVariable Long id) {
-        return contentRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("内容不存在"));
+    public ResponseEntity<?> get(@PathVariable Long id) {
+        return contentRepository.findById(id)
+            .<ResponseEntity<?>>map(ResponseEntity::ok)
+            .orElseGet(() -> ResponseEntity.status(404).body(Map.of("error", "内容不存在")));
     }
 
     /** 真实阅读：每次打开文章详情按平台身份校验后 views +1，计数持久化在 content.views。 */

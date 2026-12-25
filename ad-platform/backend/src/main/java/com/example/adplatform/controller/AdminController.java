@@ -139,11 +139,29 @@ public class AdminController {
     @PostMapping("/users/{uid}/interests")
     public ResponseEntity<?> setInterest(@RequestHeader(value = "X-Token", required = false) String token,
                                          @PathVariable String uid, @RequestBody Map<String, Object> body) {
-        if (!isAdmin(token)) return ResponseEntity.status(403).body(Map.of("error", "需要管理员权限"));
-        String tag = String.valueOf(body.get("tag"));
-        double weight = Double.parseDouble(String.valueOf(body.get("weight")));
-        String operator = body.get("operator") == null ? null : String.valueOf(body.get("operator"));
-        String reason = body.get("reason") == null ? null : String.valueOf(body.get("reason"));
+        PlatformUser admin = authService.requireRole(token, "ADMIN");
+        if (admin == null) return ResponseEntity.status(403).body(Map.of("error", "需要管理员权限"));
+        Object rawTag = body == null ? null : body.get("tag");
+        String tag = rawTag == null ? "" : String.valueOf(rawTag).trim();
+        if (tag.isEmpty() || tag.length() > 20 || tag.indexOf('?') >= 0) {
+            return ResponseEntity.badRequest().body(Map.of("error", "标签无效（1-20 字）"));
+        }
+        Object rawWeight = body.get("weight");
+        double weight;
+        try {
+            weight = Double.parseDouble(String.valueOf(rawWeight).trim());
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("error", "权重格式无效"));
+        }
+        if (!Double.isFinite(weight) || weight < 0.1 || weight > 10.0) {
+            return ResponseEntity.badRequest().body(Map.of("error", "权重需在 0.1–10 之间"));
+        }
+        String operator = admin.getUsername();
+        Object rawReason = body.get("reason");
+        String reason = rawReason == null ? null : String.valueOf(rawReason).trim();
+        if (reason != null && reason.length() > 200) {
+            return ResponseEntity.badRequest().body(Map.of("error", "理由不超过 200 字"));
+        }
         interestService.setWeight(uid, tag, weight, operator, reason);
         return ResponseEntity.ok(Map.of("ok", true, "uid", uid, "tag", tag, "weight", weight));
     }

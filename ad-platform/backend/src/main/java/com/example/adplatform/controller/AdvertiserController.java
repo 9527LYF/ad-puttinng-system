@@ -39,15 +39,55 @@ public class AdvertiserController {
             Ad existing = adRepository.findByMemberIdAndExternalId(user.getMemberId(), externalId).orElse(null);
             if (existing != null) return ResponseEntity.ok(existing);
         }
+        String title = text(body.get("title"));
+        if (title == null || title.length() > 60) {
+            return ResponseEntity.badRequest().body(Map.of("error", "广告标题必填且不超过 60 字"));
+        }
+        String creativeUrl = text(body.get("creativeUrl"));
+        if (creativeUrl == null || creativeUrl.length() > 2048 || !safeCreativeUrl(creativeUrl)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "素材 URL 无效（支持 /uploads/、/products/、http(s) 或 data:image）"));
+        }
+        String billingType = text(body.get("billingType"));
+        billingType = billingType == null ? "CPC" : billingType.toUpperCase();
+        if (!"CPC".equals(billingType) && !"CPM".equals(billingType)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "计费方式仅支持 CPC / CPM"));
+        }
+        Double budget = parseDouble(body.get("budget"));
+        if (budget == null || !Double.isFinite(budget) || budget < 1 || budget > 1_000_000) {
+            return ResponseEntity.badRequest().body(Map.of("error", "预算需在 1–1,000,000 之间"));
+        }
+        Double bidPrice = parseDouble(body.get("bidPrice"));
+        if (bidPrice == null || !Double.isFinite(bidPrice) || bidPrice < 0.1 || bidPrice > 10_000) {
+            return ResponseEntity.badRequest().body(Map.of("error", "出价需在 0.1–10,000 之间"));
+        }
+        String targetTags = text(body.get("targetTags"));
+        if (targetTags == null || targetTags.length() > 200) {
+            return ResponseEntity.badRequest().body(Map.of("error", "定向标签必填且不超过 200 字"));
+        }
+        String[] parts = targetTags.split(",");
+        if (parts.length == 0) return ResponseEntity.badRequest().body(Map.of("error", "定向标签必填"));
+        StringBuilder normalizedTags = new StringBuilder();
+        for (String part : parts) {
+            String t = part.trim();
+            if (t.isEmpty()) continue;
+            if (t.length() > 20 || t.indexOf('?') >= 0) {
+                return ResponseEntity.badRequest().body(Map.of("error", "单个定向标签需为 1–20 字"));
+            }
+            if (normalizedTags.length() > 0) normalizedTags.append(',');
+            normalizedTags.append(t);
+        }
+        if (normalizedTags.length() == 0) {
+            return ResponseEntity.badRequest().body(Map.of("error", "定向标签必填"));
+        }
         Ad ad = new Ad();
         ad.setMemberId(user.getMemberId());
         ad.setExternalId(externalId);
-        ad.setTitle(String.valueOf(body.getOrDefault("title", "")));
-        ad.setCreativeUrl(String.valueOf(body.getOrDefault("creativeUrl", "")));
-        ad.setBudget(Double.valueOf(String.valueOf(body.getOrDefault("budget", "0"))));
-        ad.setBillingType(String.valueOf(body.getOrDefault("billingType", "CPC")));
-        ad.setBidPrice(Double.valueOf(String.valueOf(body.getOrDefault("bidPrice", "1"))));
-        ad.setTargetTags(String.valueOf(body.getOrDefault("targetTags", "")));
+        ad.setTitle(title);
+        ad.setCreativeUrl(creativeUrl);
+        ad.setBudget(budget);
+        ad.setBillingType(billingType);
+        ad.setBidPrice(bidPrice);
+        ad.setTargetTags(normalizedTags.toString());
         ad.setStatus("PENDING");
         return ResponseEntity.ok(adRepository.save(ad));
     }
@@ -129,5 +169,26 @@ public class AdvertiserController {
 
     private boolean owns(PlatformUser user, Ad ad) {
         return user.getMemberId() != null && user.getMemberId().equals(ad.getMemberId());
+    }
+
+    private static String text(Object value) {
+        if (value == null) return null;
+        String s = String.valueOf(value).trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    private static Double parseDouble(Object value) {
+        if (value == null) return null;
+        try {
+            return Double.parseDouble(String.valueOf(value).trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static boolean safeCreativeUrl(String url) {
+        return url.startsWith("/uploads/") || url.startsWith("/products/")
+            || url.startsWith("http://") || url.startsWith("https://")
+            || url.startsWith("data:image/");
     }
 }

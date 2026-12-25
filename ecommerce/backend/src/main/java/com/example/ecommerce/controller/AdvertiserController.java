@@ -69,7 +69,11 @@ public class AdvertiserController {
                                     @RequestBody Map<String, Object> body) {
         ResponseEntity<?> denied = denyIfNotMerchant(token);
         if (denied != null) return denied;
-        return ResponseEntity.ok(adService.create(body, token));
+        try {
+            return ResponseEntity.ok(adService.create(body, token));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 
     @GetMapping
