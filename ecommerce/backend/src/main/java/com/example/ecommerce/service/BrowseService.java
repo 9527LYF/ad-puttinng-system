@@ -35,12 +35,15 @@ public class BrowseService {
         this.crossSiteClient = crossSiteClient;
     }
 
-    @Transactional
+    private static final int DEFAULT_MAX_SYNC_ATTEMPTS = 10;
+
+    @org.springframework.beans.factory.annotation.Value("${browse.sync.max-attempts:10}")
+    private int maxSyncAttempts;
+
     public BrowseEvent record(String platformUid, Long productId) {
         return record(platformUid, productId, "");
     }
 
-    @Transactional
     public BrowseEvent record(String platformUid, Long productId, String token) {
         Product product = productService.get(productId);
 
@@ -65,9 +68,11 @@ public class BrowseService {
      * requestId 固定为 shop-browse-<eventId>，平台据此幂等去重。成功置 synced=true 后不再被扫到。
      */
     public int retryUnsynced() {
-        List<BrowseEvent> pending = browseEventRepository.findBySyncedFalseOrderByIdAsc();
+        List<BrowseEvent> pending = browseEventRepository.findTop100BySyncedFalseOrderByIdAsc();
         int success = 0;
+        int max = maxSyncAttempts <= 0 ? DEFAULT_MAX_SYNC_ATTEMPTS : maxSyncAttempts;
         for (BrowseEvent event : pending) {
+            if (attemptCount(event) >= max) continue;
             if (retryEvent(event)) success++;
         }
         return success;

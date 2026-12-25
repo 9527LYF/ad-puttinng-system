@@ -17,13 +17,14 @@ import java.util.Map;
 @RequestMapping("/api/products")
 public class ProductController {
     private final ProductService productService;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
 
     @Value("${platform.url}")
     private String platformUrl;
 
-    public ProductController(ProductService productService) {
+    public ProductController(ProductService productService, RestTemplate restTemplate) {
         this.productService = productService;
+        this.restTemplate = restTemplate;
     }
 
     /**
@@ -39,17 +40,16 @@ public class ProductController {
                                   @RequestParam(required = false) String sort,
                                   @RequestParam(required = false) Integer page,
                                   @RequestParam(required = false) Integer size) {
-        List<Product> all = productService.query(q, category, tag, minPrice, maxPrice, sort);
-        if (page == null) return ResponseEntity.ok(all);
+        if (page == null) return ResponseEntity.ok(productService.query(q, category, tag, minPrice, maxPrice, sort));
         int p = Math.max(0, page);
-        int s = (size == null || size < 1) ? 12 : Math.min(size, 100);
-        int from = Math.min(p * s, all.size());
-        int to = Math.min(from + s, all.size());
+        int sz = (size == null || size < 1) ? 12 : Math.min(size, 100);
+        org.springframework.data.domain.Page<Product> resultPage =
+            productService.queryPage(q, category, tag, minPrice, maxPrice, sort, p, sz);
         Map<String, Object> result = new java.util.LinkedHashMap<>();
-        result.put("content", all.subList(from, to));
-        result.put("total", all.size());
+        result.put("content", resultPage.getContent());
+        result.put("total", resultPage.getTotalElements());
         result.put("page", p);
-        result.put("size", s);
+        result.put("size", sz);
         return ResponseEntity.ok(result);
     }
 
@@ -60,8 +60,12 @@ public class ProductController {
     }
 
     @GetMapping("/{id}")
-    public Product get(@PathVariable Long id) {
-        return productService.get(id);
+    public ResponseEntity<?> get(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(productService.get(id));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(404).body(Map.of("error", e.getMessage()));
+        }
     }
 
     // ===== 第三轮：商家商品管理（写接口需要商家登录 token，读取保持公开） =====

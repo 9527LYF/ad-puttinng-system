@@ -24,3 +24,6 @@ uploads/*
 # OS
 .DS_Store
 Thumbs.db
+
+# local secrets
+.env

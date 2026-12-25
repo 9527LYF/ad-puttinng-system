@@ -7,8 +7,14 @@ import com.example.ecommerce.repository.ProductRepository;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import jakarta.persistence.criteria.Predicate;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -159,31 +165,53 @@ public class ProductService {
         }
     }
 
-    /** 统一查询：关键词/分类/标签/价格区间过滤 + 排序，均为可选参数 */
+    /** 统一查询（旧接口：不加 page 时返回全量 List，数据库过滤不再全表加载）。 */
     public List<Product> query(String q, String category, String tag, Double minPrice,
                                Double maxPrice, String sort) {
-        List<Product> all = productRepository.findAll();
+        return productRepository.findAll(productSpec(q, category, tag, minPrice, maxPrice), productSort(sort));
+    }
+
+    /** 4→5：数据库分页过滤，只查询当前页；返回 Page 供接口按原有 {content,total,page,size} 输出。 */
+    public Page<Product> queryPage(String q, String category, String tag, Double minPrice,
+                                   Double maxPrice, String sort, int page, int size) {
+        return productRepository.findAll(productSpec(q, category, tag, minPrice, maxPrice),
+            PageRequest.of(page, size, productSort(sort)));
+    }
+
+    private Specification<Product> productSpec(String q, String category, String tag,
+                                               Double minPrice, Double maxPrice) {
         String needle = q == null ? "" : q.trim().toLowerCase();
         String cat = trimToNull(category);
         String tagNeedle = trimToLower(tag);
-        all = all.stream().filter(p -> {
-            if (needle.isEmpty()) return true;
-            return contains(p.getName(), needle) || contains(p.getTags(), needle)
-                || contains(p.getBrand(), needle) || contains(p.getDescription(), needle);
-        }).filter(p -> cat == null || cat.equals(p.getCategory()))
-          .filter(p -> tagNeedle == null || contains(p.getTags(), tagNeedle))
-          .filter(p -> minPrice == null || (p.getPrice() != null && p.getPrice() >= minPrice))
-          .filter(p -> maxPrice == null || (p.getPrice() != null && p.getPrice() <= maxPrice))
-          .toList();
-
-        Comparator<Product> cmp = switch (sort == null ? "default" : sort) {
-            case "priceAsc" -> Comparator.comparing(Product::getPrice, Comparator.nullsLast(Double::compareTo));
-            case "priceDesc" -> Comparator.comparing(Product::getPrice, Comparator.nullsLast(Comparator.reverseOrder()));
-            case "salesDesc" -> Comparator.comparing(Product::getSales, Comparator.nullsLast(Comparator.reverseOrder()));
-            case "nameAsc" -> Comparator.comparing(Product::getName, Comparator.nullsLast(String::compareTo));
-            default -> Comparator.comparing(Product::getId);
+        return (root, query, cb) -> {
+            List<Predicate> ps = new ArrayList<>();
+            if (!needle.isEmpty()) {
+                String like = "%" + needle + "%";
+                ps.add(cb.or(
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("name"), "")), like),
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("tags"), "")), like),
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("brand"), "")), like),
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("description"), "")), like)
+                ));
+            }
+            if (cat != null) ps.add(cb.equal(root.get("category"), cat));
+            if (tagNeedle != null) {
+                ps.add(cb.like(cb.lower(cb.coalesce(root.<String>get("tags"), "")), "%" + tagNeedle + "%"));
+            }
+            if (minPrice != null) ps.add(cb.greaterThanOrEqualTo(root.get("price"), minPrice));
+            if (maxPrice != null) ps.add(cb.lessThanOrEqualTo(root.get("price"), maxPrice));
+            return cb.and(ps.toArray(new Predicate[0]));
         };
-        return all.stream().sorted(cmp).toList();
+    }
+
+    private Sort productSort(String sort) {
+        return switch (sort == null ? "default" : sort) {
+            case "priceAsc" -> Sort.by(Sort.Direction.ASC, "price");
+            case "priceDesc" -> Sort.by(Sort.Direction.DESC, "price");
+            case "salesDesc" -> Sort.by(Sort.Direction.DESC, "sales");
+            case "nameAsc" -> Sort.by(Sort.Direction.ASC, "name");
+            default -> Sort.by(Sort.Direction.ASC, "id");
+        };
     }
 
     private static boolean contains(String value, String needle) {
@@ -201,9 +229,7 @@ public class ProductService {
     }
 
     public List<String> categories() {
-        return productRepository.findAll().stream()
-            .map(Product::getCategory).filter(c -> c != null && !c.isBlank())
-            .distinct().sorted().toList();
+        return productRepository.findDistinctCategories();
     }
 
     public List<Product> listAll() {

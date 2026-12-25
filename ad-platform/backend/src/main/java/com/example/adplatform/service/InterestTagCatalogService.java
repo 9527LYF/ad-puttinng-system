@@ -29,22 +29,23 @@ public class InterestTagCatalogService {
     }
 
     public List<Map<String, Object>> tagOptions() {
-        Map<String, Set<String>> usersByTag = new HashMap<>();
+        Map<String, Long> userCounts = new HashMap<>();
         Map<String, Double> weightByTag = new HashMap<>();
-        for (UserInterest interest : userInterestRepository.findAll()) {
-            String raw = interest.getTag();
-            if (raw == null || interest.getPlatformUid() == null) continue;
-            String tag = raw.trim();
+        for (Object[] row : userInterestRepository.findTagStats()) {
+            if (row == null || row.length < 3 || row[0] == null || row[1] == null || row[2] == null) continue;
+            String tag = String.valueOf(row[0]).trim();
             if (tag.isEmpty() || tag.length() > 20 || tag.indexOf('?') >= 0
-                    || tag.startsWith("stage2-") || tag.startsWith("zzz-")) continue;
-            if (interest.getWeight() == null || interest.getWeight() <= 0) continue;
-            usersByTag.computeIfAbsent(tag, k -> new HashSet<>()).add(interest.getPlatformUid());
-            weightByTag.merge(tag, interest.getWeight(), Double::sum);
+                || tag.startsWith("stage2-") || tag.startsWith("zzz-")) continue;
+            long users = ((Number) row[1]).longValue();
+            double weight = ((Number) row[2]).doubleValue();
+            if (users <= 0 || weight <= 0) continue;
+            userCounts.merge(tag, users, Long::sum);
+            weightByTag.merge(tag, weight, Double::sum);
         }
 
-        List<String> sortedTags = new ArrayList<>(usersByTag.keySet());
+        List<String> sortedTags = new ArrayList<>(userCounts.keySet());
         sortedTags.sort((a, b) -> {
-            int byUsers = Integer.compare(usersByTag.get(b).size(), usersByTag.get(a).size());
+            int byUsers = Long.compare(userCounts.get(b), userCounts.get(a));
             if (byUsers != 0) return byUsers;
             int byWeight = Double.compare(weightByTag.getOrDefault(b, 0.0), weightByTag.getOrDefault(a, 0.0));
             if (byWeight != 0) return byWeight;
@@ -54,7 +55,7 @@ public class InterestTagCatalogService {
         for (String tag : sortedTags) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("tag", tag);
-            row.put("userCount", usersByTag.get(tag).size());
+            row.put("userCount", userCounts.get(tag).intValue());
             rows.add(row);
         }
         return rows;

@@ -7,6 +7,17 @@ import com.example.feedmedia.repository.ContentRepository;
 import com.example.feedmedia.service.FeedInteractionService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import jakarta.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -19,12 +30,18 @@ public class ContentController {
     private final ContentRepository contentRepository;
     private final PlatformIdentity platformIdentity;
     private final FeedInteractionService interactionService;
+    private final com.example.feedmedia.repository.ContentLikeRepository likeRepository;
+    private final com.example.feedmedia.repository.ContentShareRepository shareRepository;
 
     public ContentController(ContentRepository contentRepository, PlatformIdentity platformIdentity,
-                             FeedInteractionService interactionService) {
+                             FeedInteractionService interactionService,
+                             com.example.feedmedia.repository.ContentLikeRepository likeRepository,
+                             com.example.feedmedia.repository.ContentShareRepository shareRepository) {
         this.contentRepository = contentRepository;
         this.platformIdentity = platformIdentity;
         this.interactionService = interactionService;
+        this.likeRepository = likeRepository;
+        this.shareRepository = shareRepository;
     }
 
     /**
@@ -38,52 +55,68 @@ public class ContentController {
                                   @RequestParam(required = false) Integer size,
                                   @RequestParam(required = false) String token,
                                   @RequestHeader(value = "X-Token", required = false) String headerToken) {
-        List<Content> all = contentRepository.findAll();
-        if (q != null && !q.isBlank()) {
-            String needle = q.trim().toLowerCase();
-            all = all.stream().filter(c ->
-                contains(c.getTitle(), needle) || contains(c.getSummary(), needle)
-                    || contains(c.getAuthor(), needle) || contains(c.getTags(), needle)
-            ).toList();
-        }
-        if (tag != null && !tag.isBlank() && !"全部".equals(tag)) {
-            String needle = tag.trim().toLowerCase();
-            all = all.stream().filter(c -> contains(c.getTags(), needle)).toList();
-        }
-        all = all.stream().sorted(Comparator.comparing(Content::getPublishedAt,
-            Comparator.nullsLast(Comparator.reverseOrder()))).toList();
-
-        String uid = resolveUid(headerToken != null && !headerToken.isBlank() ? headerToken : token);
+        Specification<Content> spec = spec(q, tag);
+        Sort sort = Sort.by(Sort.Direction.DESC, "publishedAt");
         List<Content> visible;
+        long total;
+        int p = page == null ? 0 : Math.max(0, page);
+        int s = (size == null || size < 1) ? 5 : Math.min(size, 50);
         if (page == null) {
-            visible = all;
+            visible = contentRepository.findAll(spec, sort);
+            total = visible.size();
         } else {
-            int p = Math.max(0, page);
-            int s = (size == null || size < 1) ? 5 : Math.min(size, 50);
-            int from = Math.min(p * s, all.size());
-            int to = Math.min(from + s, all.size());
-            visible = all.subList(from, to);
+            Page<Content> resultPage = contentRepository.findAll(spec, PageRequest.of(p, s, sort));
+            visible = resultPage.getContent();
+            total = resultPage.getTotalElements();
+        }
+        String uid = resolveUid(headerToken != null && !headerToken.isBlank() ? headerToken : token);
+        List<Long> ids = visible.stream().map(Content::getId).toList();
+        Set<Long> likedIds = Collections.emptySet();
+        Set<Long> sharedIds = Collections.emptySet();
+        if (uid != null && !ids.isEmpty()) {
+            likedIds = likeRepository.findByContentIdInAndUid(ids, uid).stream()
+                .map(com.example.feedmedia.entity.ContentLike::getContentId).collect(Collectors.toSet());
+            sharedIds = shareRepository.findByContentIdInAndUid(ids, uid).stream()
+                .map(com.example.feedmedia.entity.ContentShare::getContentId).collect(Collectors.toSet());
         }
         for (Content c : visible) {
-            c.setLikedByMe(uid != null && interactionService.liked(c.getId(), uid));
-            c.setSharedByMe(uid != null && interactionService.shared(c.getId(), uid));
+            c.setLikedByMe(uid != null && likedIds.contains(c.getId()));
+            c.setSharedByMe(uid != null && sharedIds.contains(c.getId()));
         }
         if (page == null) return ResponseEntity.ok(visible);
-        int p = Math.max(0, page);
-        int s = (size == null || size < 1) ? 5 : Math.min(size, 50);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("content", visible);
-        result.put("total", all.size());
+        result.put("total", total);
         result.put("page", p);
         result.put("size", s);
         return ResponseEntity.ok(result);
     }
 
+    private Specification<Content> spec(String q, String tag) {
+        String needle = q == null || q.isBlank() ? null : q.trim().toLowerCase();
+        String tagNeedle = tag == null || tag.isBlank() || "全部".equals(tag) ? null : tag.trim().toLowerCase();
+        return (root, query, cb) -> {
+            java.util.List<Predicate> ps = new ArrayList<>();
+            if (needle != null) {
+                String like = "%" + needle + "%";
+                ps.add(cb.or(
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("title"), "")), like),
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("summary"), "")), like),
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("author"), "")), like),
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("tags"), "")), like)
+                ));
+            }
+            if (tagNeedle != null) {
+                ps.add(cb.like(cb.lower(cb.coalesce(root.<String>get("tags"), "")), "%" + tagNeedle + "%"));
+            }
+            return cb.and(ps.toArray(new Predicate[0]));
+        };
+    }
+
     @GetMapping("/tags")
     public List<String> tags() {
-        return contentRepository.findAll().stream()
-            .filter(c -> c.getTags() != null && !c.getTags().isBlank())
-            .flatMap(c -> java.util.Arrays.stream(c.getTags().split(",")))
+        return contentRepository.findAllTagRows().stream()
+            .flatMap(tags -> java.util.Arrays.stream(tags.split(",")))
             .map(String::trim).filter(s -> !s.isEmpty()).distinct().sorted().toList();
     }
 

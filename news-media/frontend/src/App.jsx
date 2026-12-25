@@ -12,14 +12,15 @@ import { ErrorState } from './shared'
 let pageAdChain = Promise.resolve()
 let pageUsedAdIds = []
 let lastAdViewKey = null
-function resetPageAdDedupe(viewKey) {
+function ensurePageAdView(viewKey) {
   if (viewKey === lastAdViewKey) return
   lastAdViewKey = viewKey
   pageAdChain = Promise.resolve()
   pageUsedAdIds = []
 }
 function serveSlotAd(params) {
-  const { token, ...query } = params
+  const { token, viewKey, ...query } = params
+  ensurePageAdView(viewKey || '')
   const run = () => {
     const excludeAdIds = pageUsedAdIds.length ? pageUsedAdIds.join(',') : undefined
     return axios.get('api/ads/serve', {
@@ -64,7 +65,7 @@ const fmtTime = (v) => {
 }
 
 /** 广告位：明确「广告」标识、素材加载兜底、曝光/点击上报失败可提示 */
-function AdBanner({ uid, token, slot, contextTags = '', variant = 'banner' }) {
+function AdBanner({ uid, token, slot, contextTags = '', variant = 'banner', viewKey = '' }) {
   const [ad, setAd] = useState(null)
   const [imgBroken, setImgBroken] = useState(false)
   const [reported, setReported] = useState(false)
@@ -78,7 +79,7 @@ function AdBanner({ uid, token, slot, contextTags = '', variant = 'banner' }) {
     setReported(false)
     impressionReqRef.current = ''
     clickReqRef.current = ''
-    serveSlotAd({ uid, token, slotId, contextTags: contextTags || undefined }).then(r => {
+    serveSlotAd({ uid, token, slotId, contextTags: contextTags || undefined, viewKey }).then(r => {
       const a = r.data.ad
       setAd(a && a.adId ? a : null)
       if (a && a.adId) {
@@ -190,7 +191,7 @@ export default function App() {
   const { token, me, checking, acceptSession, logout } = useIdentitySession('news_token')
   const effectiveUid = me ? me.uid : ''
   const contextTags = category && category !== '全部' ? category : ''
-  resetPageAdDedupe(`${me?.uid || ''}|${token || ''}|${contextTags}`)
+  const adViewKey = `${me?.uid || ''}|${token || ''}|${contextTags}`
 
   useEffect(() => {
     axios.get('api/content/categories').then(r => setCategories(['全部', ...(r.data || [])])).catch(() => {})
@@ -266,7 +267,7 @@ export default function App() {
               onClick={() => resetPage(setCategory)(c)}>{c}</button>
           ))}
         </div>
-        {topSlots.map(s => <AdBanner key={s.id} uid={effectiveUid} token={token} slot={s} contextTags={contextTags} />)}
+        {topSlots.map(s => <AdBanner key={s.id} uid={effectiveUid} token={token} viewKey={adViewKey} slot={s} contextTags={contextTags} />)}
 
         <div className="news-page-grid">
           <main className="news-main-column">
@@ -310,7 +311,7 @@ export default function App() {
                 ))}
               </ol>
             </Card>
-            {rightSlots.map(s => <AdBanner key={s.id} uid={effectiveUid} token={token} slot={s} contextTags={contextTags} variant="rail" />)}
+            {rightSlots.map(s => <AdBanner key={s.id} uid={effectiveUid} token={token} viewKey={adViewKey} slot={s} contextTags={contextTags} variant="rail" />)}
             {editorPick && (
               <Card className="news-side-card news-editor-pick" title="编辑推荐" size="small">
                 <div className="news-pick-cover">

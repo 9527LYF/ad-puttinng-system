@@ -8,4 +8,5 @@ import java.util.List;
 public interface BrowseEventRepository extends JpaRepository<BrowseEvent, Long> {
     List<BrowseEvent> findByPlatformUidOrderByCreatedAtDesc(String platformUid);
     List<BrowseEvent> findBySyncedFalseOrderByIdAsc();
+    List<BrowseEvent> findTop100BySyncedFalseOrderByIdAsc();
 }

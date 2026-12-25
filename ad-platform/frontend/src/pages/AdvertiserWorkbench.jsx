@@ -94,8 +94,9 @@ export default function AdvertiserWorkbench() {
     fd.append('file', file)
     setUploading(true)
     setUploadPercent(0)
+    const platformToken = localStorage.getItem('platformToken') || ''
     axios.post(`${ecommerceApiBase()}/ads/upload`, fd, {
-      headers: { 'Content-Type': 'multipart/form-data' },
+      headers: { 'Content-Type': 'multipart/form-data', ...(platformToken ? { 'X-Token': platformToken } : {}) },
       onUploadProgress: e => { if (e.total) setUploadPercent(Math.round(e.loaded * 100 / e.total)) },
     })
       .then(r => {

@@ -13,14 +13,15 @@ import { ErrorState } from './shared'
 let pageAdChain = Promise.resolve()
 let pageUsedAdIds = []
 let lastAdViewKey = null
-function resetPageAdDedupe(viewKey) {
+function ensurePageAdView(viewKey) {
   if (viewKey === lastAdViewKey) return
   lastAdViewKey = viewKey
   pageAdChain = Promise.resolve()
   pageUsedAdIds = []
 }
 function serveSlotAd(params) {
-  const { token, ...query } = params
+  const { token, viewKey, ...query } = params
+  ensurePageAdView(viewKey || '')
   const run = () => {
     const excludeAdIds = pageUsedAdIds.length ? pageUsedAdIds.join(',') : undefined
     return axios.get('api/ads/serve', {
@@ -69,7 +70,7 @@ const timeAgo = (v) => {
 }
 
 /** 原生广告卡：融入信息流但保留「推广」标识、键盘可达、上报失败可提示 */
-function AdCard({ uid, token, slot, contextTags = '', variant = 'inline' }) {
+function AdCard({ uid, token, slot, contextTags = '', variant = 'inline', viewKey = '' }) {
   const [ad, setAd] = useState(null)
   const [imgBroken, setImgBroken] = useState(false)
   const [reported, setReported] = useState(false)
@@ -83,7 +84,7 @@ function AdCard({ uid, token, slot, contextTags = '', variant = 'inline' }) {
     setReported(false)
     impressionReqRef.current = ''
     clickReqRef.current = ''
-    serveSlotAd({ uid, token, slotId, contextTags: contextTags || undefined }).then(r => {
+    serveSlotAd({ uid, token, slotId, contextTags: contextTags || undefined, viewKey }).then(r => {
       const a = r.data.ad
       setAd(a && a.adId ? a : null)
       if (r.data.degraded) message.warning('个性化广告暂不可用，稍后再试')
@@ -295,7 +296,7 @@ export default function App() {
   const { token, me, checking, acceptSession, logout } = useIdentitySession('feed_token')
   const effectiveUid = me ? me.uid : ''
   const contextTags = tag && tag !== '全部' ? tag : ''
-  resetPageAdDedupe(`${me?.uid || ''}|${token || ''}|${q}|${tag}|${page}|${size}|${contextTags}`)
+  const adViewKey = `${me?.uid || ''}|${token || ''}|${q}|${tag}|${page}|${size}|${contextTags}`
 
   useEffect(() => {
     axios.get('api/content/tags').then(r => setTags(['全部', ...(r.data || [])])).catch(() => {})
@@ -367,7 +368,7 @@ export default function App() {
             </div>
             {spotSlots.length > 0 && (
               <div className="feed-spot" aria-label="发现页小广告位">
-                {spotSlots.map(s => <AdCard key={s.id} uid={effectiveUid} token={token} slot={s} contextTags={contextTags} variant="spot" />)}
+                {spotSlots.map(s => <AdCard key={s.id} uid={effectiveUid} token={token} viewKey={adViewKey} slot={s} contextTags={contextTags} variant="spot" />)}
               </div>
             )}
           </div>
@@ -396,7 +397,7 @@ export default function App() {
                   {displayContents.map((item, idx) => (
                     <React.Fragment key={item.id}>
                       <PostCard item={item} token={token} onPatch={patchItem} />
-                      {idx === 0 && inlineSlots.map(s => <AdCard key={s.id} uid={effectiveUid} token={token} slot={s} contextTags={contextTags} />)}
+                      {idx === 0 && inlineSlots.map(s => <AdCard key={s.id} uid={effectiveUid} token={token} viewKey={adViewKey} slot={s} contextTags={contextTags} />)}
                     </React.Fragment>
                   ))}
                 </div>

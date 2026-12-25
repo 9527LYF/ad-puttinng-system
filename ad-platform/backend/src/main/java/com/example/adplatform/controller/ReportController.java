@@ -8,10 +8,17 @@ import com.example.adplatform.repository.ClickRepository;
 import com.example.adplatform.repository.ImpressionRepository;
 import com.example.adplatform.repository.SettlementRepository;
 import com.example.adplatform.service.AuthService;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.*;
 
 @RestController
@@ -38,14 +45,16 @@ public class ReportController {
         PlatformUser user = authService.requireRole(token, "ADVERTISER", "ADMIN");
         if (user == null) return ResponseEntity.status(403).body(Map.of("error", "需要投放商权限"));
 
-        List<Map<String, Object>> rows = new ArrayList<>();
         List<Ad> ads = adRepository.findAll();
         if (user.getMemberId() != null) {
             ads = ads.stream().filter(a -> user.getMemberId().equals(a.getMemberId())).toList();
         }
+        Map<Long, Long> impByAd = toCountMap(impressionRepository.countGroupedByAd());
+        Map<Long, Long> clkByAd = toCountMap(clickRepository.countGroupedByAd());
+        List<Map<String, Object>> rows = new ArrayList<>();
         for (Ad ad : ads) {
-            long imp = impressionRepository.countByAdId(ad.getId());
-            long clk = clickRepository.countByAdId(ad.getId());
+            long imp = impByAd.getOrDefault(ad.getId(), 0L);
+            long clk = clkByAd.getOrDefault(ad.getId(), 0L);
             double ctr = imp == 0 ? 0 : (clk * 100.0 / imp);
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("adId", ad.getId());
@@ -67,70 +76,84 @@ public class ReportController {
                                          @RequestParam(required = false) Integer size) {
         PlatformUser user = authService.requireRole(token, "SLOT_PROVIDER", "ADMIN");
         if (user == null) return ResponseEntity.status(403).body(Map.of("error", "需要广告位提供者权限"));
-        List<Settlement> all = settlementRepository.findAll();
-        // 媒体主只看自己的结算单；管理员看全部
-        if (!"ADMIN".equals(user.getRole()) && user.getMemberId() != null) {
-            final Long mid = user.getMemberId();
-            all = all.stream().filter(s -> mid.equals(s.getMediaMemberId())).toList();
-        }
-        if (q != null && !q.isBlank()) {
-            String needle = q.trim().toLowerCase();
-            all = all.stream().filter(s ->
-                (s.getMediaName() != null && s.getMediaName().toLowerCase().contains(needle)) ||
-                (s.getBillingType() != null && s.getBillingType().toLowerCase().contains(needle))
-            ).toList();
-        }
-        // 不传 page 时返回全量 List，兼容旧前端（只增不减）
-        if (page == null) return ResponseEntity.ok(all);
+        Specification<Settlement> spec = settlementSpec(user, q);
+        Sort sort = Sort.by(Sort.Direction.ASC, "id");
+        if (page == null) return ResponseEntity.ok(settlementRepository.findAll(spec, sort));
         int p = Math.max(0, page);
         int s = (size == null || size < 1) ? 10 : Math.min(size, 100);
-        int from = Math.min(p * s, all.size());
-        int to = Math.min(from + s, all.size());
+        Page<Settlement> resultPage = settlementRepository.findAll(spec, PageRequest.of(p, s, sort));
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("content", all.subList(from, to));
-        result.put("total", all.size());
+        result.put("content", resultPage.getContent());
+        result.put("total", resultPage.getTotalElements());
         result.put("page", p);
         result.put("size", s);
         return ResponseEntity.ok(result);
     }
 
-    /** 新增：报表汇总卡片（只增接口） */
+    private Specification<Settlement> settlementSpec(PlatformUser user, String q) {
+        Long mediaId = !"ADMIN".equals(user.getRole()) ? user.getMemberId() : null;
+        String needle = q == null || q.isBlank() ? null : q.trim().toLowerCase();
+        return (root, query, cb) -> {
+            List<Predicate> ps = new ArrayList<>();
+            if (mediaId != null) ps.add(cb.equal(root.get("mediaMemberId"), mediaId));
+            if (needle != null) {
+                String like = "%" + needle + "%";
+                ps.add(cb.or(
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("mediaName"), "")), like),
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("billingType"), "")), like)
+                ));
+            }
+            return cb.and(ps.toArray(new Predicate[0]));
+        };
+    }
+
     @GetMapping("/summary")
     public ResponseEntity<?> summary(@RequestHeader(value = "X-Token", required = false) String token) {
         PlatformUser user = authService.requireRole(token, "ADVERTISER", "SLOT_PROVIDER", "ADMIN");
         if (user == null) return ResponseEntity.status(403).body(Map.of("error", "需要投放商或媒体主权限"));
 
-        List<Ad> ads = adRepository.findAll();
-        List<Settlement> settlements = settlementRepository.findAll();
+        List<Ad> allAds = adRepository.findAll();
         boolean advertiser = "ADVERTISER".equals(user.getRole());
         boolean provider = "SLOT_PROVIDER".equals(user.getRole());
-        final Long providerId = provider ? user.getMemberId() : null;
-        if (advertiser && user.getMemberId() != null) {
-            final Long mid = user.getMemberId();
-            ads = ads.stream().filter(a -> mid.equals(a.getMemberId())).toList();
-            Set<Long> adIds = ads.stream().map(Ad::getId).collect(java.util.stream.Collectors.toSet());
-            settlements = settlements.stream().filter(s -> adIds.contains(s.getAdId())).toList();
-        } else if (provider && user.getMemberId() != null) {
-            final Long mid = user.getMemberId();
-            settlements = settlements.stream().filter(s -> mid.equals(s.getMediaMemberId())).toList();
-            Set<Long> adIds = settlements.stream().map(Settlement::getAdId).collect(java.util.stream.Collectors.toSet());
-            ads = ads.stream().filter(a -> adIds.contains(a.getId())).toList();
-        }
+        Long providerId = provider ? user.getMemberId() : null;
 
-        long imp = 0, clk = 0;
-        if (providerId != null) {
-            // 媒体主只看本媒体归属的事件（第三轮新增 mediaMemberId），而不是该广告在全网的曝光/点击
-            imp = impressionRepository.findAll().stream()
-                .filter(e -> providerId.equals(e.getMediaMemberId())).count();
-            clk = clickRepository.findAll().stream()
-                .filter(e -> providerId.equals(e.getMediaMemberId())).count();
-        } else {
-            for (Ad ad : ads) {
-                imp += impressionRepository.countByAdId(ad.getId());
-                clk += clickRepository.countByAdId(ad.getId());
+        List<Ad> ads;
+        long imp;
+        long clk;
+        long settlementCount;
+        double spend;
+        if (advertiser && user.getMemberId() != null) {
+            Long mid = user.getMemberId();
+            ads = allAds.stream().filter(a -> mid.equals(a.getMemberId())).toList();
+            Set<Long> adIds = new HashSet<>();
+            ads.forEach(a -> adIds.add(a.getId()));
+            if (adIds.isEmpty()) {
+                imp = 0; clk = 0; settlementCount = 0; spend = 0;
+            } else {
+                imp = impressionRepository.countByAdIdIn(adIds);
+                clk = clickRepository.countByAdIdIn(adIds);
+                settlementCount = settlementRepository.countByAdIdIn(adIds);
+                spend = settlementRepository.sumAmountByAdIdIn(adIds);
             }
+        } else if (provider) {
+            if (providerId == null) {
+                ads = List.of(); imp = 0; clk = 0; settlementCount = 0; spend = 0;
+            } else {
+                List<Long> adIds = settlementRepository.findAdIdsByMediaMemberId(providerId);
+                Set<Long> adIdSet = new HashSet<>(adIds);
+                ads = allAds.stream().filter(a -> adIdSet.contains(a.getId())).toList();
+                imp = impressionRepository.countByMediaMemberId(providerId);
+                clk = clickRepository.countByMediaMemberId(providerId);
+                settlementCount = settlementRepository.countByMediaMemberId(providerId);
+                spend = settlementRepository.sumAmountByMediaMemberId(providerId);
+            }
+        } else {
+            ads = allAds;
+            imp = impressionRepository.count();
+            clk = clickRepository.count();
+            settlementCount = settlementRepository.count();
+            spend = settlementRepository.sumAllAmount();
         }
-        double spend = settlements.stream().mapToDouble(s -> s.getAmount() == null ? 0 : s.getAmount()).sum();
         long activeAds = ads.stream().filter(a -> "APPROVED".equals(a.getStatus())).count();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("impressions", imp);
@@ -138,37 +161,50 @@ public class ReportController {
         out.put("ctr", imp == 0 ? 0 : Math.round((clk * 100.0 / imp) * 100) / 100.0);
         out.put("spend", Math.round(spend * 100) / 100.0);
         out.put("activeAds", activeAds);
-        out.put("settlements", settlements.size());
+        out.put("settlements", settlementCount);
         return ResponseEntity.ok(out);
     }
 
-    /** 新增：按日时间序列（近 days 天，只增接口） */
     @GetMapping("/timeseries")
     public ResponseEntity<?> timeseries(@RequestHeader(value = "X-Token", required = false) String token,
                                         @RequestParam(required = false, defaultValue = "7") Integer days) {
         PlatformUser user = authService.requireRole(token, "ADVERTISER", "SLOT_PROVIDER", "ADMIN");
         if (user == null) return ResponseEntity.status(403).body(Map.of("error", "需要投放商或媒体主权限"));
         int d = (days == null || days < 1) ? 7 : Math.min(days, 90);
-        LocalDate start = LocalDate.now().minusDays(d - 1L);
+        LocalDate startDate = LocalDate.now().minusDays(d - 1L);
+        LocalDateTime start = LocalDateTime.of(startDate, LocalTime.MIN);
 
-        List<Ad> ads = adRepository.findAll();
-        if ("ADVERTISER".equals(user.getRole()) && user.getMemberId() != null) {
-            final Long mid = user.getMemberId();
-            ads = ads.stream().filter(a -> mid.equals(a.getMemberId())).toList();
+        List<Object[]> impRows;
+        List<Object[]> clkRows;
+        if ("SLOT_PROVIDER".equals(user.getRole())) {
+            Long mid = user.getMemberId();
+            if (mid == null) {
+                impRows = List.of(); clkRows = List.of();
+            } else {
+                impRows = impressionRepository.countByDaySinceAndMedia(start, mid);
+                clkRows = clickRepository.countByDaySinceAndMedia(start, mid);
+            }
+        } else if ("ADVERTISER".equals(user.getRole())) {
+            Long mid = user.getMemberId();
+            Set<Long> adIds = new HashSet<>();
+            if (mid != null) {
+                adRepository.findAll().stream().filter(a -> mid.equals(a.getMemberId())).forEach(a -> adIds.add(a.getId()));
+            }
+            if (adIds.isEmpty()) {
+                impRows = List.of(); clkRows = List.of();
+            } else {
+                impRows = impressionRepository.countByDaySinceAndAdIds(start, adIds);
+                clkRows = clickRepository.countByDaySinceAndAdIds(start, adIds);
+            }
+        } else {
+            impRows = impressionRepository.countByDaySince(start);
+            clkRows = clickRepository.countByDaySince(start);
         }
-        Set<Long> adIds = ads.stream().map(Ad::getId).collect(java.util.stream.Collectors.toSet());
-        final Long providerId = "SLOT_PROVIDER".equals(user.getRole()) ? user.getMemberId() : null;
 
         Map<LocalDate, long[]> byDay = new TreeMap<>();
-        for (int i = 0; i < d; i++) byDay.put(start.plusDays(i), new long[]{0, 0});
-        impressionRepository.findAll().stream()
-            .filter(e -> e.getCreatedAt() != null && !e.getCreatedAt().toLocalDate().isBefore(start)
-                && (providerId != null ? providerId.equals(e.getMediaMemberId()) : adIds.contains(e.getAdId())))
-            .forEach(e -> byDay.computeIfAbsent(e.getCreatedAt().toLocalDate(), k -> new long[]{0, 0})[0]++);
-        clickRepository.findAll().stream()
-            .filter(e -> e.getCreatedAt() != null && !e.getCreatedAt().toLocalDate().isBefore(start)
-                && (providerId != null ? providerId.equals(e.getMediaMemberId()) : adIds.contains(e.getAdId())))
-            .forEach(e -> byDay.computeIfAbsent(e.getCreatedAt().toLocalDate(), k -> new long[]{0, 0})[1]++);
+        for (int i = 0; i < d; i++) byDay.put(startDate.plusDays(i), new long[]{0, 0});
+        mergeDayCounts(byDay, impRows, 0);
+        mergeDayCounts(byDay, clkRows, 1);
 
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Map.Entry<LocalDate, long[]> e : byDay.entrySet()) {
@@ -179,5 +215,30 @@ public class ReportController {
             rows.add(row);
         }
         return ResponseEntity.ok(rows);
+    }
+
+    private void mergeDayCounts(Map<LocalDate, long[]> byDay, List<Object[]> rows, int idx) {
+        for (Object[] row : rows) {
+            if (row == null || row.length < 2 || row[0] == null) continue;
+            LocalDate date = toLocalDate(row[0]);
+            long count = row[1] == null ? 0 : ((Number) row[1]).longValue();
+            long[] target = byDay.get(date);
+            if (target != null) target[idx] += count;
+        }
+    }
+
+    private static LocalDate toLocalDate(Object value) {
+        if (value instanceof java.sql.Date d) return d.toLocalDate();
+        if (value instanceof LocalDate d) return d;
+        if (value instanceof LocalDateTime dt) return dt.toLocalDate();
+        return LocalDate.parse(String.valueOf(value).substring(0, 10));
+    }
+
+    private static Map<Long, Long> toCountMap(List<Object[]> rows) {
+        Map<Long, Long> map = new HashMap<>();
+        for (Object[] row : rows) {
+            if (row[0] != null && row[1] != null) map.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+        }
+        return map;
     }
 }

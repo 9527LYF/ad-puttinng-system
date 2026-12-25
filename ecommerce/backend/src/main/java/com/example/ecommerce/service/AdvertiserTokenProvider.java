@@ -20,7 +20,11 @@ import java.util.Map;
 public class AdvertiserTokenProvider {
     private static final Logger log = LoggerFactory.getLogger(AdvertiserTokenProvider.class);
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
+
+    public AdvertiserTokenProvider(RestTemplate restTemplate) {
+        this.restTemplate = restTemplate;
+    }
 
     @Value("${platform.url}")
     private String platformUrl;

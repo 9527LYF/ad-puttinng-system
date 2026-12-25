@@ -9,7 +9,11 @@ import java.util.Map;
 
 @Component
 public class CrossSiteClient {
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
+
+    public CrossSiteClient(RestTemplate restTemplate) {
+        this.restTemplate = restTemplate;
+    }
 
     @Value("${site.api.key}")
     private String apiKey;

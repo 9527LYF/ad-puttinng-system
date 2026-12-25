@@ -17,7 +17,11 @@ import java.util.Map;
 @Component
 public class ProviderAuth {
     private static final Logger log = LoggerFactory.getLogger(ProviderAuth.class);
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
+
+    public ProviderAuth(RestTemplate restTemplate) {
+        this.restTemplate = restTemplate;
+    }
 
     @Value("${platform.url}")
     private String platformUrl;

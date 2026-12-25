@@ -6,6 +6,12 @@ import com.example.newsmedia.repository.ContentRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import jakarta.persistence.criteria.Predicate;
+import java.util.ArrayList;
 
 import java.util.Comparator;
 import java.util.List;
@@ -31,42 +37,49 @@ public class ContentController {
                                   @RequestParam(required = false) String category,
                                   @RequestParam(required = false) Integer page,
                                   @RequestParam(required = false) Integer size) {
-        List<Content> all = contentRepository.findAll();
-        if (q != null && !q.isBlank()) {
-            String needle = q.trim().toLowerCase();
-            all = all.stream().filter(c ->
-                contains(c.getTitle(), needle) || contains(c.getSummary(), needle)
-                    || contains(c.getTags(), needle) || contains(c.getAuthor(), needle)
-            ).toList();
-        }
-        if (category != null && !category.isBlank() && !"全部".equals(category)) {
-            String cat = category.trim();
-            all = all.stream().filter(c -> contains(c.getTags(), cat.toLowerCase())
-                || cat.equals(c.getSource())).toList();
-        }
-        // 默认按发布时间倒序，无发布时间的排最后
-        all = all.stream().sorted(Comparator.comparing(Content::getPublishedAt,
-            java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))).toList();
-
-        if (page == null) return ResponseEntity.ok(all);
+        Specification<Content> spec = spec(q, category);
+        Sort sort = Sort.by(Sort.Direction.DESC, "publishedAt");
+        if (page == null) return ResponseEntity.ok(contentRepository.findAll(spec, sort));
         int p = Math.max(0, page);
         int s = (size == null || size < 1) ? 5 : Math.min(size, 50);
-        int from = Math.min(p * s, all.size());
-        int to = Math.min(from + s, all.size());
+        Page<Content> resultPage = contentRepository.findAll(spec, PageRequest.of(p, s, sort));
         Map<String, Object> result = new java.util.LinkedHashMap<>();
-        result.put("content", all.subList(from, to));
-        result.put("total", all.size());
+        result.put("content", resultPage.getContent());
+        result.put("total", resultPage.getTotalElements());
         result.put("page", p);
         result.put("size", s);
         return ResponseEntity.ok(result);
     }
 
-    /** 分类字典：从文章 tags 中提取，供前端筛选控件 */
+    private Specification<Content> spec(String q, String category) {
+        String needle = q == null || q.isBlank() ? null : q.trim().toLowerCase();
+        String cat = category == null || category.isBlank() || "全部".equals(category) ? null : category.trim();
+        return (root, query, cb) -> {
+            java.util.List<Predicate> ps = new ArrayList<>();
+            if (needle != null) {
+                String like = "%" + needle + "%";
+                ps.add(cb.or(
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("title"), "")), like),
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("summary"), "")), like),
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("tags"), "")), like),
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("author"), "")), like)
+                ));
+            }
+            if (cat != null) {
+                ps.add(cb.or(
+                    cb.like(cb.lower(cb.coalesce(root.<String>get("tags"), "")), "%" + cat.toLowerCase() + "%"),
+                    cb.equal(root.get("source"), cat)
+                ));
+            }
+            return cb.and(ps.toArray(new Predicate[0]));
+        };
+    }
+
+    /** 分类字典：只取 tags 列，避免加载正文与整行实体 */
     @GetMapping("/categories")
     public List<String> categories() {
-        return contentRepository.findAll().stream()
-            .filter(c -> c.getTags() != null && !c.getTags().isBlank())
-            .flatMap(c -> java.util.Arrays.stream(c.getTags().split(",")))
+        return contentRepository.findAllTagRows().stream()
+            .flatMap(tags -> java.util.Arrays.stream(tags.split(",")))
             .map(String::trim).filter(s -> !s.isEmpty()).distinct().sorted().toList();
     }
 

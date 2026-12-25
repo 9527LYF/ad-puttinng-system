@@ -28,15 +28,17 @@ public class AdService {
     private final AdRepository adRepository;
     private final CrossSiteClient crossSiteClient;
     private final AdvertiserTokenProvider tokenProvider;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
 
     @Value("${platform.url}")
     private String platformUrl;
 
-    public AdService(AdRepository adRepository, CrossSiteClient crossSiteClient, AdvertiserTokenProvider tokenProvider) {
+    public AdService(AdRepository adRepository, CrossSiteClient crossSiteClient,
+                     AdvertiserTokenProvider tokenProvider, RestTemplate restTemplate) {
         this.adRepository = adRepository;
         this.crossSiteClient = crossSiteClient;
         this.tokenProvider = tokenProvider;
+        this.restTemplate = restTemplate;
     }
 
     /** 兼容旧调用。 */

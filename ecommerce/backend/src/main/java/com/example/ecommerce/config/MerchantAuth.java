@@ -14,7 +14,11 @@ import java.util.Map;
 /** 电商商家鉴权：平台账号需为 ADVERTISER 且 memberId=1（精选商城）。 */
 @Component
 public class MerchantAuth {
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
+
+    public MerchantAuth(RestTemplate restTemplate) {
+        this.restTemplate = restTemplate;
+    }
 
     @Value("${platform.url}")
     private String platformUrl;
