@@ -463,7 +463,7 @@ export default function App() {
       </div>
       <Header className="site-header shop-header">
         <div className="shop-brand">
-          <span className="shop-brand-mark" aria-hidden="true">精</span>
+          <span className="shop-brand-mark shop-brand-mark-icon" aria-hidden="true"><img src="./favicon.svg" alt="" /></span>
           <span className="shop-brand-copy">
             <span className="shop-brand-name">精选商城</span>
             <span className="shop-brand-sub">FRESH FINDS</span>

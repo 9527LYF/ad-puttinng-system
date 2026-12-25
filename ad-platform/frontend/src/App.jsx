@@ -100,7 +100,7 @@ function Shell({ user, onLogout }) {
           <MenuOutlined />
         </button>
         <div className="c-brand">
-          <div className="c-brand-mark" aria-hidden="true">A</div>
+          <div className="c-brand-mark c-brand-mark-icon" aria-hidden="true"><img src="./favicon.svg" alt="" /></div>
           <div>
             <div className="c-brand-name">广告平台</div>
             <div className="c-brand-sub">CONSOLE</div>
@@ -145,7 +145,7 @@ function Shell({ user, onLogout }) {
         <div className="c-mobilenav">
           <div className="c-mobilenav-head">
             <div className="c-brand">
-              <div className="c-brand-mark" aria-hidden="true">A</div>
+              <div className="c-brand-mark c-brand-mark-icon" aria-hidden="true"><img src="./favicon.svg" alt="" /></div>
               <div>
                 <div className="c-brand-name">广告平台</div>
                 <div className="c-brand-sub">CONSOLE</div>

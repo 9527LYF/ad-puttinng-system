@@ -8,7 +8,7 @@ const { Paragraph, Text } = Typography
 function BrandLockup({ light = false }) {
   return (
     <div className={`c-brand${light ? ' is-light' : ''}`}>
-      <div className="c-brand-mark" aria-hidden="true">A</div>
+      <div className="c-brand-mark c-brand-mark-icon" aria-hidden="true"><img src="./favicon.svg" alt="" /></div>
       <div>
         <div className="c-brand-name">广告平台</div>
         <div className="c-brand-sub">CONSOLE</div>

@@ -31,7 +31,7 @@ export default function MerchantLogin({ onSuccess, onConsumer }) {
     <div className="idp idp-ecommerce merchant-login">
       <aside className="idp-visual">
         <div className="idp-brand">
-          <span className="idp-brand-seal" aria-hidden="true">精</span>
+          <span className="idp-brand-seal idp-brand-seal-icon" aria-hidden="true"><img src="./favicon.svg" alt="" /></span>
           <div>
             <div className="idp-brand-name">精选商城</div>
             <div className="idp-brand-sub">MERCHANT CONSOLE</div>
@@ -49,7 +49,7 @@ export default function MerchantLogin({ onSuccess, onConsumer }) {
         <div className="idp-card">
           <div className="idp-mobile-brand">
             <div className="idp-brand">
-              <span className="idp-brand-seal" aria-hidden="true">精</span>
+              <span className="idp-brand-seal idp-brand-seal-icon" aria-hidden="true"><img src="./favicon.svg" alt="" /></span>
               <div>
                 <div className="idp-brand-name">精选商城</div>
                 <div className="idp-brand-sub">MERCHANT CONSOLE</div>

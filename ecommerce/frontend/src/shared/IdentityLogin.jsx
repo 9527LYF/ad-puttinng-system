@@ -228,7 +228,9 @@ function IdentityBrand({ site }) {
   const c = IDP_COPY[site] || IDP_COPY.ecommerce
   return (
     <div className="idp-brand">
-      <span className="idp-brand-seal" aria-hidden="true">{c.seal}</span>
+      <span className="idp-brand-seal idp-brand-seal-icon" aria-hidden="true">
+        <img src="./favicon.svg" alt="" />
+      </span>
       <div>
         <div className="idp-brand-name">{c.brand}</div>
         <div className="idp-brand-sub">{c.brandSub}</div>

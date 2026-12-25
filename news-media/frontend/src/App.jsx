@@ -244,7 +244,7 @@ export default function App() {
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Header className="site-header">
-        <span className="logo">新闻头条</span>
+        <span className="logo"><img className="logo-icon" src="./favicon.svg" alt="" />新闻头条</span>
         <span className="spacer" />
         <div className="site-user">
           <span className="site-user-dot" aria-hidden="true" />

@@ -47,6 +47,9 @@ body {
   border-bottom: 1px solid var(--line);
 }
 .site-header .logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-serif);
   font-size: 21px;
   font-weight: 700;
@@ -123,6 +126,9 @@ body[data-site="news"] {
 }
 body[data-site="news"] .site-content { max-width: 880px; }
 body[data-site="news"] .site-header .logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-serif);
   font-weight: 700;
   letter-spacing: .12em;
@@ -194,3 +200,11 @@ body[data-site="platform"] .ant-table-thead > tr > th { background: var(--bg) !i
   .site-content { margin: 14px auto; padding: 0 8px; }
   .chart-axis { font-size: 10px; }
 }
+
+/* 站点图标：页头 logo / 登录页品牌标识统一使用各站 favicon.svg */
+.site-header .logo-icon { width: 26px; height: 26px; flex: none; border-radius: 6px; object-fit: contain; }
+.idp-brand-seal.idp-brand-seal-icon {
+  padding: 0 !important; overflow: hidden; background: transparent !important;
+  box-shadow: none !important; border-radius: 10px !important;
+}
+.idp-brand-seal.idp-brand-seal-icon img { width: 100%; height: 100%; display: block; object-fit: contain; }
