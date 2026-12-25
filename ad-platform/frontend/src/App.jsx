@@ -218,9 +218,15 @@ export default function App() {
   }
   // 只清本站 key，不误伤其他子站点的消费者登录态
   const logout = () => {
-    api.post('/auth/logout').catch(() => {})
+    const token = localStorage.getItem('platformToken')
+    // 退出请求显式带当前 token，避免清 localStorage 后拦截器取不到 token
+    if (token) {
+      api.post('/auth/logout', {}, { headers: { 'X-Token': token } }).catch(() => {})
+    }
     ['platformToken', 'platformRole', 'platformUsername'].forEach(k => localStorage.removeItem(k))
     setUser(null)
+    // 强制回到平台登录页，确保按钮立即生效
+    window.location.hash = '#/login'
   }
 
   return (
