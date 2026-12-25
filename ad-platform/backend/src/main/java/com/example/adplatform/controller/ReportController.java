@@ -77,7 +77,8 @@ public class ReportController {
         PlatformUser user = authService.requireRole(token, "SLOT_PROVIDER", "ADMIN");
         if (user == null) return ResponseEntity.status(403).body(Map.of("error", "需要广告位提供者权限"));
         Specification<Settlement> spec = settlementSpec(user, q);
-        Sort sort = Sort.by(Sort.Direction.ASC, "id");
+        // 明细按最新在前：ID 倒序（新结算单排在最上面）
+        Sort sort = Sort.by(Sort.Direction.DESC, "id");
         if (page == null) return ResponseEntity.ok(settlementRepository.findAll(spec, sort));
         int p = Math.max(0, page);
         int s = (size == null || size < 1) ? 10 : Math.min(size, 100);
