@@ -15,7 +15,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/advertiser")
-@CrossOrigin(origins = "*")
 public class AdvertiserController {
     private final AdRepository adRepository;
     private final AuthService authService;
@@ -31,8 +30,18 @@ public class AdvertiserController {
         PlatformUser user = authService.requireRole(token, "ADVERTISER", "ADMIN");
         if (user == null) return ResponseEntity.status(403).body(Map.of("error", "需要投放商权限"));
 
+        String externalId = body.get("externalId") == null || String.valueOf(body.get("externalId")).isBlank()
+            ? null : String.valueOf(body.get("externalId")).trim();
+        if (externalId != null && externalId.length() > 128) {
+            return ResponseEntity.badRequest().body(Map.of("error", "externalId 过长"));
+        }
+        if (externalId != null && user.getMemberId() != null) {
+            Ad existing = adRepository.findByMemberIdAndExternalId(user.getMemberId(), externalId).orElse(null);
+            if (existing != null) return ResponseEntity.ok(existing);
+        }
         Ad ad = new Ad();
         ad.setMemberId(user.getMemberId());
+        ad.setExternalId(externalId);
         ad.setTitle(String.valueOf(body.getOrDefault("title", "")));
         ad.setCreativeUrl(String.valueOf(body.getOrDefault("creativeUrl", "")));
         ad.setBudget(Double.valueOf(String.valueOf(body.getOrDefault("budget", "0"))));

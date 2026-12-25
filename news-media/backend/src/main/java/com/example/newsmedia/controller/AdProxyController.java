@@ -14,7 +14,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/ads")
-@CrossOrigin(origins = "*")
 public class AdProxyController {
     private static final Logger log = LoggerFactory.getLogger(AdProxyController.class);
     private final CrossSiteClient crossSiteClient;
@@ -31,6 +30,7 @@ public class AdProxyController {
     @GetMapping("/serve")
     public ResponseEntity<?> serve(@RequestParam(defaultValue = "U001") String uid,
                                    @RequestParam(defaultValue = "") String token,
+                                   @RequestHeader(value = "X-Token", required = false) String headerToken,
                                    @RequestParam(defaultValue = "") String slotId,
                                    @RequestParam(defaultValue = "") String excludeAdIds,
                                    @RequestParam(defaultValue = "") String contextTags) {
@@ -46,9 +46,6 @@ public class AdProxyController {
         String url = platformUrl + "/api/ads/serve?uid="
             + java.net.URLEncoder.encode(uid, java.nio.charset.StandardCharsets.UTF_8)
             + "&slotId=" + java.net.URLEncoder.encode(effectiveSlotId, java.nio.charset.StandardCharsets.UTF_8);
-        if (token != null && !token.isBlank()) {
-            url += "&token=" + java.net.URLEncoder.encode(token, java.nio.charset.StandardCharsets.UTF_8);
-        }
         if (excludeAdIds != null && !excludeAdIds.isBlank()) {
             // 仅允许数字/逗号并原样拼进 query：预先 URLEncoder 会把逗号编成 %2C，
             // RestTemplate 再编码一次导致签名（按规范化 query 计算）与平台实际收到的不一致 401
@@ -60,7 +57,10 @@ public class AdProxyController {
             url += "&contextTags=" + java.net.URLEncoder.encode(contextTags, java.nio.charset.StandardCharsets.UTF_8);
         }
         try {
-            ResponseEntity<Map> resp = crossSiteClient.getExact(url, Map.class);
+            String userToken = headerToken != null && !headerToken.isBlank() ? headerToken : token;
+            Map<String, String> headers = (userToken == null || userToken.isBlank())
+                ? Map.of() : Map.of("X-Token", userToken);
+            ResponseEntity<Map> resp = crossSiteClient.getExactWithHeaders(url, headers, Map.class);
             return ResponseEntity.ok(resp.getBody());
         } catch (Exception e) {
             log.warn("广告分发代理调用平台失败(uid={}): {}", uid, e.getMessage());

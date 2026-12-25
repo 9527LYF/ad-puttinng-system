@@ -64,6 +64,10 @@ services:
       DB_URL: jdbc:postgresql://ecommerce-db:5432/ecommerce
       PLATFORM_URL: http://ad-platform:8082
       LOG_DIR: /app/logs
+      SITE_API_KEY: ${ECOMMERCE_API_KEY:?set ECOMMERCE_API_KEY in .env}
+      SITE_API_SECRET: ${ECOMMERCE_API_SECRET:?set ECOMMERCE_API_SECRET in .env}
+      ECOMMERCE_SERVICE_USERNAME: ${ECOMMERCE_SERVICE_USERNAME:?set ECOMMERCE_SERVICE_USERNAME in .env}
+      ECOMMERCE_SERVICE_PASSWORD: ${ECOMMERCE_SERVICE_PASSWORD:?set ECOMMERCE_SERVICE_PASSWORD in .env}
     volumes:
       - ./logs/ecommerce:/app/logs
     ports:
@@ -77,6 +81,16 @@ services:
     environment:
       DB_URL: jdbc:postgresql://platform-db:5432/adplatform
       LOG_DIR: /app/logs
+      SITE_API_KEY: ${PLATFORM_API_KEY:?set PLATFORM_API_KEY in .env}
+      SITE_API_SECRET: ${PLATFORM_API_SECRET:?set PLATFORM_API_SECRET in .env}
+      ECOMMERCE_API_KEY: ${ECOMMERCE_API_KEY:?set ECOMMERCE_API_KEY in .env}
+      ECOMMERCE_API_SECRET: ${ECOMMERCE_API_SECRET:?set ECOMMERCE_API_SECRET in .env}
+      NEWS_API_KEY: ${NEWS_API_KEY:?set NEWS_API_KEY in .env}
+      NEWS_API_SECRET: ${NEWS_API_SECRET:?set NEWS_API_SECRET in .env}
+      FEED_API_KEY: ${FEED_API_KEY:?set FEED_API_KEY in .env}
+      FEED_API_SECRET: ${FEED_API_SECRET:?set FEED_API_SECRET in .env}
+      ECOMMERCE_SERVICE_USERNAME: ${ECOMMERCE_SERVICE_USERNAME:?set ECOMMERCE_SERVICE_USERNAME in .env}
+      ECOMMERCE_SERVICE_PASSWORD: ${ECOMMERCE_SERVICE_PASSWORD:?set ECOMMERCE_SERVICE_PASSWORD in .env}
     volumes:
       - ./logs/ad-platform:/app/logs
     ports:
@@ -91,6 +105,8 @@ services:
       DB_URL: jdbc:postgresql://news-db:5432/newsmedia
       PLATFORM_URL: http://ad-platform:8082
       LOG_DIR: /app/logs
+      SITE_API_KEY: ${NEWS_API_KEY:?set NEWS_API_KEY in .env}
+      SITE_API_SECRET: ${NEWS_API_SECRET:?set NEWS_API_SECRET in .env}
     volumes:
       - ./logs/news-media:/app/logs
     ports:
@@ -105,6 +121,8 @@ services:
       DB_URL: jdbc:postgresql://feed-db:5432/feedmedia
       PLATFORM_URL: http://ad-platform:8082
       LOG_DIR: /app/logs
+      SITE_API_KEY: ${FEED_API_KEY:?set FEED_API_KEY in .env}
+      SITE_API_SECRET: ${FEED_API_SECRET:?set FEED_API_SECRET in .env}
     volumes:
       - ./logs/feed-media:/app/logs
     ports:

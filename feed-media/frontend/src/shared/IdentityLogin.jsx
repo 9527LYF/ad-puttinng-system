@@ -34,7 +34,7 @@ export default function IdentityLogin({ storageKey, onTokenChange, onIdentity })
   // 挂载时用已有 token 恢复登录态（刷新页面后仍知道当前账号）
   useEffect(() => {
     if (token) {
-      axios.get(`${platformApiBase()}/identity/me`, { params: { token } })
+      axios.get(`${platformApiBase()}/identity/me`, { headers: { 'X-Token': token } })
         .then(r => { if (r.data.ok) { setMe(r.data); onIdentity && onIdentity(r.data) } })
         .catch(() => {})
     }
@@ -62,6 +62,7 @@ export default function IdentityLogin({ storageKey, onTokenChange, onIdentity })
   }
 
   const logout = () => {
+    axios.post(`${platformApiBase()}/identity/logout`, { token }, { headers: { 'X-Token': token } }).catch(() => {})
     localStorage.removeItem(storageKey)
     setMe(null)
     message.success('已退出登录')
@@ -130,7 +131,7 @@ export function useIdentitySession(storageKey) {
     if (verifiedTokenRef.current === token) { setChecking(false); return undefined }
     let alive = true
     setChecking(true)
-    axios.get(`${platformApiBase()}/identity/me`, { params: { token } })
+    axios.get(`${platformApiBase()}/identity/me`, { headers: { 'X-Token': token } })
       .then(r => {
         if (!alive) return
         if (r.data?.ok) {
@@ -165,6 +166,11 @@ export function useIdentitySession(storageKey) {
   }, [storageKey])
 
   const logout = useCallback(() => {
+    const currentToken = getToken(storageKey)
+    if (currentToken) {
+      axios.post(`${platformApiBase()}/identity/logout`, { token: currentToken },
+        { headers: { 'X-Token': currentToken } }).catch(() => {})
+    }
     localStorage.removeItem(storageKey)
     verifiedTokenRef.current = ''
     setToken('')

@@ -15,7 +15,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/products")
-@CrossOrigin(origins = "*")
 public class ProductController {
     private final ProductService productService;
     private final RestTemplate restTemplate = new RestTemplate();

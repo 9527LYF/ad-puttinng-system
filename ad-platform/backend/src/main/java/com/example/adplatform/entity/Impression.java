@@ -4,7 +4,10 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "impression", uniqueConstraints = @UniqueConstraint(columnNames = "request_id"))
+@Table(name = "impression", uniqueConstraints = {
+    @UniqueConstraint(columnNames = "request_id"),
+    @UniqueConstraint(name = "uk_impression_serve_id", columnNames = "serve_id")
+})
 public class Impression {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -16,6 +19,8 @@ public class Impression {
     private Long mediaMemberId;
     @Column(name = "request_id")
     private String requestId;
+    @Column(name = "serve_id")
+    private String serveId;
     private LocalDateTime createdAt = LocalDateTime.now();
 
     public Impression() {}
@@ -32,6 +37,8 @@ public class Impression {
     public void setMediaMemberId(Long mediaMemberId) { this.mediaMemberId = mediaMemberId; }
     public String getRequestId() { return requestId; }
     public void setRequestId(String requestId) { this.requestId = requestId; }
+    public String getServeId() { return serveId; }
+    public void setServeId(String serveId) { this.serveId = serveId; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

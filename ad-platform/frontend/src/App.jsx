@@ -218,6 +218,7 @@ export default function App() {
   }
   // 只清本站 key，不误伤其他子站点的消费者登录态
   const logout = () => {
+    api.post('/auth/logout').catch(() => {})
     ['platformToken', 'platformRole', 'platformUsername'].forEach(k => localStorage.removeItem(k))
     setUser(null)
   }

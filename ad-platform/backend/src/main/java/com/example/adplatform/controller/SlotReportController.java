@@ -20,7 +20,6 @@ import java.util.*;
  */
 @RestController
 @RequestMapping("/api/report")
-@CrossOrigin(origins = "*")
 public class SlotReportController {
     private final AuthService authService;
     private final ImpressionRepository impressionRepository;

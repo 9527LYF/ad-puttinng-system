@@ -17,7 +17,6 @@ import java.util.Set;
 
 @RestController
 @RequestMapping("/api/ads")
-@CrossOrigin(origins = "*")
 public class AdServeController {
     private final AdServeService adServeService;
     private final IdentityService identityService;
@@ -36,6 +35,7 @@ public class AdServeController {
     public ResponseEntity<?> serve(@RequestParam(defaultValue = "U001") String uid,
                                    @RequestParam(defaultValue = "") String slotId,
                                    @RequestParam(defaultValue = "") String token,
+                                   @RequestHeader(value = "X-Token", required = false) String headerToken,
                                    @RequestHeader(value = "X-Api-Key", required = false) String mediaApiKey,
                                    @RequestParam(defaultValue = "") String excludeAdIds,
                                    @RequestParam(defaultValue = "") String contextTags) {
@@ -46,8 +46,9 @@ public class AdServeController {
         // 带 token 则以验签后的身份为准（登录用户），否则回退到 uid 参数（未登录演示）
         String effectiveUid;
         String identifiedBy;
-        if (token != null && !token.isBlank()) {
-            String identity = identityService.resolveUid(token);
+        String candidateToken = (headerToken != null && !headerToken.isBlank()) ? headerToken : token;
+        if (candidateToken != null && !candidateToken.isBlank()) {
+            String identity = identityService.resolveUid(candidateToken);
             if (identity == null) {
                 return ResponseEntity.status(401).body(Map.of("error", "token 无效或已过期"));
             }

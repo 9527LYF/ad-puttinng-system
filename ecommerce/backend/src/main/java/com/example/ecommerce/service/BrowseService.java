@@ -106,10 +106,8 @@ public class BrowseService {
 
     private boolean sendReport(BrowseReportRequest report, String token) {
         try {
+            report.setToken(token == null || token.isBlank() ? null : token);
             String url = platformUrl + "/api/events/browse";
-            if (token != null && !token.isBlank()) {
-                url += "?token=" + java.net.URLEncoder.encode(token, java.nio.charset.StandardCharsets.UTF_8);
-            }
             ResponseEntity<String> resp = crossSiteClient.post(url, report, String.class);
             return resp.getStatusCode().is2xxSuccessful();
         } catch (Exception e) {

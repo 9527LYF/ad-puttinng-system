@@ -8,3 +8,16 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.H2Dialect
+
+site:
+  api:
+    key: ecommerce-key
+    secret: ecommerce-secret
+
+platform:
+  api:
+    key: platform-key
+    secret: platform-secret
+  service:
+    username: ecommerce-svc
+    password: SvcEcommerce123!

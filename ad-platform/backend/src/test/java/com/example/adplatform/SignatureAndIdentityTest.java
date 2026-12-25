@@ -90,7 +90,7 @@ class SignatureAndIdentityTest {
             .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/identity/users"))
-            .andExpect(status().isOk());
+            .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/api/identity/login").contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isBadRequest())

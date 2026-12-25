@@ -16,7 +16,6 @@ import java.util.*;
 
 @RestController
 @RequestMapping("/api/report")
-@CrossOrigin(origins = "*")
 public class ReportController {
     private final AdRepository adRepository;
     private final ImpressionRepository impressionRepository;

@@ -8,12 +8,16 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -35,8 +39,15 @@ public class AdService {
         this.tokenProvider = tokenProvider;
     }
 
-    @Transactional
+    /** 兼容旧调用。 */
     public Ad create(Map<String, Object> body) {
+        return create(body, null);
+    }
+
+    /**
+     * 本地广告先落库并提交；平台调用放在数据库事务外，失败留待定时任务按 externalId 幂等重试。
+     */
+    public Ad create(Map<String, Object> body, String merchantToken) {
         Ad ad = new Ad();
         ad.setTitle(String.valueOf(body.getOrDefault("title", "")));
         ad.setCreativeUrl(String.valueOf(body.getOrDefault("creativeUrl", "")));
@@ -46,37 +57,79 @@ public class AdService {
         ad.setTargetTags(String.valueOf(body.getOrDefault("targetTags", "")));
         ad.setStatus("PENDING");
         ad = adRepository.save(ad);
+        submitToPlatform(ad, merchantToken);
+        return adRepository.findById(ad.getId()).orElse(ad);
+    }
 
-        String token = tokenProvider.token();
+    /** 定时/手动重试尚未成功登记到平台的本地广告。 */
+    public int retryPendingAds() {
+        int ok = 0;
+        for (Ad ad : adRepository.findByPlatformAdIdIsNullOrderByIdAsc()) {
+            if (submitToPlatform(ad, null)) ok++;
+        }
+        return ok;
+    }
+
+    private boolean submitToPlatform(Ad local, String preferredToken) {
         try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            if (token != null) headers.set("X-Token", token);
-            Map<String, Object> payload = Map.of(
-                "title", ad.getTitle(),
-                "creativeUrl", ad.getCreativeUrl(),
-                "budget", ad.getBudget(),
-                "billingType", ad.getBillingType(),
-                "bidPrice", ad.getBidPrice(),
-                "targetTags", ad.getTargetTags()
-            );
-            ResponseEntity<Map> resp = restTemplate.postForEntity(
-                platformUrl + "/api/advertiser/ads", new HttpEntity<>(payload, headers), Map.class);
-            if (resp.getBody() != null && resp.getBody().get("id") != null) {
-                ad.setPlatformAdId(Long.valueOf(String.valueOf(resp.getBody().get("id"))));
-                adRepository.save(ad);
+            String token = preferredToken != null && !preferredToken.isBlank() ? preferredToken : tokenProvider.token();
+            if (token != null && !token.isBlank()) {
+                try {
+                    callCreate(local, token);
+                    return true;
+                } catch (HttpStatusCodeException e) {
+                    if (e.getStatusCode().value() != 401 && e.getStatusCode().value() != 403) throw e;
+                    if (preferredToken != null && !preferredToken.isBlank()) {
+                        tokenProvider.invalidate();
+                        String fallback = tokenProvider.token();
+                        if (fallback == null || fallback.isBlank()) throw e;
+                        callCreate(local, fallback);
+                        return true;
+                    }
+                    tokenProvider.invalidate();
+                    String retry = tokenProvider.token();
+                    if (retry == null || retry.isBlank()) throw e;
+                    callCreate(local, retry);
+                    return true;
+                }
             }
         } catch (Exception e) {
-            log.warn("提交广告到平台失败: {}", e.getMessage());
+            log.warn("提交广告到平台失败(localId={}): {}", local.getId(), e.getMessage());
+        } finally {
+            local.setSyncAttempts((local.getSyncAttempts() == null ? 0 : local.getSyncAttempts()) + 1);
+            local.setLastSyncAttemptAt(LocalDateTime.now());
+            adRepository.save(local);
         }
-        return ad;
+        return false;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void callCreate(Ad local, String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-Token", token);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("title", local.getTitle());
+        payload.put("creativeUrl", local.getCreativeUrl());
+        payload.put("budget", local.getBudget());
+        payload.put("billingType", local.getBillingType());
+        payload.put("bidPrice", local.getBidPrice());
+        payload.put("targetTags", local.getTargetTags());
+        payload.put("externalId", "shop-ad-" + local.getId());
+        ResponseEntity<Map> resp = restTemplate.postForEntity(
+            platformUrl + "/api/advertiser/ads", new HttpEntity<>(payload, headers), Map.class);
+        if (resp.getBody() != null && resp.getBody().get("id") != null) {
+            local.setPlatformAdId(Long.valueOf(String.valueOf(resp.getBody().get("id"))));
+            adRepository.save(local);
+        } else {
+            throw new IllegalStateException("平台未返回广告 ID");
+        }
     }
 
     public List<Ad> list() {
         return adRepository.findAll();
     }
 
-    /** 按状态筛选广告列表（status 为空/ALL 时返回全部） */
     public List<Ad> list(String status) {
         List<Ad> all = adRepository.findAll();
         if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status)) return all;
@@ -85,56 +138,63 @@ public class AdService {
     }
 
     public List<Map<String, Object>> report() {
-        String token = tokenProvider.token();
-        try {
-            HttpHeaders headers = new HttpHeaders();
-            if (token != null) headers.set("X-Token", token);
-            ResponseEntity<List> resp = restTemplate.exchange(
-                platformUrl + "/api/report/ads", org.springframework.http.HttpMethod.GET,
-                new HttpEntity<>(headers), List.class);
-            if (resp.getBody() == null) return List.of();
-            List<Map<String, Object>> result = new java.util.ArrayList<>();
-            for (Object item : resp.getBody()) {
-                if (item instanceof Map) result.add((Map<String, Object>) item);
-            }
-            return result;
-        } catch (Exception e) {
-            log.warn("查询报表失败: {}", e.getMessage());
-            return List.of();
+        ResponseEntity<List> resp = exchangeWithServiceToken(
+            platformUrl + "/api/report/ads", HttpMethod.GET, null, List.class);
+        if (resp == null || resp.getBody() == null) return List.of();
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Object item : resp.getBody()) {
+            if (item instanceof Map) result.add((Map<String, Object>) item);
         }
+        return result;
     }
 
-    /** 4B 验收反馈：平台真实用户兴趣标签选项（只读代理）。 */
     public List<Map<String, Object>> tagOptions() {
-        String token = tokenProvider.token();
+        ResponseEntity<List> resp = exchangeWithServiceToken(
+            platformUrl + "/api/advertiser/tags", HttpMethod.GET, null, List.class);
+        if (resp == null || resp.getBody() == null) return List.of();
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Object item : resp.getBody()) {
+            if (item instanceof Map) result.add((Map<String, Object>) item);
+        }
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private ResponseEntity<List> exchangeWithServiceToken(String url, HttpMethod method, Object body, Class<List> type) {
         try {
-            HttpHeaders headers = new HttpHeaders();
-            if (token != null) headers.set("X-Token", token);
-            ResponseEntity<List> resp = restTemplate.exchange(
-                platformUrl + "/api/advertiser/tags", org.springframework.http.HttpMethod.GET,
-                new HttpEntity<>(headers), List.class);
-            if (resp.getBody() == null) return List.of();
-            List<Map<String, Object>> result = new java.util.ArrayList<>();
-            for (Object item : resp.getBody()) {
-                if (item instanceof Map) result.add((Map<String, Object>) item);
+            return doExchange(url, method, body, tokenProvider.token());
+        } catch (HttpStatusCodeException e) {
+            if (e.getStatusCode().value() == 401 || e.getStatusCode().value() == 403) {
+                tokenProvider.invalidate();
+                try {
+                    return doExchange(url, method, body, tokenProvider.token());
+                } catch (Exception retry) {
+                    log.warn("平台调用重试失败: {}", retry.getMessage());
+                    return null;
+                }
             }
-            return result;
+            log.warn("平台调用失败: {}", e.getMessage());
+            return null;
         } catch (Exception e) {
-            log.warn("查询兴趣标签选项失败: {}", e.getMessage());
-            return List.of();
+            log.warn("平台调用失败: {}", e.getMessage());
+            return null;
         }
     }
 
-    @Transactional
+    private ResponseEntity<List> doExchange(String url, HttpMethod method, Object body, String token) {
+        HttpHeaders headers = new HttpHeaders();
+        if (token != null) headers.set("X-Token", token);
+        if (body != null) headers.setContentType(MediaType.APPLICATION_JSON);
+        return restTemplate.exchange(url, method, new HttpEntity<>(body, headers), List.class);
+    }
+
+    /** 定时同步平台审核状态/拒绝原因/预算，不在 GET 请求路径中执行。 */
+    @SuppressWarnings("unchecked")
     public int syncFromPlatform() {
-        String token = tokenProvider.token();
         try {
-            HttpHeaders headers = new HttpHeaders();
-            if (token != null) headers.set("X-Token", token);
-            ResponseEntity<List> resp = restTemplate.exchange(
-                platformUrl + "/api/advertiser/ads", org.springframework.http.HttpMethod.GET,
-                new HttpEntity<>(headers), List.class);
-            if (resp.getBody() == null) return 0;
+            ResponseEntity<List> resp = exchangeWithServiceToken(
+                platformUrl + "/api/advertiser/ads", HttpMethod.GET, null, List.class);
+            if (resp == null || resp.getBody() == null) return 0;
             int updated = 0;
             for (Object item : resp.getBody()) {
                 if (!(item instanceof Map)) continue;
@@ -147,6 +207,8 @@ public class AdService {
                 local.setStatus(statusVal == null ? local.getStatus() : String.valueOf(statusVal));
                 Object reason = m.get("rejectReason");
                 local.setRejectReason(reason == null ? null : String.valueOf(reason));
+                Object budget = m.get("budget");
+                if (budget instanceof Number n) local.setBudget(n.doubleValue());
                 adRepository.save(local);
                 updated++;
             }

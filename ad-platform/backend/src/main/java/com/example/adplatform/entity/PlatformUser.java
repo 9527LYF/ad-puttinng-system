@@ -1,6 +1,7 @@
 package com.example.adplatform.entity;
 
 import jakarta.persistence.*;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "platform_user")
@@ -13,6 +14,8 @@ public class PlatformUser {
     private String role;
     private Long memberId;
     private String token;
+    @Column(name = "token_expires_at")
+    private LocalDateTime tokenExpiresAt;
 
     public PlatformUser() {}
 
@@ -35,4 +38,6 @@ public class PlatformUser {
     public void setMemberId(Long memberId) { this.memberId = memberId; }
     public String getToken() { return token; }
     public void setToken(String token) { this.token = token; }
+    public LocalDateTime getTokenExpiresAt() { return tokenExpiresAt; }
+    public void setTokenExpiresAt(LocalDateTime tokenExpiresAt) { this.tokenExpiresAt = tokenExpiresAt; }
 }

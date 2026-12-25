@@ -31,14 +31,14 @@ site:
   name: newsmedia
   owner-member-id: ${SITE_OWNER_MEMBER_ID:2}
   api:
-    key: ${SITE_API_KEY:newsmedia-key}
-    secret: ${SITE_API_SECRET:newsmedia-secret}
+    key: ${SITE_API_KEY}
+    secret: ${SITE_API_SECRET}
 
 platform:
   url: ${PLATFORM_URL:http://localhost:8082}
   api:
-    key: platform-key
-    secret: platform-secret
+    key: ${PLATFORM_API_KEY}
+    secret: ${PLATFORM_API_SECRET}
 
 upload:
   dir: ${UPLOAD_DIR:uploads}

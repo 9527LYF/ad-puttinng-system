@@ -3,13 +3,14 @@ package com.example.adplatform.entity;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "member")
+@Table(name = "member", uniqueConstraints = @UniqueConstraint(name = "uk_member_api_key", columnNames = "api_key"))
 public class Member {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private String name;
     private String type;
+    @Column(name = "api_key")
     private String apiKey;
     private String secret;
 

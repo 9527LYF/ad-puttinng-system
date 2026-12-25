@@ -1,5 +1,7 @@
 package com.example.adplatform.controller;
 
+import com.example.adplatform.entity.PlatformUser;
+import com.example.adplatform.service.AuthService;
 import com.example.adplatform.service.IdentityService;
 import com.example.adplatform.service.InterestService;
 import com.example.adplatform.service.InterestTagCatalogService;
@@ -15,17 +17,18 @@ import java.util.Set;
 
 @RestController
 @RequestMapping("/api/identity")
-@CrossOrigin(origins = "*")
 public class IdentityController {
     private final IdentityService identityService;
     private final InterestService interestService;
     private final InterestTagCatalogService tagCatalogService;
+    private final AuthService authService;
 
     public IdentityController(IdentityService identityService, InterestService interestService,
-                              InterestTagCatalogService tagCatalogService) {
+                              InterestTagCatalogService tagCatalogService, AuthService authService) {
         this.identityService = identityService;
         this.interestService = interestService;
         this.tagCatalogService = tagCatalogService;
+        this.authService = authService;
     }
 
     @PostMapping("/register")
@@ -52,25 +55,47 @@ public class IdentityController {
         }
     }
 
-    /** 供其他站/前端验签解析 uid */
+    /** 供其他站/前端验签解析 uid；支持 X-Token Header 或旧 query 参数。 */
     @GetMapping("/resolve")
-    public ResponseEntity<?> resolve(@RequestParam(defaultValue = "") String token) {
-        String uid = identityService.resolveUid(token);
+    public ResponseEntity<?> resolve(@RequestParam(defaultValue = "") String token,
+                                     @RequestHeader(value = "X-Token", required = false) String headerToken) {
+        String uid = identityService.resolveUid(prefer(headerToken, token));
         if (uid == null) return ResponseEntity.status(401).body(Map.of("ok", false, "error", "无效身份"));
         return ResponseEntity.ok(Map.of("ok", true, "uid", uid));
     }
 
-    /** 恢复登录态：用 token 取当前用户的 uid + 账号名 */
+    /** 恢复登录态：Header 优先，兼容旧 query token。 */
     @GetMapping("/me")
-    public ResponseEntity<?> me(@RequestParam(defaultValue = "") String token) {
-        String uid = identityService.resolveUid(token);
+    public ResponseEntity<?> me(@RequestParam(defaultValue = "") String token,
+                                @RequestHeader(value = "X-Token", required = false) String headerToken) {
+        String uid = identityService.resolveUid(prefer(headerToken, token));
         if (uid == null) return ResponseEntity.status(401).body(Map.of("ok", false, "error", "无效身份"));
         return ResponseEntity.ok(Map.of("ok", true, "uid", uid, "username", identityService.usernameOfUid(uid)));
     }
 
-    /** 管理后台用：列出所有注册用户（账号名 + uid） */
+    /** 新接口：token 放请求体，避免出现在 URL/访问日志。 */
+    @PostMapping("/me")
+    public ResponseEntity<?> mePost(@RequestBody(required = false) Map<String, Object> body,
+                                    @RequestHeader(value = "X-Token", required = false) String headerToken) {
+        String bodyToken = body == null || body.get("token") == null ? null : String.valueOf(body.get("token"));
+        String uid = identityService.resolveUid(prefer(headerToken, bodyToken));
+        if (uid == null) return ResponseEntity.status(401).body(Map.of("ok", false, "error", "无效身份"));
+        return ResponseEntity.ok(Map.of("ok", true, "uid", uid, "username", identityService.usernameOfUid(uid)));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<?> logout(@RequestBody(required = false) Map<String, Object> body,
+                                    @RequestHeader(value = "X-Token", required = false) String headerToken) {
+        String bodyToken = body == null || body.get("token") == null ? null : String.valueOf(body.get("token"));
+        boolean ok = identityService.logout(prefer(headerToken, bodyToken));
+        return ResponseEntity.ok(Map.of("ok", true, "loggedOut", ok));
+    }
+
+    /** 管理后台用：仅平台管理员可列出注册用户（账号名 + uid）。 */
     @GetMapping("/users")
-    public ResponseEntity<?> users() {
+    public ResponseEntity<?> users(@RequestHeader(value = "X-Token", required = false) String headerToken) {
+        PlatformUser admin = authService.requireRole(headerToken, "ADMIN");
+        if (admin == null) return ResponseEntity.status(403).body(Map.of("error", "需要管理员权限"));
         return ResponseEntity.ok(identityService.listUsers());
     }
 
@@ -85,10 +110,11 @@ public class IdentityController {
      * 仅允许没有兴趣记录的消费者初始化（权重 1.0），不覆盖已有画像。
      */
     @PostMapping("/onboarding")
-    public ResponseEntity<?> onboarding(@RequestBody(required = false) Map<String, Object> body) {
+    public ResponseEntity<?> onboarding(@RequestBody(required = false) Map<String, Object> body,
+                                        @RequestHeader(value = "X-Token", required = false) String headerToken) {
         if (body == null) return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "请求参数缺失"));
-        String token = body.get("token") == null ? null : String.valueOf(body.get("token"));
-        String uid = identityService.resolveUid(token);
+        String rawToken = body.get("token") == null ? null : String.valueOf(body.get("token"));
+        String uid = identityService.resolveUid(prefer(headerToken, rawToken));
         if (uid == null) return ResponseEntity.status(401).body(Map.of("ok", false, "error", "无效身份"));
 
         Object rawTags = body.get("tags");
@@ -117,5 +143,9 @@ public class IdentityController {
             return ResponseEntity.status(409).body(Map.of("ok", false, "error", "该账号已有兴趣标签"));
         }
         return ResponseEntity.ok(Map.of("ok", true, "tags", selected));
+    }
+
+    private static String prefer(String header, String fallback) {
+        return header != null && !header.isBlank() ? header : fallback;
     }
 }

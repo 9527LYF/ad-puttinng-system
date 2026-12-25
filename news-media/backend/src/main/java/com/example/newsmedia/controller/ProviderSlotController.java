@@ -20,7 +20,6 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/provider/slots")
-@CrossOrigin(origins = "*")
 public class ProviderSlotController {
     private static final String DEFAULT_PLACEMENT = "home-top";
     private static final Set<String> PLACEMENTS = Set.of("home-top", "home-right");

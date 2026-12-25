@@ -8,3 +8,13 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.H2Dialect
+
+site:
+  api:
+    key: newsmedia-key
+    secret: newsmedia-secret
+
+platform:
+  api:
+    key: platform-key
+    secret: platform-secret

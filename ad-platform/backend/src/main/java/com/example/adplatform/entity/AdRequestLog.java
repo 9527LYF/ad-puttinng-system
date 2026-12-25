@@ -4,7 +4,8 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "ad_request_log")
+@Table(name = "ad_request_log",
+    uniqueConstraints = @UniqueConstraint(name = "uk_ad_request_serve_id", columnNames = "serve_id"))
 public class AdRequestLog {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -12,6 +13,8 @@ public class AdRequestLog {
     private String uid;
     private String slotId;
     private Long adId;
+    @Column(name = "serve_id")
+    private String serveId;
     private LocalDateTime createdAt = LocalDateTime.now();
 
     public AdRequestLog() {}
@@ -22,6 +25,13 @@ public class AdRequestLog {
         this.adId = adId;
     }
 
+    public AdRequestLog(String uid, String slotId, Long adId, String serveId) {
+        this.uid = uid;
+        this.slotId = slotId;
+        this.adId = adId;
+        this.serveId = serveId;
+    }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getUid() { return uid; }
@@ -30,6 +40,8 @@ public class AdRequestLog {
     public void setSlotId(String slotId) { this.slotId = slotId; }
     public Long getAdId() { return adId; }
     public void setAdId(Long adId) { this.adId = adId; }
+    public String getServeId() { return serveId; }
+    public void setServeId(String serveId) { this.serveId = serveId; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

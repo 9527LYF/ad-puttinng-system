@@ -15,7 +15,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/content")
-@CrossOrigin(origins = "*")
 public class ContentController {
     private final ContentRepository contentRepository;
     private final PlatformIdentity platformIdentity;
@@ -37,7 +36,8 @@ public class ContentController {
                                   @RequestParam(required = false) String tag,
                                   @RequestParam(required = false) Integer page,
                                   @RequestParam(required = false) Integer size,
-                                  @RequestParam(required = false) String token) {
+                                  @RequestParam(required = false) String token,
+                                  @RequestHeader(value = "X-Token", required = false) String headerToken) {
         List<Content> all = contentRepository.findAll();
         if (q != null && !q.isBlank()) {
             String needle = q.trim().toLowerCase();
@@ -53,7 +53,7 @@ public class ContentController {
         all = all.stream().sorted(Comparator.comparing(Content::getPublishedAt,
             Comparator.nullsLast(Comparator.reverseOrder()))).toList();
 
-        String uid = resolveUid(token);
+        String uid = resolveUid(headerToken != null && !headerToken.isBlank() ? headerToken : token);
         List<Content> visible;
         if (page == null) {
             visible = all;
@@ -88,10 +88,11 @@ public class ContentController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> get(@PathVariable Long id, @RequestParam(required = false) String token) {
+    public ResponseEntity<?> get(@PathVariable Long id, @RequestParam(required = false) String token,
+                                 @RequestHeader(value = "X-Token", required = false) String headerToken) {
         Content c = contentRepository.findById(id).orElse(null);
         if (c == null) return ResponseEntity.status(404).body(Map.of("error", "内容不存在"));
-        String uid = resolveUid(token);
+        String uid = resolveUid(headerToken != null && !headerToken.isBlank() ? headerToken : token);
         c.setLikedByMe(uid != null && interactionService.liked(id, uid));
         c.setSharedByMe(uid != null && interactionService.shared(id, uid));
         return ResponseEntity.ok(c);

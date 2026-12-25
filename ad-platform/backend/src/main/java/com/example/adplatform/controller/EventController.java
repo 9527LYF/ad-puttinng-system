@@ -13,7 +13,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/events")
-@CrossOrigin(origins = "*")
 public class EventController {
     private final BrowseIngestService browseIngestService;
     private final IdentityService identityService;
@@ -25,7 +24,10 @@ public class EventController {
 
     @PostMapping("/browse")
     public ResponseEntity<?> browse(@RequestBody BrowseEventRequest request,
-                                    @RequestParam(defaultValue = "") String token) {
+                                    @RequestParam(defaultValue = "") String token,
+                                    @RequestHeader(value = "X-Token", required = false) String headerToken) {
+        String candidateToken = headerToken != null && !headerToken.isBlank() ? headerToken
+            : (request.getToken() != null && !request.getToken().isBlank() ? request.getToken() : token);
         List<String> tags = new ArrayList<>();
         if (request.getTags() != null) tags.addAll(request.getTags());
         if (request.getCategory() != null && !request.getCategory().isBlank() && !tags.contains(request.getCategory())) {
@@ -33,8 +35,8 @@ public class EventController {
         }
         String effectiveUid;
         String identifiedBy;
-        if (token != null && !token.isBlank()) {
-            String identity = identityService.resolveUid(token);
+        if (candidateToken != null && !candidateToken.isBlank()) {
+            String identity = identityService.resolveUid(candidateToken);
             if (identity == null) {
                 return ResponseEntity.status(401).body(Map.of("ok", false, "error", "token 无效或已过期"));
             }

@@ -14,7 +14,6 @@ import java.util.Map;
 /** 管理员只读查看全部已登记广告位（媒体主在各媒体站管理自身广告位） */
 @RestController
 @RequestMapping("/api/admin/slots")
-@CrossOrigin(origins = "*")
 public class AdminSlotController {
     private final PlatformSlotRepository platformSlotRepository;
     private final AuthService authService;

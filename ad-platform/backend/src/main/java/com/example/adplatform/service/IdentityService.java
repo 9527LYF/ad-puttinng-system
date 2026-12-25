@@ -15,20 +15,22 @@ import java.util.Optional;
 
 /**
  * 消费者身份中心：注册/登录签发签名 token，跨站请求用 token 识别同一用户。
- * token 格式：C.<platformUid>.<timestampMillis>.<hmacSha256>
- * 语义：等价于真实广告平台的"确定性匹配（登录账号打通）"——用户不必在每站手填 uid。
+ * 新 token 格式：C2.<platformUid>.<timestampMillis>.<tokenVersion>.<hmacSha256>
+ * 兼容旧格式：C.<platformUid>.<timestampMillis>.<hmacSha256>（按 version=0 处理）。
  */
 @Service
 public class IdentityService {
     private final ConsumerUserRepository userRepository;
+    private final PasswordService passwordService;
 
     @Value("${identity.secret:ad-system-demo-secret}")
     private String secret;
 
     private static final long VALID_MS = 7L * 24 * 60 * 60 * 1000;
 
-    public IdentityService(ConsumerUserRepository userRepository) {
+    public IdentityService(ConsumerUserRepository userRepository, PasswordService passwordService) {
         this.userRepository = userRepository;
+        this.passwordService = passwordService;
     }
 
     @Transactional
@@ -36,53 +38,84 @@ public class IdentityService {
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
             throw new IllegalArgumentException("账号和密码不能为空");
         }
+        if (password.length() < 6) {
+            throw new IllegalArgumentException("密码至少 6 位");
+        }
         if (userRepository.findByUsername(username).isPresent()) {
             throw new IllegalArgumentException("账号已存在");
         }
-        // platformUid 用序号递增，形如 U001，避免与演示 uid 冲突且保证唯一
         long n = userRepository.count() + 1;
         String uid = "U" + String.format("%03d", n);
         while (userRepository.findByPlatformUid(uid).isPresent()) {
             uid = "U" + String.format("%03d", ++n);
         }
-        userRepository.save(new ConsumerUser(username, password, uid));
-        return sign(uid);
+        ConsumerUser saved = userRepository.save(
+            new ConsumerUser(username, passwordService.hash(password), uid));
+        return sign(saved.getPlatformUid(), saved.getTokenVersion());
     }
 
     @Transactional
     public String login(String username, String password) {
         ConsumerUser user = userRepository.findByUsername(username)
-            .orElseThrow(() -> new IllegalArgumentException("用户不存在"));
-        if (!user.getPassword().equals(password)) {
-            throw new IllegalArgumentException("密码错误");
+            .orElseThrow(() -> new IllegalArgumentException("账号或密码错误"));
+        PasswordService.CheckResult check = passwordService.check(password, user.getPassword());
+        if (!check.matches()) {
+            throw new IllegalArgumentException("账号或密码错误");
         }
-        return sign(user.getPlatformUid());
+        if (check.needsUpgrade()) {
+            user.setPassword(passwordService.hash(password));
+            userRepository.save(user);
+        }
+        return sign(user.getPlatformUid(), user.getTokenVersion());
     }
 
-    /** 验签并解析出 platformUid；无效返回 null */
+    /** 验签并解析出 platformUid；无效/过期/已注销返回 null */
     public String resolveUid(String token) {
         if (token == null || token.isBlank()) return null;
         String[] parts = token.split("\\.");
-        if (parts.length != 4 || !"C".equals(parts[0])) return null;
+        boolean legacy = parts.length == 4 && "C".equals(parts[0]);
+        boolean v2 = parts.length == 5 && "C2".equals(parts[0]);
+        if (!legacy && !v2) return null;
         String uid = parts[1];
         String ts = parts[2];
-        String sig = parts[3];
+        String version = legacy ? "0" : parts[3];
+        String sig = legacy ? parts[3] : parts[4];
         try {
             long t = Long.parseLong(ts);
             if (System.currentTimeMillis() - t > VALID_MS || t - System.currentTimeMillis() > 60000L) return null;
         } catch (NumberFormatException e) {
             return null;
         }
-        String expected = hmac(uid + "." + ts);
+        String data = legacy ? uid + "." + ts : uid + "." + ts + "." + version;
+        String expected = hmac(data);
         if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), sig.getBytes(StandardCharsets.UTF_8))) return null;
-        // 确认该 uid 确实是已注册用户
-        if (userRepository.findByPlatformUid(uid).isEmpty()) return null;
+        Optional<ConsumerUser> found = userRepository.findByPlatformUid(uid);
+        if (found.isEmpty()) return null;
+        int actualVersion = found.get().getTokenVersion();
+        try {
+            if (actualVersion != Integer.parseInt(version)) return null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
         return uid;
     }
 
-    private String sign(String uid) {
+    /** 注销：递增 tokenVersion，使该用户所有已签发 token 失效 */
+    @Transactional
+    public boolean logout(String token) {
+        String uid = resolveUid(token);
+        if (uid == null) return false;
+        ConsumerUser user = userRepository.findByPlatformUid(uid).orElse(null);
+        if (user == null) return false;
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        userRepository.save(user);
+        return true;
+    }
+
+    private String sign(String uid, int version) {
         String ts = String.valueOf(System.currentTimeMillis());
-        return "C." + uid + "." + ts + "." + hmac(uid + "." + ts);
+        String data = uid + "." + ts + "." + version;
+        return "C2." + data + "." + hmac(data);
     }
 
     private String hmac(String data) {
@@ -95,14 +128,12 @@ public class IdentityService {
         }
     }
 
-    /** 列出所有注册用户（账号名 + uid），供管理后台下拉展示 */
     public java.util.List<java.util.Map<String, String>> listUsers() {
         return userRepository.findAll().stream()
             .map(u -> java.util.Map.of("username", u.getUsername(), "uid", u.getPlatformUid()))
             .toList();
     }
 
-    /** 根据 uid 查账号名 */
     public String usernameOfUid(String uid) {
         return userRepository.findByPlatformUid(uid).map(ConsumerUser::getUsername).orElse(uid);
     }

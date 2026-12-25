@@ -30,14 +30,32 @@ springdoc:
 site:
   name: adplatform
   api:
-    key: ${SITE_API_KEY:adplatform-key}
-    secret: ${SITE_API_SECRET:adplatform-secret}
+    key: ${SITE_API_KEY}
+    secret: ${SITE_API_SECRET}
 
 platform:
   url: ${PLATFORM_URL:http://localhost:8082}
   api:
-    key: platform-key
-    secret: platform-secret
+    key: ${PLATFORM_API_KEY}
+    secret: ${PLATFORM_API_SECRET}
+  members:
+    ecommerce:
+      api-key: ${ECOMMERCE_API_KEY}
+      secret: ${ECOMMERCE_API_SECRET}
+    news:
+      api-key: ${NEWS_API_KEY}
+      secret: ${NEWS_API_SECRET}
+    feed:
+      api-key: ${FEED_API_KEY}
+      secret: ${FEED_API_SECRET}
+  service-account:
+    ecommerce:
+      username: ${ECOMMERCE_SERVICE_USERNAME}
+      password: ${ECOMMERCE_SERVICE_PASSWORD}
+
+billing:
+  legacy-events-enabled: false
+  serve-ttl-minutes: ${BILLING_SERVE_TTL_MINUTES:30}
 
 upload:
   dir: ${UPLOAD_DIR:uploads}

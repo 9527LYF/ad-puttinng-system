@@ -30,14 +30,18 @@ springdoc:
 site:
   name: ecommerce
   api:
-    key: ${SITE_API_KEY:ecommerce-key}
-    secret: ${SITE_API_SECRET:ecommerce-secret}
+    key: ${SITE_API_KEY}
+    secret: ${SITE_API_SECRET}
 
 platform:
   url: ${PLATFORM_URL:http://localhost:8082}
   api:
-    key: platform-key
-    secret: platform-secret
+    key: ${PLATFORM_API_KEY}
+    secret: ${PLATFORM_API_SECRET}
+  service:
+    username: ${ECOMMERCE_SERVICE_USERNAME}
+    password: ${ECOMMERCE_SERVICE_PASSWORD}
+    token-ttl-minutes: ${ECOMMERCE_SERVICE_TOKEN_TTL_MINUTES:10}
 
 upload:
   dir: ${UPLOAD_DIR:uploads}

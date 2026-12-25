@@ -1,19 +1,27 @@
 package com.example.adplatform.service;
 
 import com.example.adplatform.entity.Ad;
+import com.example.adplatform.entity.AdRequestLog;
 import com.example.adplatform.entity.Click;
 import com.example.adplatform.entity.Impression;
 import com.example.adplatform.entity.Member;
+import com.example.adplatform.entity.PlatformSlot;
 import com.example.adplatform.entity.Settlement;
 import com.example.adplatform.repository.AdRepository;
+import com.example.adplatform.repository.AdRequestLogRepository;
 import com.example.adplatform.repository.ClickRepository;
 import com.example.adplatform.repository.ImpressionRepository;
 import com.example.adplatform.repository.MemberRepository;
+import com.example.adplatform.repository.PlatformSlotRepository;
 import com.example.adplatform.repository.SettlementRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.LocalDateTime;
+import java.util.Objects;
 
 @Service
 public class BillingService {
@@ -24,57 +32,83 @@ public class BillingService {
     private final SettlementRepository settlementRepository;
     private final AdRepository adRepository;
     private final MemberRepository memberRepository;
+    private final PlatformSlotRepository platformSlotRepository;
+    private final AdRequestLogRepository requestLogRepository;
     private final TransactionTemplate transactionTemplate;
 
-    /**
-     * 单实例内串行化计费写入：拿锁 -> 开启事务 -> 查重/写事件/扣费/结算 -> 提交 -> 释放锁。
-     * 数据库 impression/click 的 request_id 唯一约束作为多实例/异常情况下的兜底。
-     */
-    private final Object billingLock = new Object();
+    @Value("${billing.legacy-events-enabled:false}")
+    private boolean legacyEventsEnabled;
 
+    @Value("${billing.serve-ttl-minutes:30}")
+    private long serveTtlMinutes;
+
+    /**
+     * 事务内数据库行锁 + request_id/serve_id 唯一约束保证幂等；
+     * 多实例并发由数据库锁和唯一约束兜底。
+     */
     public BillingService(ImpressionRepository impressionRepository, ClickRepository clickRepository,
                           SettlementRepository settlementRepository, AdRepository adRepository,
-                          MemberRepository memberRepository, PlatformTransactionManager transactionManager) {
+                          MemberRepository memberRepository, PlatformSlotRepository platformSlotRepository,
+                          AdRequestLogRepository requestLogRepository,
+                          PlatformTransactionManager transactionManager) {
         this.impressionRepository = impressionRepository;
         this.clickRepository = clickRepository;
         this.settlementRepository = settlementRepository;
         this.adRepository = adRepository;
         this.memberRepository = memberRepository;
+        this.platformSlotRepository = platformSlotRepository;
+        this.requestLogRepository = requestLogRepository;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     public String recordImpression(Long adId, String uid, String slotId, String requestId, String mediaApiKey) {
-        return record(true, adId, uid, slotId, requestId, mediaApiKey);
+        return record(true, adId, uid, slotId, requestId, mediaApiKey, null);
+    }
+
+    public String recordImpression(Long adId, String uid, String slotId, String requestId, String mediaApiKey, String serveId) {
+        return record(true, adId, uid, slotId, requestId, mediaApiKey, serveId);
     }
 
     public String recordClick(Long adId, String uid, String slotId, String requestId, String mediaApiKey) {
-        return record(false, adId, uid, slotId, requestId, mediaApiKey);
+        return record(false, adId, uid, slotId, requestId, mediaApiKey, null);
+    }
+
+    public String recordClick(Long adId, String uid, String slotId, String requestId, String mediaApiKey, String serveId) {
+        return record(false, adId, uid, slotId, requestId, mediaApiKey, serveId);
     }
 
     private String record(boolean impression, Long adId, String uid, String slotId,
-                          String requestId, String mediaApiKey) {
+                          String requestId, String mediaApiKey, String serveId) {
         if (adId == null || slotId == null || slotId.isBlank()
                 || requestId == null || requestId.isBlank()) {
             return "INVALID_REQUEST";
         }
-        synchronized (billingLock) {
-            try {
-                String result = transactionTemplate.execute(status -> impression
-                    ? doRecordImpression(adId, uid, slotId, requestId, mediaApiKey)
-                    : doRecordClick(adId, uid, slotId, requestId, mediaApiKey));
-                return result == null ? "INVALID_REQUEST" : result;
-            } catch (DataIntegrityViolationException e) {
-                // request_id 唯一约束兜底：并发重复只保留第一条事件与第一笔结算
-                return "DUPLICATE";
-            }
+        boolean strictServe = serveId != null && !serveId.isBlank();
+        if (!strictServe && !legacyEventsEnabled) return "SERVE_ID_REQUIRED";
+        try {
+            String result = transactionTemplate.execute(status -> impression
+                ? doRecordImpression(adId, uid, slotId, requestId, mediaApiKey, strictServe ? serveId : null)
+                : doRecordClick(adId, uid, slotId, requestId, mediaApiKey, strictServe ? serveId : null));
+            return result == null ? "INVALID_REQUEST" : result;
+        } catch (DataIntegrityViolationException e) {
+            boolean duplicated = impression
+                ? impressionRepository.existsByRequestId(requestId)
+                : clickRepository.existsByRequestId(requestId);
+            return duplicated ? "DUPLICATE" : "CONFLICT";
         }
     }
 
-    private String doRecordImpression(Long adId, String uid, String slotId, String requestId, String mediaApiKey) {
+    private String doRecordImpression(Long adId, String uid, String slotId, String requestId,
+                                      String mediaApiKey, String serveId) {
         Member media = findMediaMember(mediaApiKey);
         if (media == null) return "INVALID_MEDIA";
+        if (serveId != null) {
+            String error = validateServe(adId, uid, slotId, serveId, media, true);
+            if (error != null) return error;
+        }
         if (impressionRepository.existsByRequestId(requestId)) return "DUPLICATE";
-        Ad ad = adRepository.findById(adId).orElse(null);
+        if (serveId != null && impressionRepository.existsByServeId(serveId)) return "DUPLICATE";
+        Ad ad = adRepository.findByIdForUpdate(adId).orElse(null);
         if (ad == null) return "AD_NOT_FOUND";
         if (!"APPROVED".equalsIgnoreCase(ad.getStatus())) return "AD_NOT_ACTIVE";
         if (budgetOf(ad) <= 0) return "BUDGET_EXHAUSTED";
@@ -84,6 +118,7 @@ public class BillingService {
         imp.setUid(uid);
         imp.setSlotId(slotId);
         imp.setRequestId(requestId);
+        imp.setServeId(serveId);
         imp.setMediaMemberId(media.getId());
         impressionRepository.saveAndFlush(imp);
 
@@ -97,11 +132,17 @@ public class BillingService {
         return "OK";
     }
 
-    private String doRecordClick(Long adId, String uid, String slotId, String requestId, String mediaApiKey) {
+    private String doRecordClick(Long adId, String uid, String slotId, String requestId,
+                                 String mediaApiKey, String serveId) {
         Member media = findMediaMember(mediaApiKey);
         if (media == null) return "INVALID_MEDIA";
+        if (serveId != null) {
+            String error = validateServe(adId, uid, slotId, serveId, media, false);
+            if (error != null) return error;
+        }
         if (clickRepository.existsByRequestId(requestId)) return "DUPLICATE";
-        Ad ad = adRepository.findById(adId).orElse(null);
+        if (serveId != null && clickRepository.existsByServeId(serveId)) return "DUPLICATE";
+        Ad ad = adRepository.findByIdForUpdate(adId).orElse(null);
         if (ad == null) return "AD_NOT_FOUND";
         if (!"APPROVED".equalsIgnoreCase(ad.getStatus())) return "AD_NOT_ACTIVE";
         if (budgetOf(ad) <= 0) return "BUDGET_EXHAUSTED";
@@ -111,14 +152,30 @@ public class BillingService {
         click.setUid(uid);
         click.setSlotId(slotId);
         click.setRequestId(requestId);
+        click.setServeId(serveId);
         click.setMediaMemberId(media.getId());
         clickRepository.saveAndFlush(click);
 
-        // CPC: 每次有效点击扣费（预算不足时只扣剩余预算）
         if ("CPC".equalsIgnoreCase(ad.getBillingType())) {
             chargeAndSettle(ad, media, 0, 1, bidOf(ad), "CPC");
         }
         return "OK";
+    }
+
+    private String validateServe(Long adId, String uid, String slotId, String serveId,
+                                 Member media, boolean impression) {
+        if (serveId.length() > 64) return "INVALID_SERVE";
+        PlatformSlot slot = platformSlotRepository.findBySlotKey(slotId).orElse(null);
+        if (slot == null) return "INVALID_SLOT";
+        if (!Boolean.TRUE.equals(slot.getEnabled())) return "SLOT_UNAVAILABLE";
+        if (!Objects.equals(media.getId(), slot.getMediaMemberId())) return "SLOT_FORBIDDEN";
+        AdRequestLog log = requestLogRepository.findByServeId(serveId).orElse(null);
+        if (log == null) return "INVALID_SERVE";
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(serveTtlMinutes > 0 ? serveTtlMinutes : 30);
+        if (log.getCreatedAt() != null && log.getCreatedAt().isBefore(cutoff)) return "SERVE_EXPIRED";
+        if (!Objects.equals(log.getAdId(), adId) || !Objects.equals(log.getSlotId(), slotId)) return "INVALID_SERVE";
+        if (uid != null && !uid.isBlank() && log.getUid() != null && !log.getUid().equals(uid)) return "INVALID_SERVE";
+        return null;
     }
 
     private void chargeAndSettle(Ad ad, Member media, int impressions, int clicks, double requestedCost,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   Layout, Typography, Card, Avatar, Tag, Space, Skeleton, Empty, Button, Input,
   Segmented, Select, message, Alert, Modal, Divider, Spin,
@@ -20,9 +20,13 @@ function resetPageAdDedupe(viewKey) {
   pageUsedAdIds = []
 }
 function serveSlotAd(params) {
+  const { token, ...query } = params
   const run = () => {
     const excludeAdIds = pageUsedAdIds.length ? pageUsedAdIds.join(',') : undefined
-    return axios.get('api/ads/serve', { params: { ...params, excludeAdIds } }).then(r => {
+    return axios.get('api/ads/serve', {
+      params: { ...query, excludeAdIds },
+      headers: token ? { 'X-Token': token } : undefined,
+    }).then(r => {
       const id = r.data?.ad?.adId
       if (id && !pageUsedAdIds.includes(id)) pageUsedAdIds.push(id)
       return r
@@ -45,6 +49,10 @@ const adCreativeUrl = (ad) => {
   return c && !c.startsWith('data:') ? mediaAssetUrl(c) : 'covers/real/travel-01.jpg'
 }
 
+const newRequestId = () => (window.crypto?.randomUUID
+  ? window.crypto.randomUUID()
+  : `req-${Date.now()}-${Math.random().toString(16).slice(2)}`)
+
 const { Header, Content } = Layout
 const { Text, Paragraph } = Typography
 
@@ -65,17 +73,26 @@ function AdCard({ uid, token, slot, contextTags = '', variant = 'inline' }) {
   const [ad, setAd] = useState(null)
   const [imgBroken, setImgBroken] = useState(false)
   const [reported, setReported] = useState(false)
+  const impressionReqRef = useRef('')
+  const clickReqRef = useRef('')
   const slotId = slot?.platformSlotId || ''
 
   useEffect(() => {
     if (!slotId) return
     setImgBroken(false)
     setReported(false)
+    impressionReqRef.current = ''
+    clickReqRef.current = ''
     serveSlotAd({ uid, token, slotId, contextTags: contextTags || undefined }).then(r => {
-      setAd(r.data.ad && r.data.ad.adId ? r.data.ad : null)
+      const a = r.data.ad
+      setAd(a && a.adId ? a : null)
       if (r.data.degraded) message.warning('个性化广告暂不可用，稍后再试')
-      if (r.data.ad && r.data.ad.adId) {
-        axios.post('api/events/impression', { adId: r.data.ad.adId, uid, slotId })
+      if (a && a.adId) {
+        impressionReqRef.current = newRequestId()
+        clickReqRef.current = newRequestId()
+        axios.post('api/events/impression', {
+          adId: a.adId, serveId: a.serveId, slotId, requestId: impressionReqRef.current,
+        }, { headers: token ? { 'X-Token': token } : undefined })
           .then(res => { if (res.data?.result === 'FORWARD_FAILED') message.warning('曝光上报暂不可用，已本地记录') })
           .catch(() => message.warning('曝光上报暂不可用，已本地记录'))
       }
@@ -87,7 +104,10 @@ function AdCard({ uid, token, slot, contextTags = '', variant = 'inline' }) {
   const onAdClick = () => {
     if (reported) return
     setReported(true)
-    axios.post('api/events/click', { adId: ad.adId, uid, slotId })
+    if (!clickReqRef.current) clickReqRef.current = newRequestId()
+    axios.post('api/events/click', {
+      adId: ad.adId, serveId: ad.serveId, slotId, requestId: clickReqRef.current,
+    }, { headers: token ? { 'X-Token': token } : undefined })
       .then(res => {
         const result = res.data?.result
         if (result === 'OK') message.success('已记录点击')
@@ -288,12 +308,14 @@ export default function App() {
   const load = () => {
     setLoading(true)
     setError(null)
-    axios.get('api/content', { params: {
-      q: q || undefined,
-      tag: tag === '全部' ? undefined : tag,
-      page, size,
-      token: token || undefined,
-    } })
+    axios.get('api/content', {
+      params: {
+        q: q || undefined,
+        tag: tag === '全部' ? undefined : tag,
+        page, size,
+      },
+      headers: token ? { 'X-Token': token } : undefined,
+    })
       .then(r => { setContents(r.data?.content || []); setTotal(r.data?.total || 0) })
       .catch(() => setError('加载动态失败，请重试'))
       .finally(() => setLoading(false))

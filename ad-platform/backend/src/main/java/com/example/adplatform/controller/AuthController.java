@@ -9,7 +9,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
-@CrossOrigin(origins = "*")
 public class AuthController {
     private final AuthService authService;
 
@@ -28,6 +27,12 @@ public class AuthController {
             "role", user.getRole(),
             "memberId", user.getMemberId() == null ? "" : String.valueOf(user.getMemberId())
         ));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<?> logout(@RequestHeader(value = "X-Token", required = false) String token) {
+        authService.logout(token);
+        return ResponseEntity.ok(Map.of("ok", true));
     }
 
     @PostMapping("/login")

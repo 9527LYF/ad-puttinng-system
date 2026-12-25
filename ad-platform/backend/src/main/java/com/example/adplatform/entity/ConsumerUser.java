@@ -12,6 +12,8 @@ public class ConsumerUser {
     private String password;
     @Column(name = "platform_uid", unique = true)
     private String platformUid;
+    @Column(name = "token_version")
+    private Integer tokenVersion = 0;
 
     public ConsumerUser() {}
 
@@ -29,4 +31,6 @@ public class ConsumerUser {
     public void setPassword(String password) { this.password = password; }
     public String getPlatformUid() { return platformUid; }
     public void setPlatformUid(String platformUid) { this.platformUid = platformUid; }
+    public Integer getTokenVersion() { return tokenVersion == null ? 0 : tokenVersion; }
+    public void setTokenVersion(Integer tokenVersion) { this.tokenVersion = tokenVersion; }
 }

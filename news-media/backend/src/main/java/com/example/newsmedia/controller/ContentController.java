@@ -13,7 +13,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/content")
-@CrossOrigin(origins = "*")
 public class ContentController {
     private final ContentRepository contentRepository;
     private final PlatformIdentity platformIdentity;

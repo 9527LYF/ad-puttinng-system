@@ -9,6 +9,7 @@ import com.example.adplatform.repository.AdRepository;
 import com.example.adplatform.repository.MemberRepository;
 import com.example.adplatform.repository.PlatformSlotRepository;
 import com.example.adplatform.repository.PlatformUserRepository;
+import com.example.adplatform.service.PasswordService;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -53,7 +54,7 @@ class SeedDataTest {
             return ad;
         });
 
-        return new Fixture(new SeedData(memberRepository, adRepository, userRepository, slotRepository), store);
+        return new Fixture(new SeedData(memberRepository, adRepository, userRepository, slotRepository, mock(PasswordService.class)), store);
     }
 
     private static Ad ad(String title, String targetTags, String creativeUrl) {

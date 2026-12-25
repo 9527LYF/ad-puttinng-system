@@ -8,7 +8,9 @@ import com.example.adplatform.repository.AdRepository;
 import com.example.adplatform.repository.MemberRepository;
 import com.example.adplatform.repository.PlatformSlotRepository;
 import com.example.adplatform.repository.PlatformUserRepository;
+import com.example.adplatform.service.PasswordService;
 import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -24,38 +26,64 @@ public class SeedData {
     private final AdRepository adRepository;
     private final PlatformUserRepository userRepository;
     private final PlatformSlotRepository platformSlotRepository;
+    private final PasswordService passwordService;
+
+    @Value("${platform.members.ecommerce.api-key}")
+    private String ecommerceApiKey;
+    @Value("${platform.members.ecommerce.secret}")
+    private String ecommerceSecret;
+    @Value("${platform.members.news.api-key}")
+    private String newsApiKey;
+    @Value("${platform.members.news.secret}")
+    private String newsSecret;
+    @Value("${platform.members.feed.api-key}")
+    private String feedApiKey;
+    @Value("${platform.members.feed.secret}")
+    private String feedSecret;
+    @Value("${platform.service-account.ecommerce.username:}")
+    private String serviceUsername;
+    @Value("${platform.service-account.ecommerce.password:}")
+    private String servicePassword;
 
     public SeedData(MemberRepository memberRepository, AdRepository adRepository, PlatformUserRepository userRepository,
-                    PlatformSlotRepository platformSlotRepository) {
+                    PlatformSlotRepository platformSlotRepository, PasswordService passwordService) {
         this.memberRepository = memberRepository;
         this.adRepository = adRepository;
         this.userRepository = userRepository;
         this.platformSlotRepository = platformSlotRepository;
+        this.passwordService = passwordService;
     }
 
     @PostConstruct
     public void init() {
         if (memberRepository.count() == 0) {
             memberRepository.saveAll(List.of(
-                new Member("精选商城", "ECOMMERCE", "ecommerce-key", "ecommerce-secret"),
-                new Member("新闻头条", "MEDIA", "newsmedia-key", "newsmedia-secret"),
-                new Member("微光信息流", "MEDIA", "feedmedia-key", "feedmedia-secret")
+                new Member("精选商城", "ECOMMERCE", ecommerceApiKey, ecommerceSecret),
+                new Member("新闻头条", "MEDIA", newsApiKey, newsSecret),
+                new Member("微光信息流", "MEDIA", feedApiKey, feedSecret)
             ));
         }
         if (userRepository.count() == 0) {
             userRepository.saveAll(List.of(
-                new PlatformUser("admin", "123456", "ADMIN", null),
-                new PlatformUser("advertiser", "123456", "ADVERTISER", 1L),
-                new PlatformUser("provider", "123456", "SLOT_PROVIDER", 2L)
+                new PlatformUser("admin", passwordService.hash("123456"), "ADMIN", null),
+                new PlatformUser("advertiser", passwordService.hash("123456"), "ADVERTISER", 1L),
+                new PlatformUser("provider", passwordService.hash("123456"), "SLOT_PROVIDER", 2L)
             ));
         }
         // 第三轮：电商商家登录账号（与 精选商城 memberId=1 绑定）。只补缺，不覆盖已有用户。
         if (userRepository.findByUsername("merchant").isEmpty()) {
-            userRepository.save(new PlatformUser("merchant", "123456", "ADVERTISER", 1L));
+            userRepository.save(new PlatformUser("merchant", passwordService.hash("123456"), "ADVERTISER", 1L));
         }
         // 微光信息流媒体主账号（memberId=3）：结算中心只显示微光归属的点击/结算
         if (userRepository.findByUsername("provider_feed").isEmpty()) {
-            userRepository.save(new PlatformUser("provider_feed", "123456", "SLOT_PROVIDER", 3L));
+            userRepository.save(new PlatformUser("provider_feed", passwordService.hash("123456"), "SLOT_PROVIDER", 3L));
+        }
+        // 电商后台专用服务账号（环境变量配置；不存在时按环境变量创建）
+        if (serviceUsername != null && !serviceUsername.isBlank()
+            && servicePassword != null && !servicePassword.isBlank()
+            && userRepository.findByUsername(serviceUsername).isEmpty()) {
+            userRepository.save(new PlatformUser(serviceUsername, passwordService.hash(servicePassword),
+                "ADVERTISER", 1L));
         }
         // 第四阶段 4A：平台登记媒体广告位（归属只来自 MEDIA 会员，不写死请求体）
         if (platformSlotRepository.findBySlotKey("news-banner-1").isEmpty()) {

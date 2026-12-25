@@ -3,7 +3,7 @@ package com.example.adplatform.entity;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "ad")
+@Table(name = "ad", uniqueConstraints = @UniqueConstraint(name = "uk_ad_member_external", columnNames = {"member_id", "external_id"}))
 public class Ad {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -18,6 +18,9 @@ public class Ad {
     private String targetTags;
     private String status;
     private String rejectReason;
+    private String externalId;
+    @Version
+    private Long version;
 
     public Ad() {}
 
@@ -41,4 +44,8 @@ public class Ad {
     public void setStatus(String status) { this.status = status; }
     public String getRejectReason() { return rejectReason; }
     public void setRejectReason(String rejectReason) { this.rejectReason = rejectReason; }
+    public String getExternalId() { return externalId; }
+    public void setExternalId(String externalId) { this.externalId = externalId; }
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
 }

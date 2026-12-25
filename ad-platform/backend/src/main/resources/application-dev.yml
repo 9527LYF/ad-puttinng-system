@@ -8,3 +8,31 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.H2Dialect
+
+site:
+  api:
+    key: adplatform-key
+    secret: adplatform-secret
+
+platform:
+  api:
+    key: platform-key
+    secret: platform-secret
+  members:
+    ecommerce:
+      api-key: ecommerce-key
+      secret: ecommerce-secret
+    news:
+      api-key: newsmedia-key
+      secret: newsmedia-secret
+    feed:
+      api-key: feedmedia-key
+      secret: feedmedia-secret
+
+  service-account:
+    ecommerce:
+      username: ecommerce-svc
+      password: SvcEcommerce123!
+
+billing:
+  legacy-events-enabled: true

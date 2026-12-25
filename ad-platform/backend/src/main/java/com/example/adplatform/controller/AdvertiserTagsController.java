@@ -14,7 +14,6 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/advertiser")
-@CrossOrigin(origins = "*")
 public class AdvertiserTagsController {
     private final AuthService authService;
     private final InterestTagCatalogService tagCatalogService;

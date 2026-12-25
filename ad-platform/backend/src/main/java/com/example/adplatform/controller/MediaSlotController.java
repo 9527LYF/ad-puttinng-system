@@ -16,7 +16,6 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/media/slots")
-@CrossOrigin(origins = "*")
 public class MediaSlotController {
     private final MemberRepository memberRepository;
     private final PlatformSlotRepository platformSlotRepository;

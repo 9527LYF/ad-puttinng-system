@@ -45,6 +45,19 @@ public class CrossSiteClient {
         return restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), responseType);
     }
 
+    public <T> ResponseEntity<T> getWithHeaders(String url, java.util.Map<String, String> extraHeaders,
+                                                Class<T> responseType) {
+        long ts = System.currentTimeMillis();
+        java.net.URI uri = java.net.URI.create(url);
+        String sig = ApiSigner.sign(secret, "GET", uri.getPath(), uri.getRawQuery(), ts, "");
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Api-Key", apiKey);
+        headers.set("X-Timestamp", String.valueOf(ts));
+        headers.set("X-Signature", sig);
+        if (extraHeaders != null) extraHeaders.forEach(headers::set);
+        return restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), responseType);
+    }
+
     private String toJson(Object body) {
         if (body == null) return "";
         try {

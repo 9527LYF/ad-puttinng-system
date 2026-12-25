@@ -8,7 +8,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/events")
-@CrossOrigin(origins = "*")
 public class TrackingController {
     private final BillingService billingService;
 
@@ -24,7 +23,8 @@ public class TrackingController {
             str(body.get("uid")),
             str(body.get("slotId")),
             str(body.get("requestId")),
-            apiKey
+            apiKey,
+            str(body.get("serveId"))
         );
         return ResponseEntity.ok(Map.of("result", result));
     }
@@ -37,7 +37,8 @@ public class TrackingController {
             str(body.get("uid")),
             str(body.get("slotId")),
             str(body.get("requestId")),
-            apiKey
+            apiKey,
+            str(body.get("serveId"))
         );
         return ResponseEntity.ok(Map.of("result", result));
     }

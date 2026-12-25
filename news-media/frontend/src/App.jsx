@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   Layout, Typography, Card, List, Tag, Space, Image, Skeleton, Empty, Divider,
   Button, Select, Input, Segmented, message, Modal, Alert,
@@ -19,9 +19,13 @@ function resetPageAdDedupe(viewKey) {
   pageUsedAdIds = []
 }
 function serveSlotAd(params) {
+  const { token, ...query } = params
   const run = () => {
     const excludeAdIds = pageUsedAdIds.length ? pageUsedAdIds.join(',') : undefined
-    return axios.get('api/ads/serve', { params: { ...params, excludeAdIds } }).then(r => {
+    return axios.get('api/ads/serve', {
+      params: { ...query, excludeAdIds },
+      headers: token ? { 'X-Token': token } : undefined,
+    }).then(r => {
       const id = r.data?.ad?.adId
       if (id && !pageUsedAdIds.includes(id)) pageUsedAdIds.push(id)
       return r
@@ -44,6 +48,10 @@ const adCreativeUrl = (ad) => {
   return c && !c.startsWith('data:') ? mediaAssetUrl(c) : 'covers/real/tech-01.jpg'
 }
 
+const newRequestId = () => (window.crypto?.randomUUID
+  ? window.crypto.randomUUID()
+  : `req-${Date.now()}-${Math.random().toString(16).slice(2)}`)
+
 const { Header, Content } = Layout
 const { Title, Text, Paragraph } = Typography
 
@@ -60,17 +68,25 @@ function AdBanner({ uid, token, slot, contextTags = '', variant = 'banner' }) {
   const [ad, setAd] = useState(null)
   const [imgBroken, setImgBroken] = useState(false)
   const [reported, setReported] = useState(false)
+  const impressionReqRef = useRef('')
+  const clickReqRef = useRef('')
   const slotId = slot?.platformSlotId || ''
 
   useEffect(() => {
     if (!slotId) return
     setImgBroken(false)
     setReported(false)
+    impressionReqRef.current = ''
+    clickReqRef.current = ''
     serveSlotAd({ uid, token, slotId, contextTags: contextTags || undefined }).then(r => {
       const a = r.data.ad
       setAd(a && a.adId ? a : null)
       if (a && a.adId) {
-        axios.post('api/events/impression', { adId: a.adId, uid, slotId })
+        impressionReqRef.current = newRequestId()
+        clickReqRef.current = newRequestId()
+        axios.post('api/events/impression', {
+          adId: a.adId, serveId: a.serveId, slotId, requestId: impressionReqRef.current,
+        }, { headers: token ? { 'X-Token': token } : undefined })
           .catch(() => message.warning('曝光上报暂不可用，已本地记录'))
       }
     }).catch(() => setAd(null))
@@ -81,7 +97,10 @@ function AdBanner({ uid, token, slot, contextTags = '', variant = 'banner' }) {
   const onAdClick = () => {
     if (reported) return
     setReported(true)
-    axios.post('api/events/click', { adId: ad.adId, uid, slotId })
+    if (!clickReqRef.current) clickReqRef.current = newRequestId()
+    axios.post('api/events/click', {
+      adId: ad.adId, serveId: ad.serveId, slotId, requestId: clickReqRef.current,
+    }, { headers: token ? { 'X-Token': token } : undefined })
       .then(res => {
         const result = res.data?.result
         if (result === 'OK') message.success('已记录点击')

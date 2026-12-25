@@ -31,8 +31,8 @@ public class PlatformIdentity {
     public Map<String, String> verify(String token) {
         if (token == null || token.isBlank()) return null;
         try {
-            String encoded = URLEncoder.encode(token.trim(), StandardCharsets.UTF_8);
-            ResponseEntity<Map> resp = crossSiteClient.get(platformUrl + "/api/identity/me?token=" + encoded, Map.class);
+            ResponseEntity<Map> resp = crossSiteClient.getWithHeaders(
+                platformUrl + "/api/identity/me", Map.of("X-Token", token.trim()), Map.class);
             Map<String, Object> body = resp.getBody();
             if (body == null || !Boolean.TRUE.equals(body.get("ok")) || body.get("uid") == null) return null;
             Object name = body.get("username");

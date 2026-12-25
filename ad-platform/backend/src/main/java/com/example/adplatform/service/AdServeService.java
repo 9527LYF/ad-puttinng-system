@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class AdServeService {
@@ -111,10 +112,10 @@ public class AdServeService {
         }
 
         Ad best = chosen.getAd();
-        AdResponse response = new AdResponse(best.getId(), best.getTitle(), best.getCreativeUrl(),
-            best.getBillingType(), chosen.getMatchReason());
-        requestLogRepository.save(new AdRequestLog(uid, slotId, best.getId()));
-        return response;
+        String serveId = UUID.randomUUID().toString();
+        requestLogRepository.save(new AdRequestLog(uid, slotId, best.getId(), serveId));
+        return new AdResponse(best.getId(), best.getTitle(), best.getCreativeUrl(),
+            best.getBillingType(), chosen.getMatchReason(), serveId);
     }
 
     private boolean freqBlocked(Ad ad, Map<Long, Long> recentAdCounts) {

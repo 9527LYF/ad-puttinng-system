@@ -10,6 +10,8 @@ public class BrowseReportRequest {
     private Long timestamp;
     /** 4C：电商生成 shop-browse-<eventId>，平台按此幂等去重 */
     private String requestId;
+    /** 登录用户 token（放请求体，不拼 URL） */
+    private String token;
 
     public BrowseReportRequest() {}
 
@@ -26,4 +28,6 @@ public class BrowseReportRequest {
     public void setTimestamp(Long timestamp) { this.timestamp = timestamp; }
     public String getRequestId() { return requestId; }
     public void setRequestId(String requestId) { this.requestId = requestId; }
+    public String getToken() { return token; }
+    public void setToken(String token) { this.token = token; }
 }

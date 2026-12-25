@@ -1,6 +1,7 @@
 package com.example.ecommerce.entity;
 
 import jakarta.persistence.*;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "ad")
@@ -19,6 +20,8 @@ public class Ad {
     private String rejectReason;
     @Column(name = "platform_ad_id")
     private Long platformAdId;
+    private Integer syncAttempts = 0;
+    private LocalDateTime lastSyncAttemptAt;
 
     public Ad() {}
 
@@ -42,4 +45,8 @@ public class Ad {
     public void setRejectReason(String rejectReason) { this.rejectReason = rejectReason; }
     public Long getPlatformAdId() { return platformAdId; }
     public void setPlatformAdId(Long platformAdId) { this.platformAdId = platformAdId; }
+    public Integer getSyncAttempts() { return syncAttempts; }
+    public void setSyncAttempts(Integer syncAttempts) { this.syncAttempts = syncAttempts; }
+    public LocalDateTime getLastSyncAttemptAt() { return lastSyncAttemptAt; }
+    public void setLastSyncAttemptAt(LocalDateTime lastSyncAttemptAt) { this.lastSyncAttemptAt = lastSyncAttemptAt; }
 }

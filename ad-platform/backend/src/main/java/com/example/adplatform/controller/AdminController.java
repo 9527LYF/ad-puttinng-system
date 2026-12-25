@@ -22,7 +22,6 @@ import java.util.Set;
 
 @RestController
 @RequestMapping("/api/admin")
-@CrossOrigin(origins = "*")
 public class AdminController {
     private final MemberRepository memberRepository;
     private final AdRepository adRepository;
@@ -56,25 +55,46 @@ public class AdminController {
             ).toList();
         }
         // 不传 page 时返回全量，兼容旧前端调用（只增不减）
-        if (page == null) return ResponseEntity.ok(all);
+        List<Map<String, Object>> views = all.stream().map(AdminController::memberView).toList();
+        if (page == null) return ResponseEntity.ok(views);
         int p = Math.max(0, page);
         int s = (size == null || size < 1) ? 10 : Math.min(size, 100);
-        int from = Math.min(p * s, all.size());
-        int to = Math.min(from + s, all.size());
+        int from = Math.min(p * s, views.size());
+        int to = Math.min(from + s, views.size());
         Map<String, Object> result = new java.util.LinkedHashMap<>();
-        result.put("content", all.subList(from, to));
-        result.put("total", all.size());
+        result.put("content", views.subList(from, to));
+        result.put("total", views.size());
         result.put("page", p);
         result.put("size", s);
         return ResponseEntity.ok(result);
+    }
+
+    private static Map<String, Object> memberView(Member m) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", m.getId());
+        row.put("name", m.getName());
+        row.put("type", m.getType());
+        row.put("apiKey", m.getApiKey());
+        return row;
     }
 
     @PostMapping("/members")
     public ResponseEntity<?> addMember(@RequestHeader(value = "X-Token", required = false) String token,
                                        @RequestBody Map<String, String> body) {
         if (!isAdmin(token)) return ResponseEntity.status(403).body(Map.of("error", "需要管理员权限"));
-        Member m = new Member(body.get("name"), body.get("type"), body.get("apiKey"), body.get("secret"));
-        return ResponseEntity.ok(memberRepository.save(m));
+        String name = body.get("name") == null ? "" : body.get("name").trim();
+        String type = body.get("type") == null ? "" : body.get("type").trim().toUpperCase();
+        String apiKey = body.get("apiKey") == null ? "" : body.get("apiKey").trim();
+        String secret = body.get("secret") == null ? "" : body.get("secret").trim();
+        if (name.isEmpty() || apiKey.isEmpty() || secret.isEmpty()
+            || !(java.util.Set.of("ECOMMERCE", "MEDIA").contains(type))) {
+            return ResponseEntity.badRequest().body(Map.of("error", "会员名称、类型（ECOMMERCE/MEDIA）、apiKey、secret 必填"));
+        }
+        if (memberRepository.findByApiKey(apiKey).isPresent()) {
+            return ResponseEntity.status(409).body(Map.of("error", "apiKey 已存在"));
+        }
+        Member saved = memberRepository.save(new Member(name, type, apiKey, secret));
+        return ResponseEntity.ok(memberView(saved));
     }
 
     @DeleteMapping("/members/{id}")

@@ -232,7 +232,7 @@ function ProductDetail({ product, uid, token, onBack }) {
   )
 }
 
-function AdManage() {
+function AdManage({ token }) {
   const [ads, setAds] = useState([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
@@ -276,7 +276,7 @@ function AdManage() {
       ...values,
       targetTags: Array.isArray(values.targetTags) ? values.targetTags.join(',') : values.targetTags,
     }
-    axios.post('api/ads', payload)
+    axios.post('api/ads', payload, { headers: token ? { 'X-Token': token } : undefined })
       .then(() => { message.success('广告已提交平台审核'); setOpen(false); form.resetFields(); setPage(0); loadAds() })
       .catch(() => message.error('提交失败，请稍后重试'))
   }
@@ -291,7 +291,7 @@ function AdManage() {
     setUploading(true)
     setUploadPercent(0)
     axios.post('api/ads/upload', fd, {
-      headers: { 'Content-Type': 'multipart/form-data' },
+      headers: { 'Content-Type': 'multipart/form-data', ...(token ? { 'X-Token': token } : {}) },
       onUploadProgress: e => { if (e.total) setUploadPercent(Math.round(e.loaded * 100 / e.total)) },
     })
       .then(r => { form.setFieldsValue({ creativeUrl: r.data.url }); message.success('素材上传成功') })
@@ -504,7 +504,7 @@ export default function App() {
               <Segmented value={tab} onChange={setTab}
                 options={[{ label: '商品管理', value: 'products' }, { label: '广告投放', value: 'ads' }]} />
             </div>
-            {tab === 'products' ? <ProductManage token={merchant.token} /> : <AdManage />}
+            {tab === 'products' ? <ProductManage token={merchant.token} /> : <AdManage token={merchant.token} />}
           </div>
         )}
       </Content>
