@@ -103,7 +103,7 @@ public class AdvertiserController {
                                    @RequestBody(required = false) Map<String, Object> body) {
         PlatformUser user = authService.requireRole(token, "ADVERTISER");
         if (user == null) return ResponseEntity.status(403).body(Map.of("error", "需要投放商权限"));
-        Ad ad = adRepository.findById(id).orElse(null);
+        Ad ad = adRepository.findByIdForUpdate(id).orElse(null);
         if (ad == null) return ResponseEntity.status(404).body(Map.of("error", "广告不存在"));
         if (!owns(user, ad)) return ResponseEntity.status(403).body(Map.of("error", "无权操作该广告"));
         if (!"APPROVED".equals(ad.getStatus()) && !"PAUSED".equals(ad.getStatus())) {

@@ -93,8 +93,10 @@ export default function ProviderSlotAdmin() {
       ? axios.put(`${providerSlotsApiBase(meta.site)}/${editing.id}`, { ...payload, enabled: editing.enabled !== false }, { headers })
       : axios.post(providerSlotsApiBase(meta.site), payload, { headers })
     req
-      .then(() => {
-        message.success(editing ? '广告位已更新并同步到平台' : '广告位已创建并同步到平台')
+      .then((r) => {
+        const synced = r.data?.platformSynced !== false && r.data?.syncPending !== true
+        if (synced) message.success(editing ? '广告位已更新并同步到平台' : '广告位已创建并同步到平台')
+        else message.warning('广告位已保存本地，平台登记待自动重试')
         setModalOpen(false); setEditing(null); form.resetFields(); load()
       })
       .catch(e => message.error(e.response?.data?.error || '保存失败，请稍后重试'))
@@ -107,7 +109,12 @@ export default function ProviderSlotAdmin() {
     const body = { name: row.name, size: row.size, enabled: checked }
     if (row.placement) body.placement = row.placement
     axios.put(`${providerSlotsApiBase(meta.site)}/${row.id}`, body, { headers })
-      .then(() => { message.success(checked ? '广告位已启用并同步到平台' : '广告位已停用并同步到平台'); load() })
+      .then((r) => {
+        const synced = r.data?.platformSynced !== false && r.data?.syncPending !== true
+        if (synced) message.success(checked ? '广告位已启用并同步到平台' : '广告位已停用并同步到平台')
+        else message.warning('状态已保存本地，平台登记待自动重试')
+        load()
+      })
       .catch(e => message.error(e.response?.data?.error || '操作失败，请稍后重试'))
       .finally(() => setTogglingId(null))
   }
@@ -127,8 +134,11 @@ export default function ProviderSlotAdmin() {
     {
       title: '状态', dataIndex: 'enabled', width: 104,
       render: (enabled, row) => (
-        <Switch checked={enabled !== false} checkedChildren="启用" unCheckedChildren="停用"
-          loading={togglingId === row.id} onChange={checked => toggleEnabled(row, checked)} />
+        <div>
+          <Switch checked={enabled !== false} checkedChildren="启用" unCheckedChildren="停用"
+            loading={togglingId === row.id} onChange={checked => toggleEnabled(row, checked)} />
+          {row.syncPending ? <div style={{ fontSize: 11, color: '#c97616', marginTop: 2 }}>平台登记待同步</div> : null}
+        </div>
       ),
     },
     {

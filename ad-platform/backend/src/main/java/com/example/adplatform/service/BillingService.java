@@ -124,7 +124,7 @@ public class BillingService {
 
         // CPM: 每累计 1000 次曝光结算一次
         if ("CPM".equalsIgnoreCase(ad.getBillingType())) {
-            long count = impressionRepository.countByAdId(adId);
+            long count = impressionRepository.countByAdIdAndMediaMemberId(adId, media.getId());
             if (count > 0 && count % CPM_IMPRESSION_UNIT == 0) {
                 chargeAndSettle(ad, media, (int) CPM_IMPRESSION_UNIT, 0, bidOf(ad), "CPM");
             }

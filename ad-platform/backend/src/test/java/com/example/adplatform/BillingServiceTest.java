@@ -196,4 +196,24 @@ class BillingServiceTest {
         assertThat(billingService.recordImpression(ad.getId(), "U1", "feed-card-1", "cpm-1001", FEED_KEY)).isEqualTo("BUDGET_EXHAUSTED");
         assertThat(impressionRepository.count()).isEqualTo(1000);
     }
+
+    @Test
+    void cpmSettlesPerMediaInsteadOfGlobalCount() {
+        Ad ad = createAd("cpm-cross-media", "CPM", 1000, 10, "APPROVED");
+        for (int i = 1; i <= 999; i++) {
+            assertThat(billingService.recordImpression(ad.getId(), "U1", "news-banner-1", "cn-" + i, NEWS_KEY)).isEqualTo("OK");
+            assertThat(billingService.recordImpression(ad.getId(), "U1", "feed-card-1", "cf-" + i, FEED_KEY)).isEqualTo("OK");
+        }
+        assertThat(settlementRepository.count()).isZero();
+        assertThat(billingService.recordImpression(ad.getId(), "U1", "news-banner-1", "cn-1000", NEWS_KEY)).isEqualTo("OK");
+        List<Settlement> afterNews = settlementRepository.findAll();
+        assertThat(afterNews).hasSize(1);
+        assertThat(afterNews.get(0).getMediaMemberId()).isEqualTo(2L);
+        assertThat(afterNews.get(0).getAmount()).isEqualTo(10.0);
+
+        assertThat(billingService.recordImpression(ad.getId(), "U1", "feed-card-1", "cf-1000", FEED_KEY)).isEqualTo("OK");
+        List<Settlement> all = settlementRepository.findAll();
+        assertThat(all).hasSize(2);
+        assertThat(all).extracting(Settlement::getMediaMemberId).containsExactlyInAnyOrder(2L, 3L);
+    }
 }

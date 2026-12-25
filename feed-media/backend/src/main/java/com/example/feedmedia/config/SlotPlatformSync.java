@@ -8,12 +8,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.ResponseEntity;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** 广告位登记同步：媒体站创建/修改广告位或启动后，经 HMAC 签名调用平台 /api/media/slots/sync。 */
+/** 广告位登记同步：创建/修改/启动后调用平台签名接口；失败标记 pending 并由定时任务重试。 */
 @Component
 public class SlotPlatformSync {
     private static final Logger log = LoggerFactory.getLogger(SlotPlatformSync.class);
@@ -31,7 +32,14 @@ public class SlotPlatformSync {
     @EventListener(ApplicationReadyEvent.class)
     public void syncAllOnStartup() {
         for (AdSlot slot : slotRepository.findAll()) {
-            if (!sync(slot)) log.warn("启动同步广告位失败，等待下次启动/更新重试: {}", slot.getPlatformSlotId());
+            sync(slot);
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${slot.sync.retry-ms:30000}")
+    public void retryPending() {
+        for (AdSlot slot : slotRepository.findBySyncPendingTrue()) {
+            sync(slot);
         }
     }
 
@@ -45,9 +53,17 @@ public class SlotPlatformSync {
         body.put("enabled", !Boolean.FALSE.equals(slot.getEnabled()));
         try {
             ResponseEntity<Map> resp = crossSiteClient.post(platformUrl + "/api/media/slots/sync", body, Map.class);
-            return resp.getStatusCode().is2xxSuccessful();
+            boolean ok = resp.getStatusCode().is2xxSuccessful();
+            slot.setSyncPending(!ok);
+            slot.setLastSyncError(ok ? null : "平台返回 " + resp.getStatusCode().value());
+            slotRepository.save(slot);
+            return ok;
         } catch (Exception e) {
             log.warn("同步广告位到平台失败(slotKey={}): {}", slot.getPlatformSlotId(), e.getMessage());
+            slot.setSyncPending(true);
+            String err = e.getMessage() == null ? "同步失败" : e.getMessage();
+            slot.setLastSyncError(err.length() > 200 ? err.substring(0, 200) : err);
+            slotRepository.save(slot);
             return false;
         }
     }

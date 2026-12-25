@@ -1,6 +1,8 @@
 package com.example.ecommerce.service;
 
+import com.example.ecommerce.entity.AppMeta;
 import com.example.ecommerce.entity.Product;
+import com.example.ecommerce.repository.AppMetaRepository;
 import com.example.ecommerce.repository.ProductRepository;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
@@ -16,10 +18,13 @@ import java.util.Map;
 @Service
 public class ProductService {
     private static final Logger log = LoggerFactory.getLogger(ProductService.class);
+    private static final String SEED_FLAG = "product-seed-500";
     private final ProductRepository productRepository;
+    private final AppMetaRepository appMetaRepository;
 
-    public ProductService(ProductRepository productRepository) {
+    public ProductService(ProductRepository productRepository, AppMetaRepository appMetaRepository) {
         this.productRepository = productRepository;
+        this.appMetaRepository = appMetaRepository;
     }
 
     /** 商品实拍图，放在前端 public/products/，构建期随静态资源发布；相对路径同时适配 /shop/ 与 shop.子域名 */
@@ -52,15 +57,21 @@ public class ProductService {
         "Max", "Neo", "S Pro", "Air Plus", "Note 5", "Edge", "Prime", "Studio"};
     private static final String[] COLORS = {"曜石黑", "云雾白", "深海蓝", "暖砂金", "松柏绿", "星灰", "珊瑚粉"};
 
+    /**
+     * 4→5：不再按图片路径每次启动重写真实商品；旧机械命名迁移仅靠一次性 SQL，
+     * 500 条演示数据只在首次 seed 时补齐（app_meta 标记），商家删除/修改后重启不还原、不补回。
+     */
     @PostConstruct
     public void seed() {
         if (productRepository.count() == 0) {
-            productRepository.saveAll(baseProducts());
+            List<Product> base = new ArrayList<>(baseProducts());
+            base.forEach(p -> p.setSource("DEMO"));
+            productRepository.saveAll(base);
+            ensureDemoVolumeOnce();
         } else {
             backfill();
+            if (!appMetaRepository.existsById(SEED_FLAG)) ensureDemoVolumeOnce();
         }
-        upgradeLegacyGenerated();
-        ensureDemoVolume();
     }
 
     private static List<Product> baseProducts() {
@@ -116,18 +127,21 @@ public class ProductService {
         }
     }
 
-    /** 演示数据量：只在不足 500 条时追加真实感商品，不覆盖商家手工创建的数据 */
-    private void ensureDemoVolume() {
+    /** 演示数据量：只执行一次（有标记后不再因商家删除而补回），不触碰商家数据 */
+    private void ensureDemoVolumeOnce() {
         long missing = TARGET_DEMO_PRODUCTS - productRepository.count();
-        if (missing <= 0) return;
-        List<Product> extras = new ArrayList<>((int) missing);
-        for (int i = 0; i < missing; i++) {
-            Product p = new Product();
-            applyRealProduct(p, i);
-            extras.add(p);
+        if (missing > 0) {
+            List<Product> extras = new ArrayList<>((int) missing);
+            for (int i = 0; i < missing; i++) {
+                Product p = new Product();
+                p.setSource("DEMO");
+                applyRealProduct(p, i);
+                extras.add(p);
+            }
+            productRepository.saveAll(extras);
+            log.info("电商演示商品已补齐到 {} 条（新增 {} 条真实感数据）", TARGET_DEMO_PRODUCTS, missing);
         }
-        productRepository.saveAll(extras);
-        log.info("电商演示商品已补齐到 {} 条（新增 {} 条真实感数据）", TARGET_DEMO_PRODUCTS, missing);
+        appMetaRepository.save(new AppMeta(SEED_FLAG, String.valueOf(System.currentTimeMillis())));
     }
 
     /** 老库已存在时补齐新增详情列与实拍图，仅填空值，不覆盖已有数据 */
@@ -263,6 +277,7 @@ public class ProductService {
         p.setDescription(description == null ? "" : description);
         p.setBrand(brand == null ? "" : brand);
         p.setImageUrl(imageUrl == null || imageUrl.isBlank() ? null : imageUrl);
+        p.setSource("MERCHANT");
     }
 
     private static String text(Object value) {

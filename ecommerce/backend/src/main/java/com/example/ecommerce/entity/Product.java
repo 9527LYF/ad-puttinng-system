@@ -13,6 +13,8 @@ public class Product {
     private String tags;
     private Double price;
     private String imageUrl;
+    /** DEMO=演示种子商品，MERCHANT=商家创建/修改；种子升级只允许触碰 DEMO */
+    private String source;
     /** 商品详情：品牌 / 描述 / 销量（ddl-auto:update 追加列，向后兼容） */
     private String brand;
     @Column(length = 2000)
@@ -55,4 +57,6 @@ public class Product {
     public void setDescription(String description) { this.description = description; }
     public Integer getSales() { return sales; }
     public void setSales(Integer sales) { this.sales = sales; }
+    public String getSource() { return source; }
+    public void setSource(String source) { this.source = source; }
 }

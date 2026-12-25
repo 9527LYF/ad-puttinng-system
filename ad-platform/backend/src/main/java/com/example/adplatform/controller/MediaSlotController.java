@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 媒体后端同步广告位到平台（服务端调用，/api/media/slots/sync 已加入 SignatureFilter）。
@@ -35,10 +36,18 @@ public class MediaSlotController {
         if (body == null) return ResponseEntity.badRequest().body(Map.of("error", "缺少广告位信息"));
         String slotKey = text(body.get("slotKey"));
         if (slotKey == null) return ResponseEntity.badRequest().body(Map.of("error", "slotKey 不能为空"));
+        if (slotKey.length() > 64 || !slotKey.matches("[A-Za-z0-9_-]{1,64}")) {
+            return ResponseEntity.badRequest().body(Map.of("error", "slotKey 格式无效"));
+        }
         String name = text(body.get("name"));
         String size = text(body.get("size"));
         if (name == null || size == null) return ResponseEntity.badRequest().body(Map.of("error", "广告位名称与尺寸不能为空"));
         if (name.length() > 40 || size.length() > 20) return ResponseEntity.badRequest().body(Map.of("error", "广告位名称或尺寸过长"));
+        Object placementObj = body.get("placement");
+        String placementCheck = text(placementObj);
+        if (placementCheck != null && !Set.of("home-top", "home-right", "feed-inline", "feed-spot").contains(placementCheck)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "placement 无效"));
+        }
         boolean enabled = body.get("enabled") == null || Boolean.parseBoolean(String.valueOf(body.get("enabled")));
 
         PlatformSlot slot = platformSlotRepository.findBySlotKey(slotKey).orElse(null);
