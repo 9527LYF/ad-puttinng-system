@@ -89,7 +89,7 @@ class AdServeRankingTest {
     }
 
     @Test
-    void excludedOrFrequencyBlockedOnlyRelevantAdReturnsNullWithoutExplorationOrLog() {
+    void excludedOrFrequencyBlockedCandidatesFallBackToExplorationAndRelaxedFrequency() {
         String uid = "rank-single-interest-" + UUID.randomUUID();
         String interestTag = "rank-single-interest-tag-" + suffix();
         interestService.setWeight(uid, interestTag, 1.0);
@@ -99,18 +99,40 @@ class AdServeRankingTest {
         for (int i = 0; i < 3; i++) {
             AdResponse top = adServeService.serve(uid, "news-banner-1");
             assertThat(top.getAdId()).isEqualTo(onlyRelevant.getId());
-            assertThat(requestLogRepository.countByUid(uid)).isEqualTo(i + 1L);
 
             AdResponse sidebar = adServeService.serve(uid, "news-sidebar-1", Set.of(top.getAdId()));
-            assertThat(sidebar).isNull();
-            assertThat(requestLogRepository.countByUid(uid)).isEqualTo(i + 1L);
+            assertThat(sidebar).isNotNull();
+            assertThat(sidebar.getAdId()).isNotEqualTo(onlyRelevant.getId());
+            assertThat(sidebar.getMatchReason()).isEqualTo("通用推荐");
         }
 
+        // 唯一相关广告达到频控后，顶部回落探索而不是变空。
         AdResponse fourth = adServeService.serve(uid, "news-banner-1");
-        assertThat(fourth).isNull();
-        assertThat(requestLogRepository.countByUid(uid)).isEqualTo(3);
-        assertThat(requestLogRepository.findByUidAndCreatedAtAfter(
-            uid, java.time.LocalDateTime.now().minusMinutes(30))).hasSize(3);
+        assertThat(fourth).isNotNull();
+        assertThat(fourth.getAdId()).isNotEqualTo(onlyRelevant.getId());
+        assertThat(fourth.getMatchReason()).isEqualTo("通用推荐");
+
+        // 把整池都补到频控上限，验证放宽频控后仍按相关优先/探索规则补位。
+        List<Ad> pool = AdScoreCalculator.candidatePool(adRepository.findByStatus("APPROVED"));
+        List<AdRequestLog> recent = requestLogRepository.findByUidAndCreatedAtAfter(
+            uid, java.time.LocalDateTime.now().minusMinutes(30));
+        for (Ad ad : pool) {
+            long count = recent.stream().filter(log -> ad.getId().equals(log.getAdId())).count();
+            for (long i = count; i < 3; i++) {
+                requestLogRepository.save(new AdRequestLog(uid, "freq-setup", ad.getId(), UUID.randomUUID().toString()));
+            }
+        }
+        long beforeFallback = requestLogRepository.countByUid(uid);
+
+        AdResponse fallbackTop = adServeService.serve(uid, "news-banner-1");
+        assertThat(fallbackTop).isNotNull();
+        assertThat(fallbackTop.getAdId()).isEqualTo(onlyRelevant.getId());
+
+        AdResponse fallbackSidebar = adServeService.serve(
+            uid, "news-sidebar-1", Set.of(fallbackTop.getAdId()));
+        assertThat(fallbackSidebar).isNotNull();
+        assertThat(fallbackSidebar.getAdId()).isNotEqualTo(onlyRelevant.getId());
+        assertThat(requestLogRepository.countByUid(uid)).isEqualTo(beforeFallback + 2);
     }
 
     @Test

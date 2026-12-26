@@ -51,9 +51,9 @@ public class AdServeService {
 
     /**
      * 排序 v2：0.6*兴趣归一化 + 0.2*上下文归一化 + 0.2*出价归一化。
-     * 整池先判断是否有兴趣/上下文命中，再按同页 excludeAdIds 和频控过滤；
-     * 整池有命中但过滤后没有相关候选时返回 null，不拿无关广告兜底；
-     * 只有整池原本没有任何命中时才进入公平探索轮播，不让高出一价者固定占首页。
+     * 同页 excludeAdIds 和频控优先过滤；剩余候选有相关命中时按综合分选（同分轮播），
+     * 没有相关命中时公平探索补位。若频控过滤后为空，则放宽频控并仅保留同页去重，
+     * 只要还有未被本页排除的可投广告就绝不返回 null。
      */
     @Transactional
     public AdResponse serve(String uid, String slotId, Set<Long> excludeAdIds, String contextTags) {
@@ -73,7 +73,6 @@ public class AdServeService {
         List<Ad> pool = AdScoreCalculator.candidatePool(adRepository.findByStatus("APPROVED"));
         Set<String> contextTagSet = AdScoreCalculator.parseContextTags(contextTags);
         List<AdScoreBreakdown> scored = AdScoreCalculator.scoreAll(pool, interests, contextTagSet);
-        boolean hasRelevantInPool = scored.stream().anyMatch(AdScoreBreakdown::isRelevant);
 
         List<AdScoreBreakdown> eligible = new ArrayList<>();
         for (AdScoreBreakdown row : scored) {
@@ -82,6 +81,13 @@ public class AdServeService {
             if (freqBlocked(ad, recentAdCounts)) continue;
             eligible.add(row);
         }
+        if (eligible.isEmpty()) {
+            // 频控只是避免重复展示的优先级过滤：全部被频控时放宽频控，仍遵守本页去重。
+            for (AdScoreBreakdown row : scored) {
+                if (!excluded.contains(row.getAd().getId())) eligible.add(row);
+            }
+        }
+        // 只有候选都被本页 excludeAdIds 排除时才允许空广告位。
         if (eligible.isEmpty()) return null;
 
         long servedCount = requestLogRepository.countByUid(uid);
@@ -90,8 +96,6 @@ public class AdServeService {
         List<AdScoreBreakdown> relevant = eligible.stream()
             .filter(AdScoreBreakdown::isRelevant)
             .toList();
-        // 相关广告只是被同页去重/频控挡住时，不允许退化为无关广告探索，也不写投放日志。
-        if (hasRelevantInPool && relevant.isEmpty()) return null;
         AdScoreBreakdown chosen;
         if (!relevant.isEmpty()) {
             // 有命中：仅命中候选按加权总分竞争；同分档内按 uid+历史投放数确定性轮播
