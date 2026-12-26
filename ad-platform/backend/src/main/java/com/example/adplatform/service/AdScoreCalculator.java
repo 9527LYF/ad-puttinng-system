@@ -31,6 +31,7 @@ public final class AdScoreCalculator {
 
     /**
      * 可投候选池：APPROVED、素材/标题/定向标签正常、预算 > 0，按广告 ID 升序。
+     * 任一定向标签带本地测试残留前缀 zzz-/stage2- 的整条广告都不入池。
      * 同页去重、频控由投放服务在候选池之外处理，不影响出价归一化的基线。
      */
     public static List<Ad> candidatePool(List<Ad> approvedAds) {
@@ -40,9 +41,18 @@ public final class AdScoreCalculator {
             .filter(ad -> ad.getTitle() != null && !ad.getTitle().isBlank() && ad.getTitle().indexOf('?') < 0)
             .filter(ad -> ad.getCreativeUrl() != null && !ad.getCreativeUrl().isBlank())
             .filter(ad -> ad.getTargetTags() != null && !ad.getTargetTags().isBlank() && ad.getTargetTags().indexOf('?') < 0)
+            .filter(ad -> !hasLocalTestTag(ad.getTargetTags()))
             .filter(ad -> ad.getBudget() != null && ad.getBudget() > 0)
             .sorted(Comparator.comparing(Ad::getId, Comparator.nullsLast(Long::compareTo)))
             .toList();
+    }
+
+    private static boolean hasLocalTestTag(String raw) {
+        for (String part : raw.split(",")) {
+            String tag = part.trim();
+            if (tag.startsWith("zzz-") || tag.startsWith("stage2-")) return true;
+        }
+        return false;
     }
 
     /** 解析上下文参数：逗号分隔，忽略空标签与含 ? 的脏标签，最多取前 20 个有效标签。 */

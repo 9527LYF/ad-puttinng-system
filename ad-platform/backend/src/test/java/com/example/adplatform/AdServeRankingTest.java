@@ -89,6 +89,31 @@ class AdServeRankingTest {
     }
 
     @Test
+    void excludedOrFrequencyBlockedOnlyRelevantAdReturnsNullWithoutExplorationOrLog() {
+        String uid = "rank-single-interest-" + UUID.randomUUID();
+        String interestTag = "rank-single-interest-tag-" + suffix();
+        interestService.setWeight(uid, interestTag, 1.0);
+        Ad onlyRelevant = createAd("唯一相关广告-" + suffix(), interestTag, "CPM", 1.0);
+        createAd("无关探索广告-" + suffix(), "rank-single-unrelated-" + suffix(), "CPM", 1_000_000.0);
+
+        for (int i = 0; i < 3; i++) {
+            AdResponse top = adServeService.serve(uid, "news-banner-1");
+            assertThat(top.getAdId()).isEqualTo(onlyRelevant.getId());
+            assertThat(requestLogRepository.countByUid(uid)).isEqualTo(i + 1L);
+
+            AdResponse sidebar = adServeService.serve(uid, "news-sidebar-1", Set.of(top.getAdId()));
+            assertThat(sidebar).isNull();
+            assertThat(requestLogRepository.countByUid(uid)).isEqualTo(i + 1L);
+        }
+
+        AdResponse fourth = adServeService.serve(uid, "news-banner-1");
+        assertThat(fourth).isNull();
+        assertThat(requestLogRepository.countByUid(uid)).isEqualTo(3);
+        assertThat(requestLogRepository.findByUidAndCreatedAtAfter(
+            uid, java.time.LocalDateTime.now().minusMinutes(30))).hasSize(3);
+    }
+
+    @Test
     void relevantLowBidEligibleBeatsIrrelevantHighBid() {
         String uid = "rank-interest-" + UUID.randomUUID();
         String interestTag = "rank-interest-tag-" + suffix();

@@ -34,6 +34,20 @@ class AdScoreCalculatorTest {
     }
 
     @Test
+    void candidatePoolExcludesAdsWithAnyLocalTestResidueTag() {
+        Ad regular = ad(1L, "图书,阅读", "CPC", 1.0);
+        Ad zzzFirst = ad(2L, "zzz-stage2,图书", "CPC", 1.0);
+        Ad zzzLater = ad(3L, "阅读, zzz-4b-topup", "CPC", 1.0);
+        Ad stage2First = ad(4L, "stage2-report,阅读", "CPC", 1.0);
+        Ad stage2Later = ad(5L, "图书, stage2-idempotency", "CPC", 1.0);
+
+        List<Ad> pool = AdScoreCalculator.candidatePool(
+            List.of(stage2Later, zzzLater, regular, stage2First, zzzFirst));
+
+        assertThat(pool).containsExactly(regular);
+    }
+
+    @Test
     void exposesRawAndNormalizedScoresUsingJaccardContext() {
         Ad cpcHigh = ad(1L, "手机, 数码,电脑", "CPC", 2.0);
         Ad cpcLow = ad(2L, "图书,阅读", "CPC", 1.0);

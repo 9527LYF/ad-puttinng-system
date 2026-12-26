@@ -1,6 +1,6 @@
 # Agent 接手指南（HANDOFF）
 
-> 最后更新：2026-12-23（Asia/Shanghai）
+> 最后更新：2026-12-26（Asia/Shanghai）
 > 仓库：`https://github.com/9527LYF/ad-puttinng-system.git`（branch `main`）
 > 当前最新提交：以接手时的 `git log -1` 为准；阶段三提交及验收反馈修复见 `PHASE3_PLAN.md §12`；第四阶段 4A 提交及验证见 `PHASE4_PLAN.md §8`。
 > 工作目录：`D:\proj\ad-system`（Windows）；交接时工作树应保持干净。
@@ -24,6 +24,7 @@
 8. **浏览器“密码串站”**：四站走 `http://localhost/shop|platform|news|feed` 时同属一个 origin，Chrome 密码管理器共用已保存账号；这不是应用登录态串站。本地请用四端口（`http://localhost:8081/` 电商、`8082` 平台、`8083` 新闻、`8084` 信息流）；详见 §6 第 12 条与 `PHASE3_PLAN.md §10`。
 
 9. **2026-12-26 阶段6 修复已提交并推送（`13bd28b`）**：身份 token 签名密钥强制 `IDENTITY_SECRET` 环境变量、电商 `POST /api/browse` 与媒体站 `/api/ads/serve` 必须登录且 uid 只取 token、管理员可操作全部投放（pause/resume/topup）、电商广告提交校验对齐平台 + 重试上限、浏览补报队头阻塞、标签目录冷启动、电商报表/标签接口商家鉴权；四站合计 55 例测试通过（详见 §3.2.14）。**线上部署必须在服务器 `.env` 新增 `IDENTITY_SECRET`（否则平台容器起不来），旧密钥签发的消费者 token 会失效，需重新登录；无数据库结构变更。**
+10. **2026-12-26 广告验收反馈修复（§3.2.15）**：候选池排除任一定向标签以 `zzz-`/`stage2-` 开头的整条历史测试广告；整池有相关候选但被同页去重/频控耗尽时返回空且不写日志，不再回落无关探索，只有整池原本无相关候选才探索。平台 49 例通过；本地暂停 ad7/9/12/14/15，保留全部数据与临时验收用户 U040/U041。
 
 ---
 
@@ -388,6 +389,15 @@ node scripts/sync-frontend-shared.mjs
 - **测试**：四站合计 **55 例**全过（平台 47：`AdvertiserLifecycleTest` +1 管理员操作、`InterestOnboardingTest` +1 冷启动目录；电商 5：新增 `BrowseFlowTest` 2 例（浏览鉴权/uid 取 token、耗尽事件不阻塞补报）；新闻 1；信息流 2）。
 - **实测（dev H2，四后端本地启动）**：旧默认密钥伪造 token → 401；匿名 `POST /api/browse` / 匿名 `/api/ads/serve` → 401；带 token 但 body 伪造 `uid:U999` → 兴趣只写入 token 用户、U999 为空；admin `pause/topup/resume` → 200；超长标签创建 → 400；正常创建 → 200 且 platformAdId 已同步；无 token `GET /api/ads/report` / `/api/ads/tags` → 401，带商家 token → 200；全新库引导选项 18 个、注册后 onboarding 提交「咖啡、耳机」→ ok。
 - **部署提示**：线上 `.env` 需新增 `IDENTITY_SECRET`（随机长字符串，可用 `openssl rand -hex 32`）；平台容器缺少该变量会直接启动失败。无需手工 SQL。
+
+### 3.2.15 兴趣用户无关广告回落与历史测试广告混入修复（2026-12-26，本地验证通过）
+
+- **背景/根因**：本地 Docker 验收中，demo5（U037，兴趣 `图书/阅读`）只有 ad6「精选好书 文学经典」一条相关广告；旧逻辑在同页 `excludeAdIds` 或 30 分钟 3 次频控把相关候选过滤完后，直接对剩余无关候选做公平探索，且探索随 `servedCount` 轮播，导致每次刷新都换无关广告。历史测试广告仍为 APPROVED/预算>0，其中 ad12/ad14（`zzz-stage2`）、ad15（`zzz-4b-topup`）进入候选池，ad14 还使用有线耳机图造成「阶段二-报表归属」图文不符；ad7「Docker Test Ad」与脏标签 ad9 也是本地残留。
+- **候选池口径**：`AdScoreCalculator.candidatePool` 保留 APPROVED、标题/素材/标签健康、预算>0、按 id 升序等全部旧过滤，新增：将 `targetTags` 逗号拆分并 trim 后，**任一标签以 `zzz-` 或 `stage2-` 开头就排除整条广告**，不是只移除该标签。与 `InterestTagCatalogService` 的测试残留前缀过滤一致；实际投放、评分试算与标签目录共用的候选池均生效，无 DDL/迁移。
+- **投放口径**：`AdServeService.serve` 在 `excludeAdIds`/频控之前，对整池 `scored` 记录 `hasRelevantInPool`。过滤后仍有相关候选时，综合分排序与同分轮播完全不变；`hasRelevantInPool=true` 但 eligible 中相关候选为空时直接返回 `null`，**不写 `AdRequestLog`、不探索无关广告**。仅当整池原本 `isRelevant` 全为 false（无兴趣新用户/无匹配上下文）时，才按原 `uid hash + servedCount` 在 eligible 中公平探索。频控仍 3 次/30 分钟，参数与跨 slot 计数不变。
+- **自动化/构建**：原平台 **47 例全部保留且通过，未改任何旧断言**；新增 `AdScoreCalculatorTest.candidatePoolExcludesAdsWithAnyLocalTestResidueTag`（两个前缀位于首/后续标签均整条排除）与 `AdServeRankingTest.excludedOrFrequencyBlockedOnlyRelevantAdReturnsNullWithoutExplorationOrLog`（前 3 次均投唯一相关广告、每次同页第二请求为空且不增日志、第 4 次频控后也为空）。原 `noHitExploresByRotationInsteadOfPickingHighBid` 保持通过，总计 **49 例，0 failures/errors/skipped**。`ad-platform/backend` 下 `../../.tools/apache-maven-3.9.9/bin/mvn -o test` 与 `mvn -o -DskipTests package` 均成功。
+- **本地数据/部署**：用 admin/123456 登录 `:8082`，通过 `POST /api/advertiser/ads/{id}/pause` 将 ad7、ad9、ad12、ad14、ad15 全部置为 PAUSED；ad1–6、ad18 仍 APPROVED。只更新状态，未删行、未清库。新 jar `docker cp` 到 `ad-system-ad-platform-1:/app/app.jar` 后仅 `docker restart` 平台容器，容器内外 SHA-256 均为 `9a027893bf984ec1277e6b60a48cd3a57aa4c97f16bc5154fea6291bd65ed72a`；未 down、未重建镜像/其他容器，9 容器仍 Up。
+- **真实 HTTP 验收**：临时用户 `accept_books_1798267681`（U040）注册后以中文 JSON 文件 + `curl --data-binary` 调 onboarding 选择 `图书/阅读`，两标签权重均 1。走新闻站 `:8083/api/ads/serve` 模拟 6 次加载（顶部 `news-banner-1`，右栏 `news-slot-f9d858a7` 带顶部 `excludeAdIds`）：第 1–3 次 top 均为 ad6、right 均空；第 4–6 次 top/right 均空；无任何阶段二/4B/Docker Test Ad。数据库 U040 仅 3 条 serve 日志 `6,6,6`，证明空响应不写日志。无兴趣临时用户 `accept_explore_1798267681`（U041，不 onboarding）连续 3 次分别得到 ad18、ad1、ad2，均为「通用推荐」，探索轮播保留。两个临时用户与其日志/兴趣数据按要求保留，未清理。
 
 ### 3.3 待办与已知限制（接手第一件事看这里）
 
