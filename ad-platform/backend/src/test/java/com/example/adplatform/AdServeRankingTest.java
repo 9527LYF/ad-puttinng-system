@@ -109,7 +109,7 @@ class AdServeRankingTest {
         Ad third = createAd("第三候选-" + suffix(), "rank-third-" + suffix(), "CPM", 1_000_000.0);
         List<Ad> oldestOrder = List.of(oldest, secondOldest, third, onlyRelevant);
 
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 2; i++) {
             AdResponse top = adServeService.serve(uid, "news-banner-1");
             assertThat(top.getAdId()).isEqualTo(onlyRelevant.getId());
 
@@ -119,16 +119,16 @@ class AdServeRankingTest {
             assertThat(sidebar.getMatchReason()).isEqualTo("通用推荐");
         }
 
-        AdResponse fourth = adServeService.serve(uid, "news-banner-1");
-        assertThat(fourth).isNotNull();
-        assertThat(fourth.getAdId()).isNotEqualTo(onlyRelevant.getId());
-        assertThat(fourth.getMatchReason()).isEqualTo("通用推荐");
+        AdResponse thirdResponse = adServeService.serve(uid, "news-banner-1");
+        assertThat(thirdResponse).isNotNull();
+        assertThat(thirdResponse.getAdId()).isNotEqualTo(onlyRelevant.getId());
+        assertThat(thirdResponse.getMatchReason()).isEqualTo("通用推荐");
 
-        // 整池补到 3 次正常下发，并明确最后下发顺序：oldest 最旧，相关广告最新。
+        // 整池补到每小时 2 次正常下发，并明确最后下发顺序：oldest 最旧，相关广告最新。
         List<AdRequestLog> beforeSetup = requestLogRepository.findByUid(uid);
         for (Ad ad : oldestOrder) {
             long count = beforeSetup.stream().filter(log -> ad.getId().equals(log.getAdId())).count();
-            for (long i = count; i < 3; i++) {
+            for (long i = count; i < 2; i++) {
                 requestLogRepository.save(new AdRequestLog(
                     uid, "freq-setup", ad.getId(), UUID.randomUUID().toString()));
             }
@@ -159,7 +159,7 @@ class AdServeRankingTest {
         assertThat(afterFallback.stream().filter(log -> !log.isFallback()).count()).isEqualTo(normalLogCount);
         for (Ad ad : oldestOrder) {
             assertThat(afterFallback.stream()
-                .filter(log -> !log.isFallback() && ad.getId().equals(log.getAdId())).count()).isEqualTo(3);
+                .filter(log -> !log.isFallback() && ad.getId().equals(log.getAdId())).count()).isEqualTo(2);
         }
     }
 

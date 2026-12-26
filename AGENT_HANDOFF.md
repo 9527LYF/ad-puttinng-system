@@ -25,7 +25,8 @@
 
 9. **2026-12-26 阶段6 修复已提交并推送（`13bd28b`）**：身份 token 签名密钥强制 `IDENTITY_SECRET` 环境变量、电商 `POST /api/browse` 与媒体站 `/api/ads/serve` 必须登录且 uid 只取 token、管理员可操作全部投放（pause/resume/topup）、电商广告提交校验对齐平台 + 重试上限、浏览补报队头阻塞、标签目录冷启动、电商报表/标签接口商家鉴权；四站合计 55 例测试通过（详见 §3.2.14）。**线上部署必须在服务器 `.env` 新增 `IDENTITY_SECRET`（否则平台容器起不来），旧密钥签发的消费者 token 会失效，需重新登录；无数据库结构变更。**
 10. **2026-12-26 广告验收反馈最终口径（§3.2.15）**：候选池排除任一定向标签以 `zzz-`/`stage2-` 开头的整条历史测试广告；投放采用相关优先、相关耗尽公平探索补位，频控只作优先级过滤，全部被频控时放宽频控并仅保留本页去重，**只要有未被本页排除的可投广告就绝不空位**。平台 49 例通过；本地 ad7/9/12/14/15 保持 PAUSED，U042 连续 14 次双广告位实测无空位，全部临时数据保留。
-11. **2026-12-26 频控自锁修复与 70 条种子（§3.2.16，最新口径）**：兜底日志新增 `fallback=true` 且不计频控，兜底改选最久未下发广告、不再相关优先；同分/探索改为 `(uid,slotId)` 独立轮播。七大类各 10 条共 70 条可投广告、18 标签均至少 10 条覆盖。平台 50 例通过；U044 双 slot 各轮转 10 条图书广告，U045 在 70×3 正常上限后连续兜底仍轮换且计数不自锁。
+11. **2026-12-26 频控自锁修复与 70 条种子（§3.2.16）**：兜底日志新增 `fallback=true` 且不计频控，兜底改选最久未下发广告、不再相关优先；同分/探索改为 `(uid,slotId)` 独立轮播。七大类各 10 条共 70 条可投广告、18 标签均至少 10 条覆盖。平台 50 例通过；U044 双 slot 各轮转 10 条图书广告，U045 在 70×3 正常上限后连续兜底仍轮换且计数不自锁。
+12. **2026-12-26 双窗口频控（§3.2.17，最新口径）**：同一 uid 同一广告改为「最近 1 小时正常下发 ≤2 次 + 最近 24 小时正常下发 ≤5 次」双窗口，任一达到上限即过滤；只统计 `fallback=false`，兜底逻辑与广告位不空保持不变。配置改为 `ad.serve.freq-max-per-hour:2`（`AD_SERVE_FREQ_MAX_PER_HOUR`）与 `ad.serve.freq-max-per-day:5`（`AD_SERVE_FREQ_MAX_PER_DAY`），旧配置键移除。平台 51 例通过；U047 连续 15 次双广告位（30 响应）全部非空，每广告最多出现 2 次且无超限/无测试残留。
 
 ---
 
@@ -404,13 +405,22 @@ node scripts/sync-frontend-shared.mjs
 
 - **背景**：demo5/U037 历史日志证明，旧兜底仍写普通 `ad_request_log` 并计入频控，导致所有候选永远 ≥3；兜底又执行相关优先，使单兴趣用户一直锁定同一相关广告。旧轮播以 uid 全站 `servedCount` 步进，两个广告位交替请求每次 +2，候选数为偶数时只覆盖一半。本节取代 §3.2.15 中“兜底仍按相关优先/探索”和旧轮播基准的描述；候选池 `zzz-`/`stage2-` 过滤继续有效。
 - **日志结构与频控统计**：`AdRequestLog` 新增 `fallback boolean`（Java 默认 false，`@Column(nullable=false,columnDefinition="boolean default false")`），本地 PostgreSQL 由 JPA `ddl-auto=update` 自动加列，历史 820 行均为 false，无手工 SQL。`AdRequestLogRepository` 新增 `findByUid` 与 `countByUidAndSlotId`。serve 一次读取该 uid 全部日志：窗口频控只累计 `fallback=false`；最后下发时间使用包含兜底在内的全部日志。
-- **正常/兜底规则**：`eligible0=candidatePool-excludeAdIds`，为空才返回 null 且不写日志。正常 `eligible=eligible0 中窗口正常次数<K`；有相关候选仍按综合分+同分轮播，无相关候选仍公平探索。若 eligible 为空，从 eligible0 选最后下发时间最早者（从未下发优先，同时间 ad id 升序），**不再看 isRelevant/综合分**，日志写 `fallback=true`。兜底不增加频控计数，但其时间会参与后续最久未下发排序，因此持续轮换；eligible0 非空绝不返回 null。K/窗口仍为 3 次/30 分钟。
+- **正常/兜底规则**：`eligible0=candidatePool-excludeAdIds`，为空才返回 null 且不写日志。正常 `eligible=eligible0 中窗口正常次数<K`；有相关候选仍按综合分+同分轮播，无相关候选仍公平探索。若 eligible 为空，从 eligible0 选最后下发时间最早者（从未下发优先，同时间 ad id 升序），**不再看 isRelevant/综合分**，日志写 `fallback=true`。兜底不增加频控计数，但其时间会参与后续最久未下发排序，因此持续轮换；eligible0 非空绝不返回 null。K/窗口当时为 3 次/30 分钟，现已由 §3.2.17 改为双窗口（1 小时 ≤2 次、24 小时 ≤5 次）。
 - **轮播公平性**：同分/探索的 `rotationBase` 改为 `Objects.hashCode(uid+"|"+slotId)+countByUidAndSlotId(uid,slotId)`，各 slot 独立 +1。`AdServeRankingTest` 中 `noHit...` 与同分用例只按此新公式更新旧断言，排序规则本身未变；新增双 slot 交替各 `2×N` 请求覆盖全部 N 条候选的回归。
 - **70 条正式种子**：`SeedData.ensureRichSeedAds()` 新增 63 条，和既有 7 条组成手机/电脑/耳机/咖啡/户外/图书/手表各 10 条。按标题+memberId=1 判重，只补缺、不删旧、不覆盖；新条 APPROVED、memberId1、预算 500–1000，同类沿用既有 billingType/bidPrice（手机 CPC2、电脑 CPM20、耳机 CPC1.5、咖啡 CPM15、户外 CPC1、图书 CPM10、手表 CPC1.8），保证同类同分轮播。标题、creativeUrl 全部唯一；18 个引导标签均 ≥10 条覆盖。
 - **素材**：从 news/feed 现有 Pexels 图复制 33 张到 `ecommerce/frontend/public/products/real`（news-/feed- 前缀防覆盖），结合既有商品图完成 63 条新广告分配；未复用 7 条种子图。静态校验 70 个文件存在、70 个 URL 与 70 个 SHA-256 全部不同。电商 `npm run build`、后端 package 并注入 jar，新图与既有种子图均实测 200 image/jpeg。
 - **测试/构建**：平台 **50 例全过**。覆盖单相关前 3 次优先及后续探索、全候选频控后最久未下发、fallback=true 不计频控且继续轮换、兜底不优先相关、全 exclude 返回 null、双 slot 全候选公平覆盖；SeedDataTest 验证新库 70 条/每类 10 条/URL 唯一/同计费出价及重复 init 不插入。平台 `mvn -o test`、平台与电商 `mvn -o -DskipTests package`、电商前端 build 均成功。
 - **部署**：平台 jar SHA-256 `2c530060db6b30435465020a17503b58d04e529f8793a55df30a2fd7c8645a66`，电商 jar `360f3687e6ebea3de36a639daf6af039adc037f5e06bf992e0b5a927c7d16fee`；分别 docker cp 到平台/电商 `/app/app.jar` 并只重启对应容器，校验和一致。未 down、未重建镜像/其他容器。旧库总 ad=81（含历史），正式可投 70；ad7/9/12/14/15 保持 PAUSED。
 - **实测**：admin `/api/admin/ads/all` 验证每类 10 条、70 标题/URL 唯一、18 标签覆盖达标。新图书/阅读用户 `rich_books_1798270048`（U044）连续 12 次新闻顶部+右栏，24 响应全非空、同页不重复，**顶部与右栏都分别覆盖 10/10 图书广告**，无残留。无兴趣 U045 最初 4 次探索为 ad20/21/22/23；继续真实 HTTP 压到正常日志 210 条（70 候选各 3 次）后，又有 34 条 fallback=true，正常计数不增长，最后 20 次兜底为 20 条不同广告且全非空。新图 `feed-tech-01`、`news-culture-08`、`news-health-06` 与既有 `books-01`、`3-earbuds` 均 200。另一无兴趣用户 U046 在信息流 `feed-card-1`/`feed-spot-1` 分别得到 ad34/ad48，均为通用推荐且同页不重复。临时用户及日志保留。
+
+### 3.2.17 双窗口频控：每小时 ≤2 次 + 每天 ≤5 次（2026-12-26，本地验证通过）
+
+- **配置口径**：`application.yml` 的 `ad.serve` 改为 `freq-max-per-hour: ${AD_SERVE_FREQ_MAX_PER_HOUR:2}`、`freq-max-per-day: ${AD_SERVE_FREQ_MAX_PER_DAY:5}`；旧 `freq-window-minutes` / `freq-max-per-user-ad` 删除。环境变量分别为 `AD_SERVE_FREQ_MAX_PER_HOUR`、`AD_SERVE_FREQ_MAX_PER_DAY`。
+- **实现**：`AdServeService.serve` 仍一次读取 `findByUid(uid)` 全部日志，分别累计 `hourlyAdCounts`（`createdAt > now - 1h`）和 `dailyAdCounts`（`createdAt > now - 24h`），两个计数都只包含 `fallback=false`。`freqBlocked = 小时计数 >= 每小时上限 || 天计数 >= 每天上限`，任一满足即过滤。正常路径的相关优先/综合分/探索、兜底从 `eligible0` 选最久未下发（含兜底时间）、`fallback=true` 日志不占额度、`eligible0` 非空绝不空位均保持不变。
+- **轮播边界**：探索路径现在在 `eligible0` 完整候选环上按 `(uid,slotId)` 独立步进，并跳过被频控的候选，避免 `eligible` 缩短后取模造成候选饥饿；无频控时首候选与原 `floorMod(rotationBase, eligible.size())` 等价。`AdServeRankingTest` 已同步此边界。
+- **测试**：平台 **51 例，0 failures/errors/skipped**。`AdServeFrequencyTest` 更新为 `thirdServeWithinHourSkipsSeenAdAndAnotherUidIsUnaffected`（同一广告 1 小时内第 3 次被过滤，另一 uid 不受影响）；新增 `dailyLimitSpansHoursAndFallbackLogsDoNotConsumeEitherQuota`（5 条正常日志放在 2 小时前，跨过 1 小时仍因 24 小时第 6 次被过滤；1 条正常+10 条 fallback 日志不占两窗口额度）。`AdServeRankingTest` 的兜底/单相关用例按每小时 2 次更新，双 slot 探索覆盖全部候选保持通过。`mvn -o test`、`mvn -o -DskipTests package` 成功。
+- **部署**：新平台 jar SHA-256 `3c172863f0105679b91c937ff78a0ae45ebf4d022b295b8b9448a59b6e0407fc`，`docker cp` 注入 `ad-system-ad-platform-1:/app/app.jar` 后仅 `docker restart` 平台容器；容器内校验和一致，平台/新闻/信息流/电商均 200，未 down/未重建镜像/未改电商容器。
+- **真实 HTTP 验收**：新注册 `dual_books_1798271130`（U047）并以中文 JSON 文件 + `--data-binary` 完成 `图书/阅读` onboarding；新闻站 `:8083/api/ads/serve` 模拟 15 次刷新（顶部 `news-banner-1`，右栏 `news-slot-f9d858a7` 带顶部 `excludeAdIds`）：30 个响应全部非空且同页不重复；单广告出现最多 2 次（1 小时上限），ad6/64/65/66/67/68/69/70/71/72/73/74 各 2 次、ad42/43/44/45/46/75 各 1 次；无 `zzz-`/`stage2-`/PAUSED/测试残留。数据库 U047 共 30 条 `fallback=false` 日志，1 小时与 24 小时窗口的按广告超限数均为 0，测试广告日志为 0。临时用户及日志保留、未清库。
 
 ### 3.3 待办与已知限制（接手第一件事看这里）
 

@@ -67,5 +67,5 @@ upload:
 # 4B：同一 uid 在窗口内看到同一广告达到上限后，从候选里过滤（AdRequestLog 计数）
 ad:
   serve:
-    freq-window-minutes: ${AD_SERVE_FREQ_WINDOW_MINUTES:30}
-    freq-max-per-user-ad: ${AD_SERVE_FREQ_MAX_PER_USER_AD:3}
+    freq-max-per-hour: ${AD_SERVE_FREQ_MAX_PER_HOUR:2}
+    freq-max-per-day: ${AD_SERVE_FREQ_MAX_PER_DAY:5}

@@ -27,11 +27,11 @@ public class AdServeService {
     private final InterestService interestService;
     private final AdRequestLogRepository requestLogRepository;
 
-    @Value("${ad.serve.freq-window-minutes:30}")
-    private long freqWindowMinutes;
+    @Value("${ad.serve.freq-max-per-hour:2}")
+    private int freqMaxPerHour;
 
-    @Value("${ad.serve.freq-max-per-user-ad:3}")
-    private int freqMaxPerUserAd;
+    @Value("${ad.serve.freq-max-per-day:5}")
+    private int freqMaxPerDay;
 
     public AdServeService(AdRepository adRepository, InterestService interestService, AdRequestLogRepository requestLogRepository) {
         this.adRepository = adRepository;
@@ -58,15 +58,19 @@ public class AdServeService {
     public AdResponse serve(String uid, String slotId, Set<Long> excludeAdIds, String contextTags) {
         Set<Long> excluded = excludeAdIds == null ? Set.of() : excludeAdIds;
 
-        Map<Long, Long> recentAdCounts = new HashMap<>();
+        Map<Long, Long> hourlyAdCounts = new HashMap<>();
+        Map<Long, Long> dailyAdCounts = new HashMap<>();
         Map<Long, LocalDateTime> lastServedAt = new HashMap<>();
-        LocalDateTime since = LocalDateTime.now().minusMinutes(freqWindowMinutes);
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime hourSince = now.minusHours(1);
+        LocalDateTime daySince = now.minusHours(24);
         for (AdRequestLog log : requestLogRepository.findByUid(uid)) {
             if (log.getAdId() == null) continue;
             LocalDateTime createdAt = log.getCreatedAt();
-            // 频控只统计窗口内的正常下发；兜底记录不会继续抬高计数造成自锁。
-            if (!log.isFallback() && createdAt != null && createdAt.isAfter(since)) {
-                recentAdCounts.merge(log.getAdId(), 1L, Long::sum);
+            // 双窗口都只统计正常下发；任一窗口达到上限即过滤，兜底记录不占额度。
+            if (!log.isFallback() && createdAt != null) {
+                if (createdAt.isAfter(hourSince)) hourlyAdCounts.merge(log.getAdId(), 1L, Long::sum);
+                if (createdAt.isAfter(daySince)) dailyAdCounts.merge(log.getAdId(), 1L, Long::sum);
             }
             // 最久未下发判断使用全部历史（含兜底），保证兜底自身也持续轮换。
             if (createdAt != null) {
@@ -87,7 +91,7 @@ public class AdServeService {
         // 只有候选都被本页 excludeAdIds 排除时才允许空广告位。
         if (eligible0.isEmpty()) return null;
         List<AdScoreBreakdown> eligible = eligible0.stream()
-            .filter(row -> !freqBlocked(row.getAd(), recentAdCounts))
+            .filter(row -> !freqBlocked(row.getAd(), hourlyAdCounts, dailyAdCounts))
             .toList();
 
         long servedCount = requestLogRepository.countByUidAndSlotId(uid, slotId);
@@ -118,13 +122,20 @@ public class AdServeService {
                 int start = (int) Math.floorMod(rotationBase, (long) tied.size());
                 chosen = tied.get(start);
             } else {
-                // 兴趣、上下文都没有命中：忽略综合分/出价，按全部可投候选公平轮播（探索）
-                List<AdScoreBreakdown> explore = eligible.stream()
+                // 在完整候选环上步进并跳过频控项，避免 eligible 缩短后取模造成部分广告饥饿。
+                List<AdScoreBreakdown> explore = eligible0.stream()
                     .sorted(Comparator.comparing((AdScoreBreakdown row) -> row.getAd().getId(),
                         Comparator.nullsLast(Long::compareTo)))
                     .toList();
                 int start = (int) Math.floorMod(rotationBase, (long) explore.size());
                 chosen = explore.get(start);
+                for (int offset = 0; offset < explore.size(); offset++) {
+                    AdScoreBreakdown candidate = explore.get((start + offset) % explore.size());
+                    if (!freqBlocked(candidate.getAd(), hourlyAdCounts, dailyAdCounts)) {
+                        chosen = candidate;
+                        break;
+                    }
+                }
             }
         }
 
@@ -135,8 +146,11 @@ public class AdServeService {
             best.getBillingType(), chosen.getMatchReason(), serveId);
     }
 
-    private boolean freqBlocked(Ad ad, Map<Long, Long> recentAdCounts) {
-        return freqMaxPerUserAd > 0 && freqWindowMinutes > 0
-            && recentAdCounts.getOrDefault(ad.getId(), 0L) >= freqMaxPerUserAd;
+    private boolean freqBlocked(Ad ad, Map<Long, Long> hourlyAdCounts, Map<Long, Long> dailyAdCounts) {
+        boolean hourBlocked = freqMaxPerHour > 0
+            && hourlyAdCounts.getOrDefault(ad.getId(), 0L) >= freqMaxPerHour;
+        boolean dayBlocked = freqMaxPerDay > 0
+            && dailyAdCounts.getOrDefault(ad.getId(), 0L) >= freqMaxPerDay;
+        return hourBlocked || dayBlocked;
     }
 }
