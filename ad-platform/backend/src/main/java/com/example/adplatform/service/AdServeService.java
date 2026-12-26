@@ -50,21 +50,28 @@ public class AdServeService {
     }
 
     /**
-     * 排序 v2：0.6*兴趣归一化 + 0.2*上下文归一化 + 0.2*出价归一化。
-     * 同页 excludeAdIds 和频控优先过滤；剩余候选有相关命中时按综合分选（同分轮播），
-     * 没有相关命中时公平探索补位。若频控过滤后为空，则放宽频控并仅保留同页去重，
-     * 只要还有未被本页排除的可投广告就绝不返回 null。
+     * 正常路径先做同页去重和频控，再按相关优先/公平探索选择；
+     * 全部被频控时从同页可用候选中选择最久未下发的广告，不再看相关性与综合分。
+     * 兜底日志不计入频控；只有候选全部被本页 excludeAdIds 排除时才返回 null。
      */
     @Transactional
     public AdResponse serve(String uid, String slotId, Set<Long> excludeAdIds, String contextTags) {
         Set<Long> excluded = excludeAdIds == null ? Set.of() : excludeAdIds;
 
-        // 4B 频控：统计窗口内同一 uid 已看到每个广告的次数（AdRequestLog 为每次 serve 记录）
         Map<Long, Long> recentAdCounts = new HashMap<>();
-        if (freqMaxPerUserAd > 0 && freqWindowMinutes > 0) {
-            LocalDateTime since = LocalDateTime.now().minusMinutes(freqWindowMinutes);
-            for (AdRequestLog log : requestLogRepository.findByUidAndCreatedAtAfter(uid, since)) {
-                if (log.getAdId() != null) recentAdCounts.merge(log.getAdId(), 1L, Long::sum);
+        Map<Long, LocalDateTime> lastServedAt = new HashMap<>();
+        LocalDateTime since = LocalDateTime.now().minusMinutes(freqWindowMinutes);
+        for (AdRequestLog log : requestLogRepository.findByUid(uid)) {
+            if (log.getAdId() == null) continue;
+            LocalDateTime createdAt = log.getCreatedAt();
+            // 频控只统计窗口内的正常下发；兜底记录不会继续抬高计数造成自锁。
+            if (!log.isFallback() && createdAt != null && createdAt.isAfter(since)) {
+                recentAdCounts.merge(log.getAdId(), 1L, Long::sum);
+            }
+            // 最久未下发判断使用全部历史（含兜底），保证兜底自身也持续轮换。
+            if (createdAt != null) {
+                lastServedAt.merge(log.getAdId(), createdAt,
+                    (a, b) -> a.isAfter(b) ? a : b);
             }
         }
 
@@ -74,54 +81,56 @@ public class AdServeService {
         Set<String> contextTagSet = AdScoreCalculator.parseContextTags(contextTags);
         List<AdScoreBreakdown> scored = AdScoreCalculator.scoreAll(pool, interests, contextTagSet);
 
-        List<AdScoreBreakdown> eligible = new ArrayList<>();
-        for (AdScoreBreakdown row : scored) {
-            Ad ad = row.getAd();
-            if (excluded.contains(ad.getId())) continue;
-            if (freqBlocked(ad, recentAdCounts)) continue;
-            eligible.add(row);
-        }
-        if (eligible.isEmpty()) {
-            // 频控只是避免重复展示的优先级过滤：全部被频控时放宽频控，仍遵守本页去重。
-            for (AdScoreBreakdown row : scored) {
-                if (!excluded.contains(row.getAd().getId())) eligible.add(row);
-            }
-        }
-        // 只有候选都被本页 excludeAdIds 排除时才允许空广告位。
-        if (eligible.isEmpty()) return null;
-
-        long servedCount = requestLogRepository.countByUid(uid);
-        long rotationBase = (long) Objects.hashCode(uid) + servedCount;
-
-        List<AdScoreBreakdown> relevant = eligible.stream()
-            .filter(AdScoreBreakdown::isRelevant)
+        List<AdScoreBreakdown> eligible0 = scored.stream()
+            .filter(row -> !excluded.contains(row.getAd().getId()))
             .toList();
+        // 只有候选都被本页 excludeAdIds 排除时才允许空广告位。
+        if (eligible0.isEmpty()) return null;
+        List<AdScoreBreakdown> eligible = eligible0.stream()
+            .filter(row -> !freqBlocked(row.getAd(), recentAdCounts))
+            .toList();
+
+        long servedCount = requestLogRepository.countByUidAndSlotId(uid, slotId);
+        long rotationBase = (long) Objects.hashCode(uid + "|" + slotId) + servedCount;
+        boolean fallback = eligible.isEmpty();
         AdScoreBreakdown chosen;
-        if (!relevant.isEmpty()) {
-            // 有命中：仅命中候选按加权总分竞争；同分档内按 uid+历史投放数确定性轮播
-            double bestScore = relevant.stream()
-                .mapToDouble(AdScoreBreakdown::getTotalScore)
-                .max().orElse(0.0);
-            List<AdScoreBreakdown> tied = relevant.stream()
-                .filter(row -> Double.compare(row.getTotalScore(), bestScore) == 0)
-                .sorted(Comparator.comparing((AdScoreBreakdown row) -> row.getAd().getId(),
-                    Comparator.nullsLast(Long::compareTo)))
-                .toList();
-            int start = (int) Math.floorMod(rotationBase, (long) tied.size());
-            chosen = tied.get(start);
+        if (fallback) {
+            // 兜底只看最后下发时间：从未下发优先，其次最久未下发，同时间按广告 id 升序。
+            Comparator<AdScoreBreakdown> oldestFirst = Comparator
+                .comparing((AdScoreBreakdown row) -> lastServedAt.get(row.getAd().getId()),
+                    Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(row -> row.getAd().getId(), Comparator.nullsLast(Long::compareTo));
+            chosen = eligible0.stream().min(oldestFirst).orElseThrow();
         } else {
-            // 兴趣、上下文都没有命中：忽略综合分/出价，按全部可投候选公平轮播（探索）
-            List<AdScoreBreakdown> explore = eligible.stream()
-                .sorted(Comparator.comparing((AdScoreBreakdown row) -> row.getAd().getId(),
-                    Comparator.nullsLast(Long::compareTo)))
+            List<AdScoreBreakdown> relevant = eligible.stream()
+                .filter(AdScoreBreakdown::isRelevant)
                 .toList();
-            int start = (int) Math.floorMod(rotationBase, (long) explore.size());
-            chosen = explore.get(start);
+            if (!relevant.isEmpty()) {
+                // 有命中：仅命中候选按加权总分竞争；同分档按 uid+slotId 独立投放数轮播
+                double bestScore = relevant.stream()
+                    .mapToDouble(AdScoreBreakdown::getTotalScore)
+                    .max().orElse(0.0);
+                List<AdScoreBreakdown> tied = relevant.stream()
+                    .filter(row -> Double.compare(row.getTotalScore(), bestScore) == 0)
+                    .sorted(Comparator.comparing((AdScoreBreakdown row) -> row.getAd().getId(),
+                        Comparator.nullsLast(Long::compareTo)))
+                    .toList();
+                int start = (int) Math.floorMod(rotationBase, (long) tied.size());
+                chosen = tied.get(start);
+            } else {
+                // 兴趣、上下文都没有命中：忽略综合分/出价，按全部可投候选公平轮播（探索）
+                List<AdScoreBreakdown> explore = eligible.stream()
+                    .sorted(Comparator.comparing((AdScoreBreakdown row) -> row.getAd().getId(),
+                        Comparator.nullsLast(Long::compareTo)))
+                    .toList();
+                int start = (int) Math.floorMod(rotationBase, (long) explore.size());
+                chosen = explore.get(start);
+            }
         }
 
         Ad best = chosen.getAd();
         String serveId = UUID.randomUUID().toString();
-        requestLogRepository.save(new AdRequestLog(uid, slotId, best.getId(), serveId));
+        requestLogRepository.save(new AdRequestLog(uid, slotId, best.getId(), serveId, fallback));
         return new AdResponse(best.getId(), best.getTitle(), best.getCreativeUrl(),
             best.getBillingType(), chosen.getMatchReason(), serveId);
     }

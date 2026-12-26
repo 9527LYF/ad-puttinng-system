@@ -146,6 +146,117 @@ public class SeedData {
         // 新用户引导标签必须至少有可投广告覆盖：补齐 手表 / 健康 两个标签的种子广告。
         ensureSeedAd(WATCH_SEED_TITLE, "手表,健康,运动", "CPC", 500.0, 1.8,
             "/products/real/gadget-04.jpg");
+        ensureRichSeedAds();
+    }
+
+    /** 七大类各 10 条可投广告：已有 7 条种子之外再补缺 63 条；同类别同出价以便同分轮播。 */
+    private void ensureRichSeedAds() {
+        List<RichAdSeed> richAds = List.of(
+            phone("轻薄手机 随行通讯", "/products/1-phone.webp"),
+            phone("高像素手机 记录精彩", "/products/real/gadget-06.jpg"),
+            phone("长续航手机 日常使用", "/products/real/news-tech-01.jpg"),
+            phone("大屏手机 沉浸视野", "/products/real/news-tech-02.jpg"),
+            phone("性能手机 流畅体验", "/products/real/news-tech-03.jpg"),
+            phone("拍照手机 轻松出片", "/products/real/news-tech-04.jpg"),
+            phone("智能手机 高效互联", "/products/real/news-tech-08.jpg"),
+            phone("时尚手机 轻巧上手", "/products/real/feed-food-04.jpg"),
+            phone("新品手机 品质之选", "/products/real/news-health-06.jpg"),
+
+            computer("轻薄电脑 移动办公", "/products/2-laptop.png"),
+            computer("高性能电脑 流畅创作", "/products/real/gadget-07.jpg"),
+            computer("商务电脑 高效协作", "/products/real/news-tech-05.jpg"),
+            computer("学习电脑 轻松上手", "/products/real/news-tech-06.jpg"),
+            computer("便携笔记本 随身生产力", "/products/real/news-tech-07.jpg"),
+            computer("大屏电脑 舒适视野", "/products/real/news-business-01.jpg"),
+            computer("办公笔记本 稳定可靠", "/products/real/news-business-04.jpg"),
+            computer("创作电脑 灵感加速", "/products/real/news-business-05.jpg"),
+            computer("实用电脑 日常优选", "/products/real/news-business-07.jpg"),
+
+            earphone("头戴耳机 沉浸聆听", "/products/real/gadget-03.jpg"),
+            earphone("音乐耳机 清晰人声", "/products/real/feed-tech-01.jpg"),
+            earphone("通勤耳机 舒适佩戴", "/products/real/feed-tech-02.jpg"),
+            earphone("有线耳机 稳定传输", "/products/real/feed-tech-03.jpg"),
+            earphone("无线头戴耳机 自由听感", "/products/real/feed-tech-04.jpg"),
+            earphone("运动耳机 轻盈随行", "/products/real/feed-tech-05.jpg"),
+            earphone("高保真耳机 细节之声", "/products/real/feed-tech-06.jpg"),
+            earphone("游戏耳机 环绕体验", "/products/real/feed-tech-07.jpg"),
+            earphone("时尚耳机 个性之声", "/products/real/feed-tech-08.jpg"),
+
+            coffee("醇香咖啡豆 每日唤醒", "/products/5-coffee.webp"),
+            coffee("精品咖啡豆 丰富层次", "/products/real/food-01.jpg"),
+            coffee("新鲜咖啡豆 香气四溢", "/products/real/food-02.jpg"),
+            coffee("手冲咖啡 轻松一刻", "/products/real/food-04.jpg"),
+            coffee("拿铁咖啡 丝滑日常", "/products/real/food-05.jpg"),
+            coffee("咖啡豆优选 居家冲煮", "/products/real/food-06.jpg"),
+            coffee("咖啡时光 美味相伴", "/products/real/food-07.jpg"),
+            coffee("下午茶咖啡 悠然一刻", "/products/real/food-08.jpg"),
+            coffee("咖啡搭档 悦享时光", "/products/real/news-life-02.jpg"),
+
+            outdoor("轻量户外装备 轻松出发", "/products/6-backpack.jpg"),
+            outdoor("徒步装备 山野同行", "/products/real/outdoor-01.jpg"),
+            outdoor("旅行背包 收纳有序", "/products/real/outdoor-02.jpg"),
+            outdoor("露营装备 自在相聚", "/products/real/outdoor-04.jpg"),
+            outdoor("登山装备 稳步向上", "/products/real/outdoor-05.jpg"),
+            outdoor("户外用品 耐用可靠", "/products/real/outdoor-06.jpg"),
+            outdoor("运动装备 活力启程", "/products/real/outdoor-07.jpg"),
+            outdoor("远足装备 探索自然", "/products/real/outdoor-08.jpg"),
+            outdoor("城市户外 一包通行", "/products/real/feed-life-03.jpg"),
+
+            book("文学好书 阅见世界", "/products/8-books.jpg"),
+            book("经典读物 品味书香", "/products/real/books-02.jpg"),
+            book("人文图书 开阔视野", "/products/real/books-03.jpg"),
+            book("枕边好书 安静阅读", "/products/real/books-04.jpg"),
+            book("小说精选 故事相伴", "/products/real/books-05.jpg"),
+            book("阅读书单 每日成长", "/products/real/books-06.jpg"),
+            book("名家作品 思想共鸣", "/products/real/books-07.jpg"),
+            book("书香好礼 阅享生活", "/products/real/books-08.jpg"),
+            book("藏书优选 历久弥新", "/products/real/news-culture-08.jpg"),
+
+            watch("智能手表 健康随行", "/products/7-watch.jpg"),
+            watch("运动手表 活力记录", "/products/real/news-health-01.jpg"),
+            watch("健康手表 日常关怀", "/products/real/news-health-02.jpg"),
+            watch("智能腕表 轻松管理", "/products/real/news-health-03.jpg"),
+            watch("运动腕表 科学锻炼", "/products/real/news-health-04.jpg"),
+            watch("健康腕表 安心陪伴", "/products/real/news-health-05.jpg"),
+            watch("时尚手表 简约百搭", "/products/real/news-health-07.jpg"),
+            watch("多功能手表 便捷生活", "/products/real/news-health-08.jpg"),
+            watch("腕表优选 品质日常", "/products/real/news-sports-01.jpg")
+        );
+        for (int i = 0; i < richAds.size(); i++) {
+            RichAdSeed seed = richAds.get(i);
+            double budget = 500.0 + (i % 6) * 100.0;
+            ensureSeedAd(seed.title(), seed.tags(), seed.billingType(), budget, seed.bidPrice(), seed.creativeUrl());
+        }
+    }
+
+    private record RichAdSeed(String title, String tags, String billingType, double bidPrice, String creativeUrl) {}
+
+    private static RichAdSeed phone(String title, String url) {
+        return new RichAdSeed(title, "手机,数码,拍照", "CPC", 2.0, url);
+    }
+
+    private static RichAdSeed computer(String title, String url) {
+        return new RichAdSeed(title, "电脑,数码,办公", "CPM", 20.0, url);
+    }
+
+    private static RichAdSeed earphone(String title, String url) {
+        return new RichAdSeed(title, "耳机,数码,音乐", "CPC", 1.5, url);
+    }
+
+    private static RichAdSeed coffee(String title, String url) {
+        return new RichAdSeed(title, "咖啡,食品,饮品", "CPM", 15.0, url);
+    }
+
+    private static RichAdSeed outdoor(String title, String url) {
+        return new RichAdSeed(title, "户外,运动,旅行", "CPC", 1.0, url);
+    }
+
+    private static RichAdSeed book(String title, String url) {
+        return new RichAdSeed(title, "文学,图书,阅读", "CPM", 10.0, url);
+    }
+
+    private static RichAdSeed watch(String title, String url) {
+        return new RichAdSeed(title, "手表,健康,运动", "CPC", 1.8, url);
     }
 
     private void ensureSeedAd(String title, String tags, String billing, Double budget,

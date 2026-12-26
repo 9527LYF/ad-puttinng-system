@@ -25,6 +25,7 @@
 
 9. **2026-12-26 阶段6 修复已提交并推送（`13bd28b`）**：身份 token 签名密钥强制 `IDENTITY_SECRET` 环境变量、电商 `POST /api/browse` 与媒体站 `/api/ads/serve` 必须登录且 uid 只取 token、管理员可操作全部投放（pause/resume/topup）、电商广告提交校验对齐平台 + 重试上限、浏览补报队头阻塞、标签目录冷启动、电商报表/标签接口商家鉴权；四站合计 55 例测试通过（详见 §3.2.14）。**线上部署必须在服务器 `.env` 新增 `IDENTITY_SECRET`（否则平台容器起不来），旧密钥签发的消费者 token 会失效，需重新登录；无数据库结构变更。**
 10. **2026-12-26 广告验收反馈最终口径（§3.2.15）**：候选池排除任一定向标签以 `zzz-`/`stage2-` 开头的整条历史测试广告；投放采用相关优先、相关耗尽公平探索补位，频控只作优先级过滤，全部被频控时放宽频控并仅保留本页去重，**只要有未被本页排除的可投广告就绝不空位**。平台 49 例通过；本地 ad7/9/12/14/15 保持 PAUSED，U042 连续 14 次双广告位实测无空位，全部临时数据保留。
+11. **2026-12-26 频控自锁修复与 70 条种子（§3.2.16，最新口径）**：兜底日志新增 `fallback=true` 且不计频控，兜底改选最久未下发广告、不再相关优先；同分/探索改为 `(uid,slotId)` 独立轮播。七大类各 10 条共 70 条可投广告、18 标签均至少 10 条覆盖。平台 50 例通过；U044 双 slot 各轮转 10 条图书广告，U045 在 70×3 正常上限后连续兜底仍轮换且计数不自锁。
 
 ---
 
@@ -398,6 +399,18 @@ node scripts/sync-frontend-shared.mjs
 - **自动化/构建**：平台 **49 例，0 failures/errors/skipped**。上一版新增的返回空用例重写为 `AdServeRankingTest.excludedOrFrequencyBlockedCandidatesFallBackToExplorationAndRelaxedFrequency`：前 3 次顶部均为唯一相关广告、每次右栏探索非空，第 4 次顶部相关频控后探索非空；再把整池补到频控上限，验证顶部/右栏仍非空、顶部恢复相关优先且右栏遵守同页去重。`AdScoreCalculatorTest.candidatePoolExcludesAdsWithAnyLocalTestResidueTag`、原 `noHitExploresByRotationInsteadOfPickingHighBid` 与原 `allCandidatesExcludedReturnsNullWithoutLog` 均保持通过。`ad-platform/backend` 下 `../../.tools/apache-maven-3.9.9/bin/mvn -o test` 与 `mvn -o -DskipTests package` 均成功。
 - **本地数据/部署**：ad7、ad9、ad12、ad14、ad15 继续保持 PAUSED，ad1–6、ad18 仍 APPROVED；未删行、未清库。新 jar 已 `docker cp` 到 `ad-system-ad-platform-1:/app/app.jar` 并仅 `docker restart` 平台容器，容器内外 SHA-256 均为 `520cc68a1efd1f8ab0a50f6061c787992806a7ce5190bb4bf2f4e6acfc0eef2c`；未 down、未重建镜像/其他容器。
 - **真实 HTTP 验收（14 次双广告位无空位）**：新临时用户 `accept_books_nonnull_1798268023`（U042）注册后以中文 JSON 文件 + `curl --data-binary` 调 onboarding 选择 `图书/阅读`，两标签权重均 1。走新闻站 `:8083/api/ads/serve` 连续 14 次加载（顶部 `news-banner-1`，右栏 `news-slot-f9d858a7` 带顶部 `excludeAdIds`）：**28 个响应全部有广告且同页不重复**；top 序列 `6,6,6,2,4,18,2,18,3,4,5,6,6,6`，right 序列 `3,5,1,4,18,2,5,1,1,3,6,1,3,5`。前 3 次 top 均为 ad6「精选好书 文学经典」，第 4 次起相关频控后探索，后期放宽频控继续补位；无任何阶段二/4B/Docker Test Ad。U042 共 28 条 serve 日志，各广告次数 ad1=4、ad2=3、ad3=4、ad4=3、ad5=4、ad6=7、ad18=3，直接证明超过 3 次后仍不空位。U040/U041/U042 及全部临时日志/兴趣数据均保留，未清理。
+
+### 3.2.16 频控兜底自锁修复与七大类广告扩充（2026-12-26，本地验证通过）
+
+- **背景**：demo5/U037 历史日志证明，旧兜底仍写普通 `ad_request_log` 并计入频控，导致所有候选永远 ≥3；兜底又执行相关优先，使单兴趣用户一直锁定同一相关广告。旧轮播以 uid 全站 `servedCount` 步进，两个广告位交替请求每次 +2，候选数为偶数时只覆盖一半。本节取代 §3.2.15 中“兜底仍按相关优先/探索”和旧轮播基准的描述；候选池 `zzz-`/`stage2-` 过滤继续有效。
+- **日志结构与频控统计**：`AdRequestLog` 新增 `fallback boolean`（Java 默认 false，`@Column(nullable=false,columnDefinition="boolean default false")`），本地 PostgreSQL 由 JPA `ddl-auto=update` 自动加列，历史 820 行均为 false，无手工 SQL。`AdRequestLogRepository` 新增 `findByUid` 与 `countByUidAndSlotId`。serve 一次读取该 uid 全部日志：窗口频控只累计 `fallback=false`；最后下发时间使用包含兜底在内的全部日志。
+- **正常/兜底规则**：`eligible0=candidatePool-excludeAdIds`，为空才返回 null 且不写日志。正常 `eligible=eligible0 中窗口正常次数<K`；有相关候选仍按综合分+同分轮播，无相关候选仍公平探索。若 eligible 为空，从 eligible0 选最后下发时间最早者（从未下发优先，同时间 ad id 升序），**不再看 isRelevant/综合分**，日志写 `fallback=true`。兜底不增加频控计数，但其时间会参与后续最久未下发排序，因此持续轮换；eligible0 非空绝不返回 null。K/窗口仍为 3 次/30 分钟。
+- **轮播公平性**：同分/探索的 `rotationBase` 改为 `Objects.hashCode(uid+"|"+slotId)+countByUidAndSlotId(uid,slotId)`，各 slot 独立 +1。`AdServeRankingTest` 中 `noHit...` 与同分用例只按此新公式更新旧断言，排序规则本身未变；新增双 slot 交替各 `2×N` 请求覆盖全部 N 条候选的回归。
+- **70 条正式种子**：`SeedData.ensureRichSeedAds()` 新增 63 条，和既有 7 条组成手机/电脑/耳机/咖啡/户外/图书/手表各 10 条。按标题+memberId=1 判重，只补缺、不删旧、不覆盖；新条 APPROVED、memberId1、预算 500–1000，同类沿用既有 billingType/bidPrice（手机 CPC2、电脑 CPM20、耳机 CPC1.5、咖啡 CPM15、户外 CPC1、图书 CPM10、手表 CPC1.8），保证同类同分轮播。标题、creativeUrl 全部唯一；18 个引导标签均 ≥10 条覆盖。
+- **素材**：从 news/feed 现有 Pexels 图复制 33 张到 `ecommerce/frontend/public/products/real`（news-/feed- 前缀防覆盖），结合既有商品图完成 63 条新广告分配；未复用 7 条种子图。静态校验 70 个文件存在、70 个 URL 与 70 个 SHA-256 全部不同。电商 `npm run build`、后端 package 并注入 jar，新图与既有种子图均实测 200 image/jpeg。
+- **测试/构建**：平台 **50 例全过**。覆盖单相关前 3 次优先及后续探索、全候选频控后最久未下发、fallback=true 不计频控且继续轮换、兜底不优先相关、全 exclude 返回 null、双 slot 全候选公平覆盖；SeedDataTest 验证新库 70 条/每类 10 条/URL 唯一/同计费出价及重复 init 不插入。平台 `mvn -o test`、平台与电商 `mvn -o -DskipTests package`、电商前端 build 均成功。
+- **部署**：平台 jar SHA-256 `2c530060db6b30435465020a17503b58d04e529f8793a55df30a2fd7c8645a66`，电商 jar `360f3687e6ebea3de36a639daf6af039adc037f5e06bf992e0b5a927c7d16fee`；分别 docker cp 到平台/电商 `/app/app.jar` 并只重启对应容器，校验和一致。未 down、未重建镜像/其他容器。旧库总 ad=81（含历史），正式可投 70；ad7/9/12/14/15 保持 PAUSED。
+- **实测**：admin `/api/admin/ads/all` 验证每类 10 条、70 标题/URL 唯一、18 标签覆盖达标。新图书/阅读用户 `rich_books_1798270048`（U044）连续 12 次新闻顶部+右栏，24 响应全非空、同页不重复，**顶部与右栏都分别覆盖 10/10 图书广告**，无残留。无兴趣 U045 最初 4 次探索为 ad20/21/22/23；继续真实 HTTP 压到正常日志 210 条（70 候选各 3 次）后，又有 34 条 fallback=true，正常计数不增长，最后 20 次兜底为 20 条不同广告且全非空。新图 `feed-tech-01`、`news-culture-08`、`news-health-06` 与既有 `books-01`、`3-earbuds` 均 200。另一无兴趣用户 U046 在信息流 `feed-card-1`/`feed-spot-1` 分别得到 ad34/ad48，均为通用推荐且同页不重复。临时用户及日志保留。
 
 ### 3.3 待办与已知限制（接手第一件事看这里）
 

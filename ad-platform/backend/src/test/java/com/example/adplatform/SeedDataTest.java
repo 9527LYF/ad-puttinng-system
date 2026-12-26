@@ -71,7 +71,7 @@ class SeedDataTest {
     }
 
     @Test
-    void freshSeedUsesWirelessEarbudsImageAndAddsHealthWatchAd() {
+    void freshSeedAddsSeventyUniqueAdsWithTenPerCategory() {
         Fixture f = fixture(0L);
         f.seedData().init();
         List<Ad> ads = f.store();
@@ -88,7 +88,28 @@ class SeedDataTest {
         assertThat(watch.getBudget()).isGreaterThan(0.0);
         assertThat(watch.getCreativeUrl()).isEqualTo("/products/real/gadget-04.jpg");
         assertThat(watch.getTargetTags().split(",")).contains("手表", "健康", "运动");
-        assertThat(ads).hasSize(7);
+        assertThat(ads).hasSize(70);
+        assertThat(ads).allSatisfy(a -> {
+            assertThat(a.getMemberId()).isEqualTo(1L);
+            assertThat(a.getStatus()).isEqualTo("APPROVED");
+            assertThat(a.getBudget()).isGreaterThan(0.0);
+        });
+        assertThat(ads).extracting(Ad::getTitle).doesNotHaveDuplicates();
+        assertThat(ads).extracting(Ad::getCreativeUrl).doesNotHaveDuplicates();
+
+        assertCategory(ads, "手机,数码,拍照", "CPC", 2.0);
+        assertCategory(ads, "电脑,数码,办公", "CPM", 20.0);
+        assertCategory(ads, "耳机,数码,音乐", "CPC", 1.5);
+        assertCategory(ads, "咖啡,食品,饮品", "CPM", 15.0);
+        assertCategory(ads, "户外,运动,旅行", "CPC", 1.0);
+        assertCategory(ads, "文学,图书,阅读", "CPM", 10.0);
+        assertCategory(ads, "手表,健康,运动", "CPC", 1.8);
+
+        List<String> allTags = ads.stream().flatMap(a -> List.of(a.getTargetTags().split(",")).stream()).toList();
+        for (String tag : List.of("手机", "电脑", "耳机", "咖啡", "户外", "文学", "图书", "阅读",
+            "数码", "拍照", "办公", "音乐", "食品", "饮品", "运动", "旅行", "手表", "健康")) {
+            assertThat(allTags).as("标签 %s 至少覆盖 10 条", tag).filteredOn(tag::equals).hasSizeGreaterThanOrEqualTo(10);
+        }
     }
 
     @Test
@@ -104,9 +125,20 @@ class SeedDataTest {
         assertThat(uploaded.getCreativeUrl()).isEqualTo("/uploads/real-upload.png");
         assertThat(f.store()).filteredOn(a -> "NOVA 智能运动手表 健康监测".equals(a.getTitle())).hasSize(1);
 
-        // 重启重复 init 不重复插入种子广告，也不改回已修正素材
+        // 重启重复 init 不重复插入 63 条扩充广告，也不改回已修正素材
+        int sizeAfterFirstInit = f.store().size();
         f.seedData().init();
+        assertThat(f.store()).hasSize(sizeAfterFirstInit);
         assertThat(f.store()).filteredOn(a -> "NOVA 智能运动手表 健康监测".equals(a.getTitle())).hasSize(1);
         assertThat(oldEarphone.getCreativeUrl()).isEqualTo("/products/3-earbuds.jpg");
+    }
+
+    private static void assertCategory(List<Ad> ads, String tags, String billingType, double bidPrice) {
+        assertThat(ads).filteredOn(a -> tags.equals(a.getTargetTags()))
+            .hasSize(10)
+            .allSatisfy(a -> {
+                assertThat(a.getBillingType()).isEqualTo(billingType);
+                assertThat(a.getBidPrice()).isEqualTo(bidPrice);
+            });
     }
 }

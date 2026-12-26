@@ -15,6 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -48,6 +49,13 @@ class AdServeRankingTest {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 10);
     }
 
+    private void pauseCurrentCandidates() {
+        for (Ad ad : AdScoreCalculator.candidatePool(adRepository.findByStatus("APPROVED"))) {
+            ad.setStatus("PAUSED");
+            adRepository.save(ad);
+        }
+    }
+
     @Test
     void noHitExploresByRotationInsteadOfPickingHighBid() {
         String highBidTag = "explore-unused-" + suffix();
@@ -59,7 +67,7 @@ class AdServeRankingTest {
         String uid = null;
         for (int i = 0; i < 5000; i++) {
             String candidate = "rank-explore-" + UUID.randomUUID();
-            int start = (int) Math.floorMod((long) Objects.hashCode(candidate), (long) pool.size());
+            int start = (int) Math.floorMod((long) Objects.hashCode(candidate + "|news-banner-1"), (long) pool.size());
             if (start != highIndex) {
                 uid = candidate;
                 break;
@@ -68,13 +76,14 @@ class AdServeRankingTest {
         assertThat(uid).isNotNull();
         String noMatchContext = "no-such-context-" + suffix();
 
-        int start1 = (int) Math.floorMod((long) Objects.hashCode(uid), (long) pool.size());
+        long rotationBase = (long) Objects.hashCode(uid + "|news-banner-1");
+        int start1 = (int) Math.floorMod(rotationBase, (long) pool.size());
         AdResponse r1 = adServeService.serve(uid, "news-banner-1", Set.of(), noMatchContext);
         assertThat(r1.getAdId()).isEqualTo(pool.get(start1).getId());
         assertThat(r1.getAdId()).isNotEqualTo(highBid.getId());
         assertThat(r1.getMatchReason()).isEqualTo("通用推荐");
 
-        int start2 = (int) Math.floorMod((long) Objects.hashCode(uid) + 1L, (long) pool.size());
+        int start2 = (int) Math.floorMod(rotationBase + 1L, (long) pool.size());
         AdResponse r2 = adServeService.serve(uid, "news-banner-1", Set.of(), noMatchContext);
         assertThat(r2.getAdId()).isEqualTo(pool.get(start2).getId());
         assertThat(r2.getAdId()).isNotEqualTo(r1.getAdId());
@@ -82,19 +91,23 @@ class AdServeRankingTest {
         // 同页 excludeAdIds 在剩余候选上继续按偏移轮播
         Long excludedId = r1.getAdId();
         List<Ad> remaining = pool.stream().filter(a -> !a.getId().equals(excludedId)).toList();
-        int start3 = (int) Math.floorMod((long) Objects.hashCode(uid) + 2L, (long) remaining.size());
+        int start3 = (int) Math.floorMod(rotationBase + 2L, (long) remaining.size());
         AdResponse r3 = adServeService.serve(uid, "news-banner-1", Set.of(excludedId), noMatchContext);
         assertThat(r3.getAdId()).isEqualTo(remaining.get(start3).getId());
         assertThat(r3.getAdId()).isNotEqualTo(excludedId);
     }
 
     @Test
-    void excludedOrFrequencyBlockedCandidatesFallBackToExplorationAndRelaxedFrequency() {
+    void singleInterestAndFallbackRotateWithoutFrequencySelfLock() {
+        pauseCurrentCandidates();
         String uid = "rank-single-interest-" + UUID.randomUUID();
         String interestTag = "rank-single-interest-tag-" + suffix();
         interestService.setWeight(uid, interestTag, 1.0);
         Ad onlyRelevant = createAd("唯一相关广告-" + suffix(), interestTag, "CPM", 1.0);
-        createAd("无关探索广告-" + suffix(), "rank-single-unrelated-" + suffix(), "CPM", 1_000_000.0);
+        Ad oldest = createAd("最久未展示-" + suffix(), "rank-oldest-" + suffix(), "CPM", 1_000_000.0);
+        Ad secondOldest = createAd("次久未展示-" + suffix(), "rank-second-" + suffix(), "CPM", 1_000_000.0);
+        Ad third = createAd("第三候选-" + suffix(), "rank-third-" + suffix(), "CPM", 1_000_000.0);
+        List<Ad> oldestOrder = List.of(oldest, secondOldest, third, onlyRelevant);
 
         for (int i = 0; i < 3; i++) {
             AdResponse top = adServeService.serve(uid, "news-banner-1");
@@ -106,33 +119,74 @@ class AdServeRankingTest {
             assertThat(sidebar.getMatchReason()).isEqualTo("通用推荐");
         }
 
-        // 唯一相关广告达到频控后，顶部回落探索而不是变空。
         AdResponse fourth = adServeService.serve(uid, "news-banner-1");
         assertThat(fourth).isNotNull();
         assertThat(fourth.getAdId()).isNotEqualTo(onlyRelevant.getId());
         assertThat(fourth.getMatchReason()).isEqualTo("通用推荐");
 
-        // 把整池都补到频控上限，验证放宽频控后仍按相关优先/探索规则补位。
-        List<Ad> pool = AdScoreCalculator.candidatePool(adRepository.findByStatus("APPROVED"));
-        List<AdRequestLog> recent = requestLogRepository.findByUidAndCreatedAtAfter(
-            uid, java.time.LocalDateTime.now().minusMinutes(30));
-        for (Ad ad : pool) {
-            long count = recent.stream().filter(log -> ad.getId().equals(log.getAdId())).count();
+        // 整池补到 3 次正常下发，并明确最后下发顺序：oldest 最旧，相关广告最新。
+        List<AdRequestLog> beforeSetup = requestLogRepository.findByUid(uid);
+        for (Ad ad : oldestOrder) {
+            long count = beforeSetup.stream().filter(log -> ad.getId().equals(log.getAdId())).count();
             for (long i = count; i < 3; i++) {
-                requestLogRepository.save(new AdRequestLog(uid, "freq-setup", ad.getId(), UUID.randomUUID().toString()));
+                requestLogRepository.save(new AdRequestLog(
+                    uid, "freq-setup", ad.getId(), UUID.randomUUID().toString()));
             }
         }
-        long beforeFallback = requestLogRepository.countByUid(uid);
+        java.time.LocalDateTime base = java.time.LocalDateTime.now().minusMinutes(29);
+        List<AdRequestLog> setupLogs = requestLogRepository.findByUid(uid);
+        for (AdRequestLog log : setupLogs) {
+            for (int i = 0; i < oldestOrder.size(); i++) {
+                if (oldestOrder.get(i).getId().equals(log.getAdId())) {
+                    log.setCreatedAt(base.plusMinutes(i * 5L));
+                    requestLogRepository.save(log);
+                }
+            }
+        }
+        long normalLogCount = setupLogs.stream().filter(log -> !log.isFallback()).count();
 
-        AdResponse fallbackTop = adServeService.serve(uid, "news-banner-1");
-        assertThat(fallbackTop).isNotNull();
-        assertThat(fallbackTop.getAdId()).isEqualTo(onlyRelevant.getId());
+        // 兜底不优先相关，而是选最久未下发；第二次继续轮换到次久未下发。
+        AdResponse fallback1 = adServeService.serve(uid, "news-banner-1");
+        AdResponse fallback2 = adServeService.serve(uid, "news-banner-1");
+        assertThat(fallback1).isNotNull();
+        assertThat(fallback2).isNotNull();
+        assertThat(fallback1.getAdId()).isEqualTo(oldest.getId());
+        assertThat(fallback2.getAdId()).isEqualTo(secondOldest.getId());
+        assertThat(requestLogRepository.findByServeId(fallback1.getServeId()).orElseThrow().isFallback()).isTrue();
+        assertThat(requestLogRepository.findByServeId(fallback2.getServeId()).orElseThrow().isFallback()).isTrue();
 
-        AdResponse fallbackSidebar = adServeService.serve(
-            uid, "news-sidebar-1", Set.of(fallbackTop.getAdId()));
-        assertThat(fallbackSidebar).isNotNull();
-        assertThat(fallbackSidebar.getAdId()).isNotEqualTo(onlyRelevant.getId());
-        assertThat(requestLogRepository.countByUid(uid)).isEqualTo(beforeFallback + 2);
+        List<AdRequestLog> afterFallback = requestLogRepository.findByUid(uid);
+        assertThat(afterFallback.stream().filter(log -> !log.isFallback()).count()).isEqualTo(normalLogCount);
+        for (Ad ad : oldestOrder) {
+            assertThat(afterFallback.stream()
+                .filter(log -> !log.isFallback() && ad.getId().equals(log.getAdId())).count()).isEqualTo(3);
+        }
+    }
+
+    @Test
+    void independentSlotRotationCoversAllCandidatesWithTwoAlternatingSlots() {
+        pauseCurrentCandidates();
+        String uid = "rank-slot-fairness-" + UUID.randomUUID();
+        int candidateCount = 6;
+        Set<Long> expected = new HashSet<>();
+        for (int i = 0; i < candidateCount; i++) {
+            expected.add(createAd("双广告位轮播-" + i + "-" + suffix(),
+                "rank-slot-fairness-tag-" + i + "-" + suffix(), "CPM", 1.0).getId());
+        }
+        Set<Long> topSeen = new HashSet<>();
+        Set<Long> sidebarSeen = new HashSet<>();
+
+        for (int i = 0; i < candidateCount * 2; i++) {
+            AdResponse top = adServeService.serve(uid, "news-banner-1");
+            AdResponse sidebar = adServeService.serve(uid, "news-sidebar-1");
+            assertThat(top).isNotNull();
+            assertThat(sidebar).isNotNull();
+            topSeen.add(top.getAdId());
+            sidebarSeen.add(sidebar.getAdId());
+        }
+
+        assertThat(topSeen).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(sidebarSeen).containsExactlyInAnyOrderElementsOf(expected);
     }
 
     @Test
@@ -170,7 +224,7 @@ class AdServeRankingTest {
     }
 
     @Test
-    void equalRelevantScoresRotateByUidHashAndServeCount() {
+    void equalRelevantScoresRotateByUidSlotHashAndSlotServeCount() {
         String uid = "rank-tie-" + UUID.randomUUID();
         String tag = "rank-tie-tag-" + suffix();
         interestService.setWeight(uid, tag, 10.0);
@@ -178,10 +232,11 @@ class AdServeRankingTest {
         Ad b = createAd("同分广告B-" + suffix(), tag, "CPM", 1_000_000_000.0);
         List<Ad> tied = List.of(a, b).stream().sorted(Comparator.comparing(Ad::getId)).toList();
 
-        int start = (int) Math.floorMod((long) Objects.hashCode(uid), (long) tied.size());
+        long rotationBase = (long) Objects.hashCode(uid + "|news-banner-1");
+        int start = (int) Math.floorMod(rotationBase, (long) tied.size());
         for (int i = 0; i < 3; i++) {
             AdResponse response = adServeService.serve(uid, "news-banner-1");
-            int expectedIndex = (int) Math.floorMod((long) Objects.hashCode(uid) + i, (long) tied.size());
+            int expectedIndex = (int) Math.floorMod(rotationBase + i, (long) tied.size());
             assertThat(response.getAdId()).isEqualTo(tied.get(expectedIndex).getId());
             assertThat(response.getMatchReason()).isEqualTo("兴趣标签: " + tag);
         }

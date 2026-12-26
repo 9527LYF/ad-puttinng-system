@@ -10,7 +10,11 @@ import java.util.Optional;
 public interface AdRequestLogRepository extends JpaRepository<AdRequestLog, Long> {
     List<AdRequestLog> findByUidAndCreatedAtAfter(String uid, LocalDateTime createdAt);
 
+    List<AdRequestLog> findByUid(String uid);
+
     long countByUid(String uid);
+
+    long countByUidAndSlotId(String uid, String slotId);
 
     Optional<AdRequestLog> findByServeId(String serveId);
 }

@@ -15,6 +15,8 @@ public class AdRequestLog {
     private Long adId;
     @Column(name = "serve_id")
     private String serveId;
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean fallback = false;
     private LocalDateTime createdAt = LocalDateTime.now();
 
     public AdRequestLog() {}
@@ -26,10 +28,15 @@ public class AdRequestLog {
     }
 
     public AdRequestLog(String uid, String slotId, Long adId, String serveId) {
+        this(uid, slotId, adId, serveId, false);
+    }
+
+    public AdRequestLog(String uid, String slotId, Long adId, String serveId, boolean fallback) {
         this.uid = uid;
         this.slotId = slotId;
         this.adId = adId;
         this.serveId = serveId;
+        this.fallback = fallback;
     }
 
     public Long getId() { return id; }
@@ -42,6 +49,8 @@ public class AdRequestLog {
     public void setAdId(Long adId) { this.adId = adId; }
     public String getServeId() { return serveId; }
     public void setServeId(String serveId) { this.serveId = serveId; }
+    public boolean isFallback() { return fallback; }
+    public void setFallback(boolean fallback) { this.fallback = fallback; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }
