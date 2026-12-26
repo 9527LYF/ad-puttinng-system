@@ -57,6 +57,10 @@ billing:
   legacy-events-enabled: false
   serve-ttl-minutes: ${BILLING_SERVE_TTL_MINUTES:30}
 
+# 消费者身份 token 的 HMAC 签名密钥：必须由环境变量注入，禁止代码仓库默认值（缺失时启动失败）
+identity:
+  secret: ${IDENTITY_SECRET}
+
 upload:
   dir: ${UPLOAD_DIR:uploads}
 

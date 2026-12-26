@@ -107,7 +107,7 @@ public class AdvertiserController {
     @PostMapping("/ads/{id}/pause")
     public ResponseEntity<?> pause(@RequestHeader(value = "X-Token", required = false) String token,
                                    @PathVariable Long id) {
-        PlatformUser user = authService.requireRole(token, "ADVERTISER");
+        PlatformUser user = authService.requireRole(token, "ADVERTISER", "ADMIN");
         if (user == null) return ResponseEntity.status(403).body(Map.of("error", "需要投放商权限"));
         Ad ad = adRepository.findById(id).orElse(null);
         if (ad == null) return ResponseEntity.status(404).body(Map.of("error", "广告不存在"));
@@ -123,7 +123,7 @@ public class AdvertiserController {
     @PostMapping("/ads/{id}/resume")
     public ResponseEntity<?> resume(@RequestHeader(value = "X-Token", required = false) String token,
                                     @PathVariable Long id) {
-        PlatformUser user = authService.requireRole(token, "ADVERTISER");
+        PlatformUser user = authService.requireRole(token, "ADVERTISER", "ADMIN");
         if (user == null) return ResponseEntity.status(403).body(Map.of("error", "需要投放商权限"));
         Ad ad = adRepository.findById(id).orElse(null);
         if (ad == null) return ResponseEntity.status(404).body(Map.of("error", "广告不存在"));
@@ -141,7 +141,7 @@ public class AdvertiserController {
     public ResponseEntity<?> topup(@RequestHeader(value = "X-Token", required = false) String token,
                                    @PathVariable Long id,
                                    @RequestBody(required = false) Map<String, Object> body) {
-        PlatformUser user = authService.requireRole(token, "ADVERTISER");
+        PlatformUser user = authService.requireRole(token, "ADVERTISER", "ADMIN");
         if (user == null) return ResponseEntity.status(403).body(Map.of("error", "需要投放商权限"));
         Ad ad = adRepository.findByIdForUpdate(id).orElse(null);
         if (ad == null) return ResponseEntity.status(404).body(Map.of("error", "广告不存在"));
@@ -167,7 +167,9 @@ public class AdvertiserController {
         return ResponseEntity.ok(adRepository.save(ad));
     }
 
+    /** 管理员可操作全部广告（包括管理员在建投放里创建的 memberId 为空的广告）；投放商仅能操作自己名下广告。 */
     private boolean owns(PlatformUser user, Ad ad) {
+        if ("ADMIN".equals(user.getRole())) return true;
         return user.getMemberId() != null && user.getMemberId().equals(ad.getMemberId());
     }
 

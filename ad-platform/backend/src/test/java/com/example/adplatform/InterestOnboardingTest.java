@@ -207,6 +207,25 @@ class InterestOnboardingTest {
     }
 
     @Test
+    void activeAdTagsAppearInCatalogWithoutAnyUserInterest() throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        String coldTag = "冷启动-" + suffix;
+        // 没有任何 user_interest 记录，只有一条可投广告：目录（广告主标签 + 引导选项）仍应包含该标签
+        createActiveAd(coldTag);
+        assertThat(optionTags()).contains(coldTag);
+
+        String advertiser = authService.login("advertiser", "123456").getToken();
+        MvcResult res = mockMvc.perform(get("/api/advertiser/tags").header("X-Token", advertiser))
+            .andExpect(status().isOk())
+            .andReturn();
+        Set<String> advertiserTags = new HashSet<>();
+        for (JsonNode node : objectMapper.readTree(res.getResponse().getContentAsByteArray())) {
+            advertiserTags.add(node.get("tag").asText());
+        }
+        assertThat(advertiserTags).contains(coldTag);
+    }
+
+    @Test
     void uncoveredTagIsHiddenFromOnboardingOptionsUntilAnActiveAdCoversIt() throws Exception {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
         String uncoveredTag = "未覆盖-" + suffix;

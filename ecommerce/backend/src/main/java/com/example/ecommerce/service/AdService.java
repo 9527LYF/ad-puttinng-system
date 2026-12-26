@@ -75,13 +75,27 @@ public class AdService {
         if (targetTags == null || targetTags.length() > 200) {
             throw new IllegalArgumentException("定向标签必填且不超过 200 字");
         }
+        // 与平台 /api/advertiser/ads 的校验口径保持一致：单个标签 1–20 字、不能含 ?，避免本地收下后平台 400
+        StringBuilder normalizedTags = new StringBuilder();
+        for (String part : targetTags.split(",")) {
+            String t = part.trim();
+            if (t.isEmpty()) continue;
+            if (t.length() > 20 || t.indexOf('?') >= 0) {
+                throw new IllegalArgumentException("单个定向标签需为 1–20 字");
+            }
+            if (normalizedTags.length() > 0) normalizedTags.append(',');
+            normalizedTags.append(t);
+        }
+        if (normalizedTags.length() == 0) {
+            throw new IllegalArgumentException("定向标签必填");
+        }
         Ad ad = new Ad();
         ad.setTitle(title);
         ad.setCreativeUrl(creativeUrl);
         ad.setBudget(budget);
         ad.setBillingType(billingType);
         ad.setBidPrice(bidPrice);
-        ad.setTargetTags(targetTags);
+        ad.setTargetTags(normalizedTags.toString());
         ad.setStatus("PENDING");
         ad = adRepository.save(ad);
         submitToPlatform(ad, merchantToken);
@@ -103,10 +117,25 @@ public class AdService {
         }
     }
 
+    /** 本地重试上限：超过后标记为提交失败，不再无限重试阻塞定时任务。 */
+    @Value("${ads.sync.max-attempts:20}")
+    private int maxSyncAttempts;
+
     /** 定时/手动重试尚未成功登记到平台的本地广告。 */
     public int retryPendingAds() {
         int ok = 0;
+        int max = maxSyncAttempts <= 0 ? 20 : maxSyncAttempts;
         for (Ad ad : adRepository.findByPlatformAdIdIsNullOrderByIdAsc()) {
+            if ("REJECTED".equals(ad.getStatus())) continue;
+            int attempts = ad.getSyncAttempts() == null ? 0 : ad.getSyncAttempts();
+            if (attempts >= max) {
+                // 网络/平台持续异常：达到上限后停止重试，明确告知用户需要重新创建投放
+                ad.setStatus("REJECTED");
+                ad.setRejectReason("提交平台失败（已重试 " + attempts + " 次）：" + (ad.getRejectReason() == null ? "平台暂不可用" : ad.getRejectReason()));
+                adRepository.save(ad);
+                log.warn("广告提交平台超过重试上限，已停止重试(localId={})", ad.getId());
+                continue;
+            }
             if (submitToPlatform(ad, null)) ok++;
         }
         return ok;
@@ -135,6 +164,15 @@ public class AdService {
                     return true;
                 }
             }
+        } catch (HttpStatusCodeException e) {
+            if (e.getStatusCode().value() == 400) {
+                // 平台校验不通过属于永久失败：不再重试，直接把原因写回本地广告
+                local.setStatus("REJECTED");
+                local.setRejectReason(platformRejectReason(e));
+                log.warn("平台拒绝创建广告(localId={}): {}", local.getId(), local.getRejectReason());
+            } else {
+                log.warn("提交广告到平台失败(localId={}): {}", local.getId(), e.getMessage());
+            }
         } catch (Exception e) {
             log.warn("提交广告到平台失败(localId={}): {}", local.getId(), e.getMessage());
         } finally {
@@ -143,6 +181,20 @@ public class AdService {
             adRepository.save(local);
         }
         return false;
+    }
+
+    private static String platformRejectReason(HttpStatusCodeException e) {
+        String msg = null;
+        try {
+            com.fasterxml.jackson.databind.JsonNode node =
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree(e.getResponseBodyAsString());
+            if (node != null && node.get("error") != null) msg = node.get("error").asText();
+        } catch (Exception ignored) {
+            // 非 JSON 响应按通用提示处理
+        }
+        if (msg == null || msg.isBlank()) msg = "平台返回 400";
+        String reason = "平台校验未通过：" + msg;
+        return reason.length() > 200 ? reason.substring(0, 200) : reason;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

@@ -68,11 +68,11 @@ public class BrowseService {
      * requestId 固定为 shop-browse-<eventId>，平台据此幂等去重。成功置 synced=true 后不再被扫到。
      */
     public int retryUnsynced() {
-        List<BrowseEvent> pending = browseEventRepository.findTop100BySyncedFalseOrderByIdAsc();
         int success = 0;
         int max = maxSyncAttempts <= 0 ? DEFAULT_MAX_SYNC_ATTEMPTS : maxSyncAttempts;
+        // 查询层直接排除已达上限的失败事件，否则 100 条“死事件”会永远占满扫描窗口，新事件得不到补报
+        List<BrowseEvent> pending = browseEventRepository.findRetryable(max, org.springframework.data.domain.PageRequest.of(0, 100));
         for (BrowseEvent event : pending) {
-            if (attemptCount(event) >= max) continue;
             if (retryEvent(event)) success++;
         }
         return success;

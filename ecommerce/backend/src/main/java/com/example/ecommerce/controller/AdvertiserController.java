@@ -94,14 +94,20 @@ public class AdvertiserController {
         return ResponseEntity.ok(result);
     }
 
+    /** 投放报表经平台服务账号拉取，必须商家登录后才能访问。 */
     @GetMapping("/report")
-    public List<Map<String, Object>> report() {
-        return adService.report();
+    public ResponseEntity<?> report(@RequestHeader(value = "X-Token", required = false) String token) {
+        ResponseEntity<?> denied = denyIfNotMerchant(token);
+        if (denied != null) return denied;
+        return ResponseEntity.ok(adService.report());
     }
 
+    /** 真实标签目录同样只对已登录商家开放。 */
     @GetMapping("/tags")
-    public List<Map<String, Object>> tags() {
-        return adService.tagOptions();
+    public ResponseEntity<?> tags(@RequestHeader(value = "X-Token", required = false) String token) {
+        ResponseEntity<?> denied = denyIfNotMerchant(token);
+        if (denied != null) return denied;
+        return ResponseEntity.ok(adService.tagOptions());
     }
 
     private ResponseEntity<?> denyIfNotMerchant(String token) {

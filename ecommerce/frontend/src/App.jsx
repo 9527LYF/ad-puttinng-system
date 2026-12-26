@@ -255,10 +255,11 @@ function AdManage({ token }) {
       .catch(() => message.error('加载广告列表失败'))
       .finally(() => setListLoading(false))
   }
-  const loadReport = () => axios.get('api/ads/report').then(r => setReport(r.data || [])).catch(() => {})
+  const authConfig = { headers: token ? { 'X-Token': token } : undefined }
+  const loadReport = () => axios.get('api/ads/report', authConfig).then(r => setReport(r.data || [])).catch(() => {})
   const loadTags = () => {
     setTagsLoading(true); setTagsError(null)
-    axios.get('api/ads/tags')
+    axios.get('api/ads/tags', authConfig)
       .then(r => {
         const rows = Array.isArray(r.data) ? r.data : []
         setTagOptions(rows.map(t => ({ value: t.tag, label: `${t.tag}（${t.userCount} 位用户）`, userCount: t.userCount })))

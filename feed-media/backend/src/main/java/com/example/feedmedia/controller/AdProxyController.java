@@ -1,6 +1,7 @@
 package com.example.feedmedia.controller;
 
 import com.example.feedmedia.config.CrossSiteClient;
+import com.example.feedmedia.config.PlatformIdentity;
 import com.example.feedmedia.entity.AdSlot;
 import com.example.feedmedia.repository.AdSlotRepository;
 import org.slf4j.Logger;
@@ -18,22 +19,31 @@ public class AdProxyController {
     private static final Logger log = LoggerFactory.getLogger(AdProxyController.class);
     private final CrossSiteClient crossSiteClient;
     private final AdSlotRepository slotRepository;
+    private final PlatformIdentity platformIdentity;
 
     @Value("${platform.url}")
     private String platformUrl;
 
-    public AdProxyController(CrossSiteClient crossSiteClient, AdSlotRepository slotRepository) {
+    public AdProxyController(CrossSiteClient crossSiteClient, AdSlotRepository slotRepository,
+                             PlatformIdentity platformIdentity) {
         this.crossSiteClient = crossSiteClient;
         this.slotRepository = slotRepository;
+        this.platformIdentity = platformIdentity;
     }
 
     @GetMapping("/serve")
-    public ResponseEntity<?> serve(@RequestParam(defaultValue = "U001") String uid,
-                                   @RequestParam(defaultValue = "") String token,
+    public ResponseEntity<?> serve(@RequestParam(defaultValue = "") String token,
                                    @RequestHeader(value = "X-Token", required = false) String headerToken,
                                    @RequestParam(defaultValue = "") String slotId,
                                    @RequestParam(defaultValue = "") String excludeAdIds,
                                    @RequestParam(defaultValue = "") String contextTags) {
+        // 只接受已登录消费者：uid 由平台 token 验签得出，不接受前端直传 uid，防止匿名套用他人身份取广告/消耗频控
+        String userToken = headerToken != null && !headerToken.isBlank() ? headerToken : token;
+        Map<String, String> who = platformIdentity.verify(userToken);
+        if (who == null || who.get("uid") == null || who.get("uid").isBlank()) {
+            return ResponseEntity.status(401).body(Map.of("error", "请先登录"));
+        }
+        String uid = who.get("uid");
         // 第三轮：使用前端传来的真实广告位；旧调用不传 slotId 时回退到本媒体的第一个广告位
         String effectiveSlotId = slotId;
         if (effectiveSlotId == null || effectiveSlotId.isBlank()) {
@@ -57,9 +67,7 @@ public class AdProxyController {
             url += "&contextTags=" + java.net.URLEncoder.encode(contextTags, java.nio.charset.StandardCharsets.UTF_8);
         }
         try {
-            String userToken = headerToken != null && !headerToken.isBlank() ? headerToken : token;
-            Map<String, String> headers = (userToken == null || userToken.isBlank())
-                ? Map.of() : Map.of("X-Token", userToken);
+            Map<String, String> headers = Map.of("X-Token", userToken);
             ResponseEntity<Map> resp = crossSiteClient.getExactWithHeaders(url, headers, Map.class);
             return ResponseEntity.ok(resp.getBody());
         } catch (Exception e) {

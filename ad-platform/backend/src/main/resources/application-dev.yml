@@ -36,3 +36,6 @@ platform:
 
 billing:
   legacy-events-enabled: true
+
+identity:
+  secret: dev-identity-secret-only

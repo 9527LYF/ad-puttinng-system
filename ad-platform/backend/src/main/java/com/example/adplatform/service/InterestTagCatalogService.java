@@ -42,6 +42,18 @@ public class InterestTagCatalogService {
             userCounts.merge(tag, users, Long::sum);
             weightByTag.merge(tag, weight, Double::sum);
         }
+        // 冷启动兜底：可投广告的定向标签也应出现在目录里（否则全新库没有任何 user_interest 时
+        // 广告主无法选标签、新用户引导也没有选项）；已有兴趣统计的标签保留原计数。
+        for (Ad ad : AdScoreCalculator.candidatePool(adRepository.findByStatus("APPROVED"))) {
+            String raw = ad.getTargetTags();
+            if (raw == null) continue;
+            for (String part : raw.split(",")) {
+                String tag = part.trim();
+                if (!validCatalogTag(tag)) continue;
+                userCounts.putIfAbsent(tag, 0L);
+                weightByTag.putIfAbsent(tag, 0.0);
+            }
+        }
 
         List<String> sortedTags = new ArrayList<>(userCounts.keySet());
         sortedTags.sort((a, b) -> {
@@ -59,6 +71,11 @@ public class InterestTagCatalogService {
             rows.add(row);
         }
         return rows;
+    }
+
+    private static boolean validCatalogTag(String tag) {
+        return tag != null && !tag.isEmpty() && tag.length() <= 20 && tag.indexOf('?') < 0
+            && !tag.startsWith("stage2-") && !tag.startsWith("zzz-");
     }
 
     /**

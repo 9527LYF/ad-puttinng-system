@@ -76,6 +76,25 @@ class AdvertiserLifecycleTest {
     }
 
     @Test
+    void adminCanPauseResumeAndTopupAnyAd() throws Exception {
+        String admin = token("admin");
+        String tag = "tag" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        // memberId=2 表示不属于任何投放商账号名下的广告；管理员仍应能管理
+        Ad ad = createAd("管理员可操作广告-" + UUID.randomUUID(), tag, 2L, "APPROVED", 5.0);
+
+        mockMvc.perform(post("/api/advertiser/ads/" + ad.getId() + "/pause").header("X-Token", admin))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("PAUSED"));
+        mockMvc.perform(post("/api/advertiser/ads/" + ad.getId() + "/topup").header("X-Token", admin)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":2.5}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.budget").value(7.5));
+        mockMvc.perform(post("/api/advertiser/ads/" + ad.getId() + "/resume").header("X-Token", admin))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("APPROVED"));
+    }
+
+    @Test
     void topupAmountsStatesAndOwnershipAreValidated() throws Exception {
         String advertiser = token("advertiser");
         String provider = token("provider");

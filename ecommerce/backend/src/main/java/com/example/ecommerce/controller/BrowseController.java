@@ -19,17 +19,27 @@ public class BrowseController {
         this.platformIdentity = platformIdentity;
     }
 
+    /**
+     * 浏览上报必须登录：uid 只取平台 token 验签结果，不再信任请求体里的 uid（防止匿名代任意用户刷兴趣）。
+     */
     @PostMapping("/browse")
-    public ResponseEntity<?> browse(@RequestBody Map<String, Object> body) {
-        String uid = String.valueOf(body.getOrDefault("uid", "U001"));
-        String token = body.get("token") == null ? "" : String.valueOf(body.get("token"));
+    public ResponseEntity<?> browse(@RequestHeader(value = "X-Token", required = false) String headerToken,
+                                    @RequestBody Map<String, Object> body) {
+        if (body == null) return ResponseEntity.badRequest().body(Map.of("error", "请求参数缺失"));
+        String token = headerToken != null && !headerToken.isBlank() ? headerToken
+            : (body.get("token") == null ? "" : String.valueOf(body.get("token")).trim());
+        Map<String, String> who = platformIdentity.verify(token);
+        if (who == null || who.get("uid") == null || who.get("uid").isBlank()) {
+            return ResponseEntity.status(401).body(Map.of("error", "请先登录"));
+        }
+        String uid = who.get("uid");
         Object pid = body.get("productId");
-        if (pid == null) return ResponseEntity.badRequest().body("productId required");
+        if (pid == null) return ResponseEntity.badRequest().body(Map.of("error", "productId required"));
         long productId;
         try {
             productId = Long.parseLong(pid.toString().trim());
         } catch (NumberFormatException e) {
-            return ResponseEntity.badRequest().body("productId invalid");
+            return ResponseEntity.badRequest().body(Map.of("error", "productId invalid"));
         }
         try {
             BrowseEvent event = browseService.record(uid, productId, token);

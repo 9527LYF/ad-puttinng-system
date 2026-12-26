@@ -23,7 +23,7 @@ public class IdentityService {
     private final ConsumerUserRepository userRepository;
     private final PasswordService passwordService;
 
-    @Value("${identity.secret:ad-system-demo-secret}")
+    @Value("${identity.secret}")
     private String secret;
 
     private static final long VALID_MS = 7L * 24 * 60 * 60 * 1000;
