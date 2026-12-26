@@ -99,8 +99,18 @@ cd ~ && unzip -o ad-system.zip -d ad-system && cd ad-system
 
 Dockerfile 已配置 npm 淘宝源 + maven 阿里云源，构建会走国内镜像。
 
+启动前先在项目目录准备 `.env`（compose 会强制校验下列变量，缺任意一个都会报错）：
+
 ```bash
 cd ~/ad-system
+cp .env.example .env    # 首次部署；已有 .env 则手动补齐缺失项
+```
+
+`.env` 必填项：`ECOMMERCE_API_KEY/SECRET`、`NEWS_API_KEY/SECRET`、`FEED_API_KEY/SECRET`、`PLATFORM_API_KEY/SECRET`、`ECOMMERCE_SERVICE_USERNAME/PASSWORD`，以及 **`IDENTITY_SECRET`**（消费者身份 token 的 HMAC 签名密钥，2026-12-26 阶段6 新增，平台容器缺它会直接启动失败；建议用 `openssl rand -hex 32` 生成随机值）。
+
+> 旧 `.env` 升级到阶段6 时：只需追加 `IDENTITY_SECRET=<随机长字符串>`；换密钥后此前签发的消费者 token 全部失效，消费者需要重新登录一次。无数据库结构变更、无需手工 SQL。
+
+```bash
 docker compose up --build -d
 ```
 

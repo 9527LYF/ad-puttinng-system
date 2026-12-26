@@ -175,7 +175,22 @@ java -jar ecommerce/backend/target/ecommerce-0.0.1-SNAPSHOT.jar --spring.profile
 - 曝光/点击上报通过 `requestId` 做幂等去重，重复上报不会重复扣费；预算不足只扣剩余预算，永不为负。
 - 投放商在「投放报表」查看曝光、点击、CTR、剩余预算；广告位提供者在「收益结算单」查看结算记录，报表按事件归属的媒体会员过滤。
 - 跨站后端调用（浏览上报、广告请求、曝光/点击）必须带 `X-Api-Key` / `X-Timestamp` / `X-Signature`：HMAC-SHA256 覆盖 method、path、规范化 query、时间戳与 body，时间窗 ±5 分钟；未知 Key、篡改或过期一律 401。浏览器直连的 `identity/*` 接口不要求签名。
-- 用户 token 非空但无效时 `serve` / `browse` 返回 401；空 token 保留旧的 uid 演示路径。
+- 消费端入口必须登录：电商 `POST /api/browse`、新闻/信息流 `GET /api/ads/serve` 都要求有效的消费者 token（`X-Token` 头或请求体/query 的 `token`），uid 只取 token 验签结果，不接受匿名或请求体直传 uid（未登录、无效 token 返回 401）。
+- 平台内部签名接口（`/api/events/browse`、`/api/ads/serve` 等，只有带合法 `X-Api-Key`/`X-Signature` 的会员后端能调用）仍保留“空 token → 请求里的 uid”的兼容路径，供电商浏览补报（重试不带用户 token）等内部场景使用。
+- 消费者身份 token 的 HMAC 签名密钥由环境变量 `IDENTITY_SECRET` 注入：`application.yml` 中 `identity.secret: ${IDENTITY_SECRET}` 没有默认值，缺失时平台启动失败；生产 profile 的 `SecretConfigValidator` 还会拒绝空值及历史默认值。`docker-compose.yml` 对平台容器强制校验该变量，`.env.example` 已列出。轮换密钥后所有已签发消费者 token 失效，需要重新登录。dev profile 使用 `application-dev.yml` 的独立测试密钥。
+
+## 阶段6 安全与可靠性修复（2026-12-26，本地验证通过）
+
+- **身份 token 签名密钥**：移除 `IdentityService` 里写死的默认密钥 `ad-system-demo-secret`，改为 `${identity.secret}` ← 环境变量 `IDENTITY_SECRET`；`SecretConfigValidator` 校验生产环境非空且非历史默认值；`docker-compose.yml` 平台容器注入 `IDENTITY_SECRET`；`.env.example` 增加说明与示例。dev profile 用 `dev-identity-secret-only`。
+- **电商浏览上报必须登录**：`POST /api/browse` 先经平台 `/api/identity/me` 验签，uid 只取 token 解析结果，忽略请求体 `uid`（防止匿名代任意用户刷兴趣）；未登录/无效 token 返回 401。
+- **媒体站取广告必须登录**：新闻/信息流 `GET /api/ads/serve` 先验签消费者 token 再用该 uid 转发平台；不再接受匿名传 `uid`（401）。
+- **管理员可管理全部投放**：平台 `pause / resume / topup` 允许 `ADMIN`，管理员可操作任意广告（包括管理员新建的 `memberId` 为空的广告）；投放商仍只能操作自己名下广告。
+- **电商广告提交校验与重试上限**：电商 `AdService.create` 的定向标签校验与平台一致（单个 1–20 字、不含 `?`）；平台返回 400 时把本地广告标为 `REJECTED` 并写回原因；网络类失败最多重试 `ads.sync.max-attempts`（默认 20）次后标记失败并停止重试。
+- **浏览补报队头阻塞修复**：`BrowseEventRepository.findRetryable(maxAttempts, pageable)` 在查询层排除已达重试上限的事件，补报每次只扫描未耗尽的 `synced=false` 事件。
+- **标签目录冷启动**：`InterestTagCatalogService.tagOptions()` 除聚合 `user_interest` 外，还纳入当前可投广告的定向标签（`userCount` 可为 0）。全新库下 `/api/advertiser/tags` 与 `/api/identity/interest-options` 仍有 18 个种子标签可选，新用户兴趣引导可正常提交。
+- **电商报表/标签接口鉴权**：电商 `GET /api/ads/report`、`GET /api/ads/tags` 需要商家 token（与创建/上传同口径），电商前端 `AdManage` 已带 `X-Token`。
+- **测试**：四站合计 55 例（平台 47：新增管理员操作 1 例、冷启动标签目录 1 例；电商 5：新增 `BrowseFlowTest` 2 例（浏览鉴权与 uid 取 token、耗尽事件不阻塞补报）；新闻 1；信息流 2）。四后端 `mvn test`、电商前端 `npm run build`、四后端 `mvn -DskipTests package` 均通过；dev H2 实测匿名 browse/serve 401、旧默认密钥伪造 token 401、管理员 pause/topup/resume 200、非法标签 400、报表无 token 401、全新库引导选项 18 个并可提交。
+- **上线注意**：生产 `.env` 需新增 `IDENTITY_SECRET`（随机长字符串）；旧密钥签发的消费者 token 会失效，用户需重新登录。无数据库结构变更。
 
 ## 项目设计文档
 

@@ -23,6 +23,8 @@
 7. **本地验证方法**：本地 Docker 完整 `build` 易卡在拉基础镜像；本次都是 `mvn -DskipTests package` → `docker cp jar` → `docker restart`（§4.3）。**2026-12-23 排序 v2**：四个前端重新 `npm run build`，四个后端重新 `mvn -DskipTests package`；恢复 Docker Desktop 后 `docker compose up -d`（未 `down -v`，4 数据卷均在），按顺序注入四站当前 jar（平台先 ready），四容器内 jar 大小/时间与本地一致（59.9/65.9/64.5/62.5MB），9 容器 Up、四站 200，商品图 `/products/real/gadget-01.jpg` 经 `/shop` 与根路径均 200。**教训：`docker compose up -d` 会把容器按旧镜像重建——2026-12-22 中午恢复 Docker Desktop 后它重建了电商容器，旧 jar 缺 `/products/real/*` 导致图片全 404；已重新构建注入当前电商 jar 恢复，见 §3.2.5。** 当前运行容器**不是完整 docker build 生成的镜像**；`docker compose up -d` 可能回到旧镜像，见 §4.3。当前四站 200。
 8. **浏览器“密码串站”**：四站走 `http://localhost/shop|platform|news|feed` 时同属一个 origin，Chrome 密码管理器共用已保存账号；这不是应用登录态串站。本地请用四端口（`http://localhost:8081/` 电商、`8082` 平台、`8083` 新闻、`8084` 信息流）；详见 §6 第 12 条与 `PHASE3_PLAN.md §10`。
 
+9. **2026-12-26 阶段6 修复已提交并推送（`13bd28b`）**：身份 token 签名密钥强制 `IDENTITY_SECRET` 环境变量、电商 `POST /api/browse` 与媒体站 `/api/ads/serve` 必须登录且 uid 只取 token、管理员可操作全部投放（pause/resume/topup）、电商广告提交校验对齐平台 + 重试上限、浏览补报队头阻塞、标签目录冷启动、电商报表/标签接口商家鉴权；四站合计 55 例测试通过（详见 §3.2.14）。**线上部署必须在服务器 `.env` 新增 `IDENTITY_SECRET`（否则平台容器起不来），旧密钥签发的消费者 token 会失效，需重新登录；无数据库结构变更。**
+
 ---
 
 ## 1. 项目地图
@@ -122,6 +124,7 @@ node scripts/sync-frontend-shared.mjs
 
 | 提交 | 内容 |
 |---|---|
+| `13bd28b` | **阶段6 安全与可靠性修复（2026-12-26）**：`IDENTITY_SECRET` 强制注入签名密钥；电商浏览 / 媒体站取广告必须登录且 uid 只取 token；管理员可 pause/resume/topup 全部广告；电商广告提交校验对齐平台并限制重试；浏览补报队头阻塞；标签目录冷启动；电商报表/标签鉴权（见 §3.2.14） |
 | 本轮（`HEAD`，见 `git log -1`） | **第四阶段 4A 广告位管理闭环 + 首轮反馈修复**：媒体主在广告平台登录管理广告位（反馈后由媒体站迁入平台）、广告位新增/编辑/启停 + 平台登记同步、serve 归属与启停校验、平台管理员只读广告位页；修复电商图片（重建注入当前电商 jar）（见 §3.2.4–§3.2.5 / `PHASE4_PLAN.md §8`） |
 | `a2c3ff5` | 阶段三验收反馈：信息流点赞/转发/评论真实持久化 + 评论数与真实明细一致；新闻打开详情 `views+1` 并同步列表/详情；种子只升级 legacy 行，不再重置真实计数（见 §3.2.3 / `PHASE3_PLAN.md §12.7`） |
 | `5379eb2` | 用户验收反馈：同类图片按品类轮换 8 张、120 张 Pexels 照片重选；电商详情返回保留分页/筛选状态（见 `PHASE3_PLAN.md §12.6`） |
@@ -370,9 +373,25 @@ node scripts/sync-frontend-shared.mjs
 - **实测**：本地 ad3 素材变 `/products/3-earbuds.jpg`；新增 ad18（目标 `手表,健康,运动`、`gadget-04.jpg`）；SQL 覆盖查询无 `NONE`，`GET /identity/interest-options` 18 个且与 `/advertiser/tags` 一致。`demo3`（U032，兴趣 `手表`）的档案试算变 `RELEVANT`，首条 ad18：`interestRaw=1, interestNorm=1, bidRaw=1.8, bidNorm=0.6, totalScore=0.72, matchReason=兴趣标签: 手表`；新闻实际返回 ad18/手表图。无兴趣 U026 的新闻上下文「耳机」返回 **ad3「无线耳机 音质之选」**、`creativeUrl=/products/3-earbuds.jpg`、`上下文匹配: 耳机`，素材 200 image/jpeg 15,534B。
 - **本地残留快照（勿清库）**：未新建消费者；修复写库后 `ad=18`（新增 ad18、ad3 creative 修正）、`ad_request_log=530`、`user_interest=65`、`interest_audit=17`、`impression=1455`、`click=35`、`settlement=35`（含用户验收期正常浏览/点击/调整，数字会继续增长）；§3.2.12 的 ad17/466 等是写库时旧快照，不清理、不重置。三站图片 `/products/3-earbuds.jpg` 与 `/products/real/gadget-04.jpg` 在根/`/shop`/`:8081` 路径均 200 image/jpeg。
 
+### 3.2.14 阶段6：安全与可靠性修复（2026-12-26，本地验证通过，待用户验收）
+
+用户请“看看有什么问题”后做了一轮代码审查 + 真实 HTTP 复现，列出的 P0/P1 全部修复（commit `13bd28b`，已推送 origin/main）。无数据库结构变更、无新迁移。
+
+- **P0-1 身份 token 签名密钥**：`IdentityService` 移除默认值 `ad-system-demo-secret`，`application.yml` 改为 `identity.secret: ${IDENTITY_SECRET}`（无默认值，缺失时平台启动失败）；`application-dev.yml` 新增测试值 `dev-identity-secret-only`；`SecretConfigValidator` 生产 profile 校验 `identity.secret` 非空且不在历史默认值集合内；`docker-compose.yml` 平台容器注入 `IDENTITY_SECRET: ${IDENTITY_SECRET:?…}`，`.env.example` 与本地 `.env` 已补。**旧密钥签发的消费者 token 部署后失效，需重新登录。**
+- **P0-2 电商浏览上报**：`ecommerce/BrowseController.browse` 先经 `PlatformIdentity.verify` 验签（`X-Token` 头优先，其次请求体 `token`），uid 只取 token 解析结果，忽略请求体 `uid`；未登录/无效 token 返回 401。`BrowseService.record` 仍以该 uid 作为 `platformUid` 落库，补报（不带 token）路径与幂等不变。
+- **P0-3 媒体站取广告**：`news-media` / `feed-media` 的 `AdProxyController.serve` 注入 `PlatformIdentity`，先验签消费者 token（头或 query `token`），未登录/无效 token 返回 401；转发平台的 `uid` 取验签结果，不再接收前端 `uid` 参数。平台内部签名接口的空 token 回退路径保持不变（`SignatureAndIdentityTest` 仍覆盖）。
+- **P1-4 管理员操作**：平台 `AdvertiserController` 的 `pause / resume / topup` 允许 `ADVERTISER` 与 `ADMIN`；`owns()` 对 ADMIN 直接放行（含 `memberId` 为空的广告），投放商仍只限本人 memberId；媒体主（SLOT_PROVIDER）仍 403。
+- **P1-5 电商广告提交**：`AdService.create` 增加与平台一致的标签校验（单个 1–20 字、不含 `?`、至少一个）；`submitToPlatform` 捕获平台 400 → 本地广告标 `REJECTED` 并写回 `rejectReason`（`平台校验未通过：<平台 error>`）不再重试；网络类失败最多重试 `ads.sync.max-attempts`（默认 20）次后同样标 `REJECTED` 并停止；`retryPendingAds` 跳过 `REJECTED`。
+- **P1-6 浏览补报队头阻塞**：`BrowseEventRepository` 用 `findRetryable(maxAttempts, Pageable)`（`synced=false and coalesce(syncAttempts,0) < :maxAttempts`）替代 `findTop100BySyncedFalseOrderByIdAsc`，已达上限的失败事件不再占用 100 条扫描窗口；`BrowseService.retryUnsynced` 每次取前 100 条可重试事件。
+- **P1-7 标签目录冷启动**：`InterestTagCatalogService.tagOptions()` 在聚合 `user_interest` 之外，补充当前 `candidatePool`（健康、APPROVED、预算>0）广告的定向标签（同一过滤规则，`userCount` 可为 0）。全新库下 `/api/identity/interest-options` 与 `/api/advertiser/tags` 均返回 18 个种子标签，新用户引导可正常提交。
+- **P1-8 电商报表/标签鉴权**：`ecommerce/AdvertiserController` 的 `GET /api/ads/report`、`GET /api/ads/tags` 改为 `denyIfNotMerchant(token)`（401/403 口径同创建/上传）；电商前端 `AdManage.loadReport/loadTags` 带 `X-Token`。ecommerce 前端已 `npm run build`，四后端已重新 `mvn -DskipTests package`。
+- **测试**：四站合计 **55 例**全过（平台 47：`AdvertiserLifecycleTest` +1 管理员操作、`InterestOnboardingTest` +1 冷启动目录；电商 5：新增 `BrowseFlowTest` 2 例（浏览鉴权/uid 取 token、耗尽事件不阻塞补报）；新闻 1；信息流 2）。
+- **实测（dev H2，四后端本地启动）**：旧默认密钥伪造 token → 401；匿名 `POST /api/browse` / 匿名 `/api/ads/serve` → 401；带 token 但 body 伪造 `uid:U999` → 兴趣只写入 token 用户、U999 为空；admin `pause/topup/resume` → 200；超长标签创建 → 400；正常创建 → 200 且 platformAdId 已同步；无 token `GET /api/ads/report` / `/api/ads/tags` → 401，带商家 token → 200；全新库引导选项 18 个、注册后 onboarding 提交「咖啡、耳机」→ ok。
+- **部署提示**：线上 `.env` 需新增 `IDENTITY_SECRET`（随机长字符串，可用 `openssl rand -hex 32`）；平台容器缺少该变量会直接启动失败。无需手工 SQL。
+
 ### 3.3 待办与已知限制（接手第一件事看这里）
 
-1. **第四阶段全部验收通过（4C，2026-12-22）；当前无下一阶段，排序 v2 + 种子图文/引导覆盖修复待用户验收**。4A（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`）、4B（§3.2.9–§3.2.10 / §9）、4C（§3.2.11 / §10）均已完成并获用户验收；2026-12-23 排序 v2（§3.2.12 / §11）与种子图文/引导覆盖修复（§3.2.13 / §12）已完成本地 46 例自动化（平台 41）、四站构建注入、真实 HTTP 与浏览器验证，**本轮不再扩展功能，等用户验收**。未收到线上部署成功回贴；部署按 `UPGRADE_3_TO_4.md` 由用户执行并回贴结果。不要清库或上线；若用户提出新问题，再按反馈流程处理。
+1. **2026-12-26 阶段6 修复已提交并推送（`13bd28b`，详见 §3.2.14），待用户验收；线上部署需在服务器 `.env` 新增 `IDENTITY_SECRET`（否则平台启动失败），旧密钥签发的消费者 token 失效需重新登录。** 此前：**第四阶段全部验收通过（4C，2026-12-22）；当前无下一阶段，排序 v2 + 种子图文/引导覆盖修复待用户验收**。4A（§3.2.4–§3.2.8 / `PHASE4_PLAN.md §8`）、4B（§3.2.9–§3.2.10 / §9）、4C（§3.2.11 / §10）均已完成并获用户验收；2026-12-23 排序 v2（§3.2.12 / §11）与种子图文/引导覆盖修复（§3.2.13 / §12）已完成本地 46 例自动化（平台 41）、四站构建注入、真实 HTTP 与浏览器验证，**本轮不再扩展功能，等用户验收**。未收到线上部署成功回贴；部署按 `UPGRADE_3_TO_4.md` 由用户执行并回贴结果。不要清库或上线；若用户提出新问题，再按反馈流程处理。
 2. **阶段三已完成项（勿回退）**：`ad-platform/backend/src/test` 四个测试类共 17 例（计费 6、签名工具 3、报表归属 3、签名过滤器/身份 5）；四前端 build、四后端 package、compose config；浏览器主链、console error 0、390px 无横向溢出；README/PHASE3_PLAN/本文件已更新。补 MockMvc 签名测试必须用 `.queryParam()`（`.param()` 不写 query string，过滤器验签会失败）；共享 CSS 改动必须跑 `node scripts/sync-frontend-shared.mjs`。
 3. **阶段二已完成项（勿回退）**：`BillingService` 必填/APPROVED/MEDIA/预算截断/事务锁+唯一约束；四站 `ApiSigner`+`CrossSiteClient` query 签名与 ±5min；平台 `SignatureFilter` 仅保护 4 个服务端接口并查 `MemberRepository`；`browse/serve` 无效 token 401；`ReportController` 按 `mediaMemberId` 过滤（§9.4）。
 4. **线上部署未执行**：公网仍是早期版本。且见 §7.2：升级时必须做一次性时间+归属迁移，并在信息流新表创建后执行一次评论数对齐 SQL；阶段二签名协议要求四个后端同时更新；**4A 新增平台/news/feed 后端（平台先或一起），统一按部署脚本更新；4A 无额外手工 SQL**。
