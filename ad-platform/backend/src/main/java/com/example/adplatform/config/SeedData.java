@@ -63,6 +63,10 @@ public class SeedData {
                 new Member("微光信息流", "MEDIA", feedApiKey, feedSecret)
             ));
         }
+        // 阶段7：已有数据库以 .env 为准同步三个内置会员的 API Key/Secret，密钥轮换后无需手工 SQL
+        syncSeedMember(1L, "精选商城", "ECOMMERCE", ecommerceApiKey, ecommerceSecret);
+        syncSeedMember(2L, "新闻头条", "MEDIA", newsApiKey, newsSecret);
+        syncSeedMember(3L, "微光信息流", "MEDIA", feedApiKey, feedSecret);
         if (userRepository.count() == 0) {
             userRepository.saveAll(List.of(
                 new PlatformUser("admin", passwordService.hash("123456"), "ADMIN", null),
@@ -78,12 +82,17 @@ public class SeedData {
         if (userRepository.findByUsername("provider_feed").isEmpty()) {
             userRepository.save(new PlatformUser("provider_feed", passwordService.hash("123456"), "SLOT_PROVIDER", 3L));
         }
-        // 电商后台专用服务账号（环境变量配置；不存在时按环境变量创建）
+        // 电商后台专用服务账号（环境变量配置；不存在时创建，已存在但密码轮换时同步更新）
         if (serviceUsername != null && !serviceUsername.isBlank()
-            && servicePassword != null && !servicePassword.isBlank()
-            && userRepository.findByUsername(serviceUsername).isEmpty()) {
-            userRepository.save(new PlatformUser(serviceUsername, passwordService.hash(servicePassword),
-                "ADVERTISER", 1L));
+            && servicePassword != null && !servicePassword.isBlank()) {
+            PlatformUser serviceUser = userRepository.findByUsername(serviceUsername).orElse(null);
+            if (serviceUser == null) {
+                userRepository.save(new PlatformUser(serviceUsername, passwordService.hash(servicePassword),
+                    "ADVERTISER", 1L));
+            } else if (!passwordService.check(servicePassword, serviceUser.getPassword()).matches()) {
+                serviceUser.setPassword(passwordService.hash(servicePassword));
+                userRepository.save(serviceUser);
+            }
         }
         // 第四阶段 4A：平台登记媒体广告位（归属只来自 MEDIA 会员，不写死请求体）
         if (platformSlotRepository.findBySlotKey("news-banner-1").isEmpty()) {
@@ -147,6 +156,29 @@ public class SeedData {
         ensureSeedAd(WATCH_SEED_TITLE, "手表,健康,运动", "CPC", 500.0, 1.8,
             "/products/real/gadget-04.jpg");
         ensureRichSeedAds();
+    }
+
+    private void syncSeedMember(Long id, String name, String type, String apiKey, String secret) {
+        Member member = memberRepository.findById(id).orElse(null);
+        if (member == null) return;
+        boolean dirty = false;
+        if (apiKey != null && !apiKey.isBlank() && !apiKey.equals(member.getApiKey())) {
+            member.setApiKey(apiKey);
+            dirty = true;
+        }
+        if (secret != null && !secret.isBlank() && !secret.equals(member.getSecret())) {
+            member.setSecret(secret);
+            dirty = true;
+        }
+        if (member.getName() == null || member.getName().isBlank()) {
+            member.setName(name);
+            dirty = true;
+        }
+        if (member.getType() == null || member.getType().isBlank()) {
+            member.setType(type);
+            dirty = true;
+        }
+        if (dirty) memberRepository.save(member);
     }
 
     /** 七大类各 10 条可投广告：已有 7 条种子之外再补缺 63 条；同类别同出价以便同分轮播。 */
