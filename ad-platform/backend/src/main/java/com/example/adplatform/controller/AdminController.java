@@ -74,8 +74,15 @@ public class AdminController {
         row.put("id", m.getId());
         row.put("name", m.getName());
         row.put("type", m.getType());
-        row.put("apiKey", m.getApiKey());
+        row.put("apiKey", maskApiKey(m.getApiKey()));
         return row;
+    }
+
+    /** 会员列表只展示掩码后的 API Key，避免管理员页面或日志暴露完整接入凭证。 */
+    private static String maskApiKey(String apiKey) {
+        if (apiKey == null || apiKey.isEmpty()) return "";
+        if (apiKey.length() <= 8) return "****";
+        return apiKey.substring(0, 4) + "****" + apiKey.substring(apiKey.length() - 4);
     }
 
     @PostMapping("/members")

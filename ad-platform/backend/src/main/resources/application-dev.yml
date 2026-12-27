@@ -39,3 +39,9 @@ billing:
 
 identity:
   secret: dev-identity-secret-only
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

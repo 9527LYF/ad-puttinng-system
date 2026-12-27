@@ -32,13 +32,12 @@ public class AdProxyController {
     }
 
     @GetMapping("/serve")
-    public ResponseEntity<?> serve(@RequestParam(defaultValue = "") String token,
-                                   @RequestHeader(value = "X-Token", required = false) String headerToken,
+    public ResponseEntity<?> serve(@RequestHeader(value = "X-Token", required = false) String headerToken,
                                    @RequestParam(defaultValue = "") String slotId,
                                    @RequestParam(defaultValue = "") String excludeAdIds,
                                    @RequestParam(defaultValue = "") String contextTags) {
-        // 只接受已登录消费者：uid 由平台 token 验签得出，不接受前端直传 uid，防止匿名套用他人身份取广告/消耗频控
-        String userToken = headerToken != null && !headerToken.isBlank() ? headerToken : token;
+        // 只接受已登录消费者：token 只从 X-Token Header 读取，uid 由平台 token 验签得出
+        String userToken = headerToken;
         Map<String, String> who = platformIdentity.verify(userToken);
         if (who == null || who.get("uid") == null || who.get("uid").isBlank()) {
             return ResponseEntity.status(401).body(Map.of("error", "请先登录"));

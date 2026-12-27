@@ -42,8 +42,13 @@ public final class ApiSigner {
     }
 
     public static String sign(String secret, String method, String path, String rawQuery, long timestamp, String body) {
+        return sign(secret, method, path, rawQuery, timestamp, "", body);
+    }
+
+    public static String sign(String secret, String method, String path, String rawQuery,
+                              long timestamp, String nonce, String body) {
         String payload = method.toUpperCase() + "\n" + path + "\n" + canonicalQuery(rawQuery) + "\n"
-            + timestamp + "\n" + (body == null ? "" : body);
+            + timestamp + "\n" + (nonce == null ? "" : nonce) + "\n" + (body == null ? "" : body);
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
@@ -55,11 +60,16 @@ public final class ApiSigner {
 
     public static boolean verify(String secret, String method, String path, String rawQuery,
                                  String timestamp, String body, String signature) {
+        return verify(secret, method, path, rawQuery, timestamp, "", body, signature);
+    }
+
+    public static boolean verify(String secret, String method, String path, String rawQuery,
+                                 String timestamp, String nonce, String body, String signature) {
         if (secret == null || secret.isBlank() || timestamp == null || signature == null) return false;
         try {
             long ts = Long.parseLong(timestamp);
             if (Math.abs(System.currentTimeMillis() - ts) > MAX_SKEW_MS) return false;
-            String expected = sign(secret, method, path, rawQuery, ts, body);
+            String expected = sign(secret, method, path, rawQuery, ts, nonce, body);
             return constantTimeEquals(expected, signature);
         } catch (NumberFormatException e) {
             return false;

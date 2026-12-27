@@ -45,8 +45,10 @@ public class ReportController {
         PlatformUser user = authService.requireRole(token, "ADVERTISER", "ADMIN");
         if (user == null) return ResponseEntity.status(403).body(Map.of("error", "需要投放商权限"));
 
+        boolean admin = "ADMIN".equals(user.getRole());
+        if (!admin && user.getMemberId() == null) return ResponseEntity.ok(List.of());
         List<Ad> ads = adRepository.findAll();
-        if (user.getMemberId() != null) {
+        if (!admin) {
             ads = ads.stream().filter(a -> user.getMemberId().equals(a.getMemberId())).toList();
         }
         Map<Long, Long> impByAd = toCountMap(impressionRepository.countGroupedByAd());
@@ -92,7 +94,11 @@ public class ReportController {
     }
 
     private Specification<Settlement> settlementSpec(PlatformUser user, String q) {
-        Long mediaId = !"ADMIN".equals(user.getRole()) ? user.getMemberId() : null;
+        boolean admin = "ADMIN".equals(user.getRole());
+        if (!admin && user.getMemberId() == null) {
+            return (root, query, cb) -> cb.disjunction();
+        }
+        Long mediaId = !admin ? user.getMemberId() : null;
         String needle = q == null || q.isBlank() ? null : q.trim().toLowerCase();
         return (root, query, cb) -> {
             List<Predicate> ps = new ArrayList<>();
@@ -123,18 +129,22 @@ public class ReportController {
         long clk;
         long settlementCount;
         double spend;
-        if (advertiser && user.getMemberId() != null) {
-            Long mid = user.getMemberId();
-            ads = allAds.stream().filter(a -> mid.equals(a.getMemberId())).toList();
-            Set<Long> adIds = new HashSet<>();
-            ads.forEach(a -> adIds.add(a.getId()));
-            if (adIds.isEmpty()) {
-                imp = 0; clk = 0; settlementCount = 0; spend = 0;
+        if (advertiser) {
+            if (user.getMemberId() == null) {
+                ads = List.of(); imp = 0; clk = 0; settlementCount = 0; spend = 0;
             } else {
-                imp = impressionRepository.countByAdIdIn(adIds);
-                clk = clickRepository.countByAdIdIn(adIds);
-                settlementCount = settlementRepository.countByAdIdIn(adIds);
-                spend = settlementRepository.sumAmountByAdIdIn(adIds);
+                Long mid = user.getMemberId();
+                ads = allAds.stream().filter(a -> mid.equals(a.getMemberId())).toList();
+                Set<Long> adIds = new HashSet<>();
+                ads.forEach(a -> adIds.add(a.getId()));
+                if (adIds.isEmpty()) {
+                    imp = 0; clk = 0; settlementCount = 0; spend = 0;
+                } else {
+                    imp = impressionRepository.countByAdIdIn(adIds);
+                    clk = clickRepository.countByAdIdIn(adIds);
+                    settlementCount = settlementRepository.countByAdIdIn(adIds);
+                    spend = settlementRepository.sumAmountByAdIdIn(adIds);
+                }
             }
         } else if (provider) {
             if (providerId == null) {

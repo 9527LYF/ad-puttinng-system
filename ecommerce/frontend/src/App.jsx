@@ -248,14 +248,14 @@ function AdManage({ token }) {
   const [uploading, setUploading] = useState(false)
   const [uploadPercent, setUploadPercent] = useState(0)
 
+  const authConfig = { headers: token ? { 'X-Token': token } : undefined }
   const loadAds = () => {
     setListLoading(true)
-    axios.get('api/ads', { params: { status, page, size } })
+    axios.get('api/ads', { params: { status, page, size }, ...authConfig })
       .then(r => { setAds(r.data?.content || []); setTotal(r.data?.total || 0) })
       .catch(() => message.error('加载广告列表失败'))
       .finally(() => setListLoading(false))
   }
-  const authConfig = { headers: token ? { 'X-Token': token } : undefined }
   const loadReport = () => axios.get('api/ads/report', authConfig).then(r => setReport(r.data || [])).catch(() => {})
   const loadTags = () => {
     setTagsLoading(true); setTagsError(null)
@@ -268,7 +268,7 @@ function AdManage({ token }) {
       .finally(() => setTagsLoading(false))
   }
   const load = () => { loadAds(); loadReport(); loadTags() }
-  useEffect(() => { loadAds() }, [status, page, size])
+  useEffect(() => { loadAds() }, [status, page, size, token])
   useEffect(() => { loadReport() }, [])
   useEffect(() => { loadTags() }, [])
 

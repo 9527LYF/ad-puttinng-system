@@ -68,7 +68,16 @@ public class EventProxyController {
             return ResponseEntity.status(403).body(Map.of("error", "广告位已停用"));
         }
         String uid = who.get("uid");
-        String adKey = payload.get("adId") == null ? "null" : String.valueOf(payload.get("adId"));
+        String adKey = String.valueOf(payload.get("adId") == null ? "" : payload.get("adId")).trim();
+        long adIdValue;
+        try {
+            adIdValue = Long.parseLong(adKey);
+        } catch (NumberFormatException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", "adId 无效"));
+        }
+        if (adIdValue <= 0) return ResponseEntity.badRequest().body(Map.of("error", "adId 无效"));
+        adKey = String.valueOf(adIdValue);
+        payload.put("adId", adIdValue);
         if (!rateLimiter.allow(type + ":" + uid + ":" + adKey + ":" + slotId)) {
             return ResponseEntity.status(429).body(Map.of("error", "上报过于频繁，请稍后再试"));
         }

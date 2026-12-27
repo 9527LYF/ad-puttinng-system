@@ -34,7 +34,6 @@ public class AdServeController {
     @GetMapping("/serve")
     public ResponseEntity<?> serve(@RequestParam(defaultValue = "U001") String uid,
                                    @RequestParam(defaultValue = "") String slotId,
-                                   @RequestParam(defaultValue = "") String token,
                                    @RequestHeader(value = "X-Token", required = false) String headerToken,
                                    @RequestHeader(value = "X-Api-Key", required = false) String mediaApiKey,
                                    @RequestParam(defaultValue = "") String excludeAdIds,
@@ -43,10 +42,10 @@ public class AdServeController {
         if (slotId == null || slotId.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "slotId 不能为空"));
         }
-        // 带 token 则以验签后的身份为准（登录用户），否则回退到 uid 参数（未登录演示）
+        // 带 token 则以验签后的身份为准（登录用户），否则回退到 uid 参数（未登录演示）；token 只从 Header 读取
         String effectiveUid;
         String identifiedBy;
-        String candidateToken = (headerToken != null && !headerToken.isBlank()) ? headerToken : token;
+        String candidateToken = headerToken;
         if (candidateToken != null && !candidateToken.isBlank()) {
             String identity = identityService.resolveUid(candidateToken);
             if (identity == null) {

@@ -45,7 +45,7 @@ public class AuthService {
         if (found.isEmpty()) return null;
         PlatformUser user = found.get();
         LocalDateTime expires = user.getTokenExpiresAt();
-        if (expires != null && LocalDateTime.now().isAfter(expires)) return null;
+        if (expires == null || LocalDateTime.now().isAfter(expires)) return null;
         for (String role : allowedRoles) {
             if (role.equals(user.getRole())) return user;
         }

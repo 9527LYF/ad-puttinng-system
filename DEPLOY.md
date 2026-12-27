@@ -110,6 +110,8 @@ cp .env.example .env    # 首次部署；已有 .env 则手动补齐缺失项
 
 > 旧 `.env` 升级到阶段6 时：只需追加 `IDENTITY_SECRET=<随机长字符串>`；换密钥后此前签发的消费者 token 全部失效，消费者需要重新登录一次。无数据库结构变更、无需手工 SQL。
 
+> 阶段7 安全加固：生产启动会拒绝 `change-me` 占位值、少于 32 位的密钥、与 API Key 相同的密钥（平台同时校验三个会员密钥和服务账号密码）。若旧 `.env` 里仍是占位值，请先用 `openssl rand -hex 24` 生成新值并参考 `scripts/rotate-secrets.sh` 同步更新平台 `member` 表。另：Swagger/OpenAPI 仅 `dev` profile 开启，生产默认关闭。
+
 ```bash
 docker compose up --build -d
 ```

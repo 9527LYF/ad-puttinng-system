@@ -104,27 +104,26 @@ class SignatureAndIdentityTest {
         String uid = identityService.resolveUid(token);
         long now = System.currentTimeMillis();
 
-        // 有效 token：以 token 身份为准
-        String validQuery = "slotId=news-banner-1&token=" + token;
+        // 有效 token：只从 X-Token Header 读取，以 token 身份为准
+        String validQuery = "slotId=news-banner-1";
         mockMvc.perform(signed(get(SERVE_URI)
-                .queryParam("slotId", "news-banner-1").queryParam("token", token),
+                .queryParam("slotId", "news-banner-1").header("X-Token", token),
                 "GET", SERVE_URI, validQuery, null, now))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.identifiedBy").value("token"))
             .andExpect(jsonPath("$.uid").value(uid));
 
         // 非空无效 token：401
-        String invalidQuery = "slotId=news-banner-1&token=bad.token.value";
         mockMvc.perform(signed(get(SERVE_URI)
-                .queryParam("slotId", "news-banner-1").queryParam("token", "bad.token.value"),
-                "GET", SERVE_URI, invalidQuery, null, now))
+                .queryParam("slotId", "news-banner-1").header("X-Token", "bad.token.value"),
+                "GET", SERVE_URI, validQuery, null, now + 1))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.error").value("token 无效或已过期"));
 
         // 空 token：旧 uid 演示路径
         mockMvc.perform(signed(get(SERVE_URI)
-                .queryParam("slotId", "news-banner-1").queryParam("token", ""),
-                "GET", SERVE_URI, "slotId=news-banner-1&token=", null, now))
+                .queryParam("slotId", "news-banner-1"),
+                "GET", SERVE_URI, validQuery, null, now + 2))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.identifiedBy").value("manual"))
             .andExpect(jsonPath("$.uid").value("U001"));
@@ -137,29 +136,55 @@ class SignatureAndIdentityTest {
         String uid = identityService.resolveUid(token);
         long now = System.currentTimeMillis();
         String body = "{\"platformUid\":\"U888\",\"tags\":[\"phone\"]}";
+        String validBody = "{\"platformUid\":\"U888\",\"token\":\"" + token + "\",\"tags\":[\"phone\"]}";
+        String invalidBody = "{\"platformUid\":\"U888\",\"token\":\"invalid\",\"tags\":[\"phone\"]}";
 
-        String validQuery = "token=" + token;
-        mockMvc.perform(signed(post(BROWSE_URI).queryParam("token", token)
-                .contentType(MediaType.APPLICATION_JSON).content(body),
-                "POST", BROWSE_URI, validQuery, body, now))
+        // token 放在请求体（不进入 URL），平台按 token 解析 uid
+        mockMvc.perform(signed(post(BROWSE_URI)
+                .contentType(MediaType.APPLICATION_JSON).content(validBody),
+                "POST", BROWSE_URI, "", validBody, now))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.ok").value(true))
             .andExpect(jsonPath("$.identifiedBy").value("token"))
             .andExpect(jsonPath("$.uid").value(uid));
 
-        String invalidQuery = "token=invalid";
-        mockMvc.perform(signed(post(BROWSE_URI).queryParam("token", "invalid")
-                .contentType(MediaType.APPLICATION_JSON).content(body),
-                "POST", BROWSE_URI, invalidQuery, body, now))
+        mockMvc.perform(signed(post(BROWSE_URI)
+                .contentType(MediaType.APPLICATION_JSON).content(invalidBody),
+                "POST", BROWSE_URI, "", invalidBody, now))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.error").value("token 无效或已过期"));
 
-        mockMvc.perform(signed(post(BROWSE_URI).queryParam("token", "")
+        mockMvc.perform(signed(post(BROWSE_URI)
                 .contentType(MediaType.APPLICATION_JSON).content(body),
-                "POST", BROWSE_URI, "token=", body, now))
+                "POST", BROWSE_URI, "", body, now))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.identifiedBy").value("manual"))
             .andExpect(jsonPath("$.uid").value("U888"));
+    }
+
+    @Test
+    void pathVariantsCannotBypassSignatureFilter() throws Exception {
+        // 仅带 API Key、不带签名：矩阵参数/尾部斜杠等路径变体都必须被过滤
+        mockMvc.perform(get("/api/ads/serve;x=1").queryParam("slotId", "news-banner-1")
+                .header("X-Api-Key", KEY))
+            .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/ads/serve/").queryParam("slotId", "news-banner-1")
+                .header("X-Api-Key", KEY))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void replayingSameSignedRequestIsRejected() throws Exception {
+        long now = System.currentTimeMillis();
+        String tag = "replay-" + UUID.randomUUID().toString().substring(0, 8);
+        String query = "slotId=news-banner-1&contextTags=" + tag;
+        mockMvc.perform(signed(get(SERVE_URI).queryParam("slotId", "news-banner-1")
+                .queryParam("contextTags", tag), "GET", SERVE_URI, query, null, now))
+            .andExpect(status().isOk());
+        mockMvc.perform(signed(get(SERVE_URI).queryParam("slotId", "news-banner-1")
+                .queryParam("contextTags", tag), "GET", SERVE_URI, query, null, now))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.error").value("replayed request"));
     }
 
     @Test

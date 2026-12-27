@@ -24,10 +24,9 @@ public class EventController {
 
     @PostMapping("/browse")
     public ResponseEntity<?> browse(@RequestBody BrowseEventRequest request,
-                                    @RequestParam(defaultValue = "") String token,
                                     @RequestHeader(value = "X-Token", required = false) String headerToken) {
         String candidateToken = headerToken != null && !headerToken.isBlank() ? headerToken
-            : (request.getToken() != null && !request.getToken().isBlank() ? request.getToken() : token);
+            : request.getToken();
         List<String> tags = new ArrayList<>();
         if (request.getTags() != null) tags.addAll(request.getTags());
         if (request.getCategory() != null && !request.getCategory().isBlank() && !tags.contains(request.getCategory())) {

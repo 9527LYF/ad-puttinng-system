@@ -18,3 +18,9 @@ platform:
   api:
     key: platform-key
     secret: platform-secret
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

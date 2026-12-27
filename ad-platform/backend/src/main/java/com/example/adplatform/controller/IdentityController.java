@@ -55,20 +55,18 @@ public class IdentityController {
         }
     }
 
-    /** 供其他站/前端验签解析 uid；支持 X-Token Header 或旧 query 参数。 */
+    /** 供其他站/前端验签解析 uid；token 只从 X-Token Header 读取，避免进入 URL。 */
     @GetMapping("/resolve")
-    public ResponseEntity<?> resolve(@RequestParam(defaultValue = "") String token,
-                                     @RequestHeader(value = "X-Token", required = false) String headerToken) {
-        String uid = identityService.resolveUid(prefer(headerToken, token));
+    public ResponseEntity<?> resolve(@RequestHeader(value = "X-Token", required = false) String headerToken) {
+        String uid = identityService.resolveUid(headerToken);
         if (uid == null) return ResponseEntity.status(401).body(Map.of("ok", false, "error", "无效身份"));
         return ResponseEntity.ok(Map.of("ok", true, "uid", uid));
     }
 
-    /** 恢复登录态：Header 优先，兼容旧 query token。 */
+    /** 恢复登录态：token 只从 X-Token Header 读取，避免进入 URL。 */
     @GetMapping("/me")
-    public ResponseEntity<?> me(@RequestParam(defaultValue = "") String token,
-                                @RequestHeader(value = "X-Token", required = false) String headerToken) {
-        String uid = identityService.resolveUid(prefer(headerToken, token));
+    public ResponseEntity<?> me(@RequestHeader(value = "X-Token", required = false) String headerToken) {
+        String uid = identityService.resolveUid(headerToken);
         if (uid == null) return ResponseEntity.status(401).body(Map.of("ok", false, "error", "无效身份"));
         return ResponseEntity.ok(Map.of("ok", true, "uid", uid, "username", identityService.usernameOfUid(uid)));
     }

@@ -30,8 +30,8 @@ class BrowseIdempotencyTest {
     @Autowired BrowseRequestLogRepository requestLogRepository;
 
     private MockHttpServletRequestBuilder signed(MockHttpServletRequestBuilder builder, String body, long ts) {
-        String signature = ApiSigner.sign("newsmedia-secret", "POST", BROWSE_URI, "token=", ts, body);
-        return builder.queryParam("token", "")
+        String signature = ApiSigner.sign("newsmedia-secret", "POST", BROWSE_URI, "", ts, body);
+        return builder
             .header("X-Api-Key", "newsmedia-key")
             .header("X-Timestamp", String.valueOf(ts))
             .header("X-Signature", signature)
@@ -58,13 +58,14 @@ class BrowseIdempotencyTest {
         assertThat(weight(uid, tag)).isEqualTo(1.0);
         assertThat(requestLogRepository.existsByRequestId(requestId)).isTrue();
 
-        mockMvc.perform(signed(post(BROWSE_URI), body, ts))
+        // 重试同一 requestId 会重新签名（新时间戳），业务层幂等去重
+        mockMvc.perform(signed(post(BROWSE_URI), body, ts + 1))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.duplicate").value(true));
         assertThat(weight(uid, tag)).isEqualTo(1.0);
 
         String body2 = body.replace(requestId, "req-" + UUID.randomUUID());
-        mockMvc.perform(signed(post(BROWSE_URI), body2, ts))
+        mockMvc.perform(signed(post(BROWSE_URI), body2, ts + 2))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.duplicate").doesNotExist());
         assertThat(weight(uid, tag)).isEqualTo(2.0);
@@ -78,7 +79,7 @@ class BrowseIdempotencyTest {
         long ts = System.currentTimeMillis();
 
         mockMvc.perform(signed(post(BROWSE_URI), body, ts)).andExpect(status().isOk());
-        mockMvc.perform(signed(post(BROWSE_URI), body, ts)).andExpect(status().isOk());
+        mockMvc.perform(signed(post(BROWSE_URI), body, ts + 1)).andExpect(status().isOk());
         assertThat(weight(uid, tag)).isEqualTo(2.0);
     }
 }

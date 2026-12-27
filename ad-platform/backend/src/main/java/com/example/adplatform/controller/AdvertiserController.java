@@ -96,8 +96,10 @@ public class AdvertiserController {
     public ResponseEntity<?> myAds(@RequestHeader(value = "X-Token", required = false) String token) {
         PlatformUser user = authService.requireRole(token, "ADVERTISER", "ADMIN");
         if (user == null) return ResponseEntity.status(403).body(Map.of("error", "需要投放商权限"));
+        boolean admin = "ADMIN".equals(user.getRole());
+        if (!admin && user.getMemberId() == null) return ResponseEntity.ok(List.of());
         List<Ad> ads = adRepository.findAll();
-        if (user.getMemberId() != null) {
+        if (!admin) {
             ads = ads.stream().filter(a -> user.getMemberId().equals(a.getMemberId())).toList();
         }
         return ResponseEntity.ok(ads);
@@ -188,9 +190,21 @@ public class AdvertiserController {
         }
     }
 
+    private static final java.util.List<String> SAFE_DATA_IMAGE_PREFIXES = java.util.List.of(
+        "data:image/png;base64,", "data:image/jpeg;base64,", "data:image/jpg;base64,",
+        "data:image/gif;base64,", "data:image/webp;base64,");
+
     private static boolean safeCreativeUrl(String url) {
         return url.startsWith("/uploads/") || url.startsWith("/products/")
             || url.startsWith("http://") || url.startsWith("https://")
-            || url.startsWith("data:image/");
+            || isSafeDataImage(url);
+    }
+
+    private static boolean isSafeDataImage(String url) {
+        String lower = url.toLowerCase(java.util.Locale.ROOT);
+        for (String prefix : SAFE_DATA_IMAGE_PREFIXES) {
+            if (lower.startsWith(prefix)) return true;
+        }
+        return false;
     }
 }

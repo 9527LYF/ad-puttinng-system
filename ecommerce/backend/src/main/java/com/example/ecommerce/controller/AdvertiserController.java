@@ -77,9 +77,12 @@ public class AdvertiserController {
     }
 
     @GetMapping
-    public ResponseEntity<?> list(@RequestParam(required = false) String status,
+    public ResponseEntity<?> list(@RequestHeader(value = "X-Token", required = false) String token,
+                                  @RequestParam(required = false) String status,
                                   @RequestParam(required = false) Integer page,
                                   @RequestParam(required = false) Integer size) {
+        ResponseEntity<?> denied = denyIfNotMerchant(token);
+        if (denied != null) return denied;
         List<Ad> all = adService.list(status);
         if (page == null) return ResponseEntity.ok(all);
         int p = Math.max(0, page);

@@ -21,3 +21,9 @@ platform:
   service:
     username: ecommerce-svc
     password: SvcEcommerce123!
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

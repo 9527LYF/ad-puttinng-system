@@ -33,7 +33,8 @@ public class IdentityService {
         this.passwordService = passwordService;
     }
 
-    @Transactional
+    private final Object registerLock = new Object();
+
     public String register(String username, String password) {
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
             throw new IllegalArgumentException("账号和密码不能为空");
@@ -41,17 +42,20 @@ public class IdentityService {
         if (password.length() < 6) {
             throw new IllegalArgumentException("密码至少 6 位");
         }
-        if (userRepository.findByUsername(username).isPresent()) {
-            throw new IllegalArgumentException("账号已存在");
+        String hashed = passwordService.hash(password);
+        synchronized (registerLock) {
+            if (userRepository.findByUsername(username).isPresent()) {
+                throw new IllegalArgumentException("账号已存在");
+            }
+            long n = userRepository.count() + 1;
+            String uid = "U" + String.format("%03d", n);
+            while (userRepository.findByPlatformUid(uid).isPresent()) {
+                uid = "U" + String.format("%03d", ++n);
+            }
+            ConsumerUser saved = userRepository.saveAndFlush(
+                new ConsumerUser(username, hashed, uid));
+            return sign(saved.getPlatformUid(), saved.getTokenVersion());
         }
-        long n = userRepository.count() + 1;
-        String uid = "U" + String.format("%03d", n);
-        while (userRepository.findByPlatformUid(uid).isPresent()) {
-            uid = "U" + String.format("%03d", ++n);
-        }
-        ConsumerUser saved = userRepository.save(
-            new ConsumerUser(username, passwordService.hash(password), uid));
-        return sign(saved.getPlatformUid(), saved.getTokenVersion());
     }
 
     @Transactional

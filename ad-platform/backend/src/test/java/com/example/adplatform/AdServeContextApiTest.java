@@ -55,14 +55,14 @@ class AdServeContextApiTest {
 
         String token = identityService.register("ctx-api-" + suffix, "Test123456");
         long ts = System.currentTimeMillis();
-        String rawQuery = "slotId=news-banner-1&token=" + token
+        String rawQuery = "slotId=news-banner-1"
             + "&contextTags=" + URLEncoder.encode(contextTag, StandardCharsets.UTF_8);
         String signature = ApiSigner.sign(SECRET, "GET", URI, rawQuery, ts, "");
 
         mockMvc.perform(get(URI)
                 .queryParam("slotId", "news-banner-1")
-                .queryParam("token", token)
                 .queryParam("contextTags", contextTag)
+                .header("X-Token", token)
                 .header("X-Api-Key", KEY)
                 .header("X-Timestamp", String.valueOf(ts))
                 .header("X-Signature", signature))

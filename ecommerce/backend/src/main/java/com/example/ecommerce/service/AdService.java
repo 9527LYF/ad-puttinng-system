@@ -53,9 +53,7 @@ public class AdService {
         String title = text(body.get("title"));
         if (title == null || title.length() > 60) throw new IllegalArgumentException("广告标题必填且不超过 60 字");
         String creativeUrl = text(body.get("creativeUrl"));
-        if (creativeUrl == null || creativeUrl.length() > 2048 || !(creativeUrl.startsWith("/uploads/")
-            || creativeUrl.startsWith("/products/") || creativeUrl.startsWith("http://")
-            || creativeUrl.startsWith("https://") || creativeUrl.startsWith("data:image/"))) {
+        if (creativeUrl == null || creativeUrl.length() > 2048 || !safeCreativeUrl(creativeUrl)) {
             throw new IllegalArgumentException("素材 URL 无效");
         }
         String billingType = text(body.get("billingType"));
@@ -100,6 +98,24 @@ public class AdService {
         ad = adRepository.save(ad);
         submitToPlatform(ad, merchantToken);
         return adRepository.findById(ad.getId()).orElse(ad);
+    }
+
+    private static final java.util.List<String> SAFE_DATA_IMAGE_PREFIXES = java.util.List.of(
+        "data:image/png;base64,", "data:image/jpeg;base64,", "data:image/jpg;base64,",
+        "data:image/gif;base64,", "data:image/webp;base64,");
+
+    private static boolean safeCreativeUrl(String url) {
+        return url.startsWith("/uploads/") || url.startsWith("/products/")
+            || url.startsWith("http://") || url.startsWith("https://")
+            || isSafeDataImage(url);
+    }
+
+    private static boolean isSafeDataImage(String url) {
+        String lower = url.toLowerCase(java.util.Locale.ROOT);
+        for (String prefix : SAFE_DATA_IMAGE_PREFIXES) {
+            if (lower.startsWith(prefix)) return true;
+        }
+        return false;
     }
 
     private static String text(Object value) {
