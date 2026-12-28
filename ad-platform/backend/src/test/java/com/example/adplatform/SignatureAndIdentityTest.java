@@ -1,6 +1,7 @@
 package com.example.adplatform;
 
 import com.example.adplatform.config.ApiSigner;
+import com.example.adplatform.repository.UserInterestRepository;
 import com.example.adplatform.service.IdentityService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,16 +26,32 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SignatureAndIdentityTest {
     private static final String KEY = "newsmedia-key";
     private static final String SECRET = "newsmedia-secret";
+    private static final String ECOMMERCE_KEY = "ecommerce-key";
+    private static final String ECOMMERCE_SECRET = "ecommerce-secret";
     private static final String SERVE_URI = "/api/ads/serve";
     private static final String BROWSE_URI = "/api/events/browse";
 
     @Autowired MockMvc mockMvc;
     @Autowired IdentityService identityService;
+    @Autowired UserInterestRepository userInterestRepository;
 
     private MockHttpServletRequestBuilder signed(MockHttpServletRequestBuilder builder,
                                                  String method, String uri, String query, String body, long ts) {
-        String signature = ApiSigner.sign(SECRET, method, uri, query, ts, body);
-        return builder.header("X-Api-Key", KEY)
+        return signedWith(KEY, SECRET, builder, method, uri, query, body, ts);
+    }
+
+    private MockHttpServletRequestBuilder signedEcommerce(MockHttpServletRequestBuilder builder,
+                                                           String method, String uri, String query,
+                                                           String body, long ts) {
+        return signedWith(ECOMMERCE_KEY, ECOMMERCE_SECRET, builder, method, uri, query, body, ts);
+    }
+
+    private MockHttpServletRequestBuilder signedWith(String key, String secret,
+                                                     MockHttpServletRequestBuilder builder,
+                                                     String method, String uri, String query,
+                                                     String body, long ts) {
+        String signature = ApiSigner.sign(secret, method, uri, query, ts, body);
+        return builder.header("X-Api-Key", key)
             .header("X-Timestamp", String.valueOf(ts))
             .header("X-Signature", signature);
     }
@@ -78,7 +95,7 @@ class SignatureAndIdentityTest {
         // POST body 篡改
         String body = "{\"platformUid\":\"U777\",\"tags\":[\"phone\"]}";
         String tampered = "{\"platformUid\":\"U778\",\"tags\":[\"phone\"]}";
-        mockMvc.perform(signed(post(BROWSE_URI).queryParam("token", "").contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(signedEcommerce(post(BROWSE_URI).queryParam("token", "").contentType(MediaType.APPLICATION_JSON)
                     .content(tampered), "POST", BROWSE_URI, "token=", body, now))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.error").value("invalid signature"));
@@ -140,7 +157,7 @@ class SignatureAndIdentityTest {
         String invalidBody = "{\"platformUid\":\"U888\",\"token\":\"invalid\",\"tags\":[\"phone\"]}";
 
         // token 放在请求体（不进入 URL），平台按 token 解析 uid
-        mockMvc.perform(signed(post(BROWSE_URI)
+        mockMvc.perform(signedEcommerce(post(BROWSE_URI)
                 .contentType(MediaType.APPLICATION_JSON).content(validBody),
                 "POST", BROWSE_URI, "", validBody, now))
             .andExpect(status().isOk())
@@ -148,18 +165,29 @@ class SignatureAndIdentityTest {
             .andExpect(jsonPath("$.identifiedBy").value("token"))
             .andExpect(jsonPath("$.uid").value(uid));
 
-        mockMvc.perform(signed(post(BROWSE_URI)
+        mockMvc.perform(signedEcommerce(post(BROWSE_URI)
                 .contentType(MediaType.APPLICATION_JSON).content(invalidBody),
                 "POST", BROWSE_URI, "", invalidBody, now))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.error").value("token 无效或已过期"));
 
-        mockMvc.perform(signed(post(BROWSE_URI)
+        mockMvc.perform(signedEcommerce(post(BROWSE_URI)
                 .contentType(MediaType.APPLICATION_JSON).content(body),
                 "POST", BROWSE_URI, "", body, now))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.identifiedBy").value("manual"))
             .andExpect(jsonPath("$.uid").value("U888"));
+    }
+
+    @Test
+    void mediaMemberKeyCannotPostBrowseEventsEvenWithValidSignature() throws Exception {
+        String uid = "forbidden-browse-" + UUID.randomUUID();
+        String body = "{\"platformUid\":\"" + uid + "\",\"tags\":[\"手机\"]}";
+        mockMvc.perform(signed(post(BROWSE_URI).contentType(MediaType.APPLICATION_JSON).content(body),
+                "POST", BROWSE_URI, "", body, System.currentTimeMillis()))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error").value("仅电商会员可上报浏览事件"));
+        org.assertj.core.api.Assertions.assertThat(userInterestRepository.findAllByPlatformUid(uid)).isEmpty();
     }
 
     @Test

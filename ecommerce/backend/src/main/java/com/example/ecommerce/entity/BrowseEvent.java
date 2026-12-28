@@ -4,7 +4,11 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "browse_event")
+@Table(name = "browse_event", indexes = {
+    @Index(name = "idx_browse_event_synced", columnList = "synced"),
+    @Index(name = "idx_browse_event_platform_uid", columnList = "platform_uid"),
+    @Index(name = "idx_browse_event_retry", columnList = "synced, sync_attempts, id")
+})
 public class BrowseEvent {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

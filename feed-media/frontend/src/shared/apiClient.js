@@ -15,7 +15,8 @@ export function createApiClient({ tokenKey, onUnauthorized } = {}) {
   api.interceptors.response.use(
     res => res,
     err => {
-      if (err?.response?.status === 401) {
+      const url = String(err?.config?.url || '')
+      if (err?.response?.status === 401 && !url.includes('/auth/login')) {
         onUnauthorized?.()
         message.warning('登录状态已失效，请重新登录')
       }

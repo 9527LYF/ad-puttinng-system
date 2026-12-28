@@ -4,7 +4,10 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "settlement")
+@Table(name = "settlement", indexes = {
+    @Index(name = "idx_settlement_media_member", columnList = "media_member_id"),
+    @Index(name = "idx_settlement_ad_id", columnList = "ad_id")
+})
 public class Settlement {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

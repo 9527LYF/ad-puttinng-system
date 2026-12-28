@@ -3,7 +3,7 @@ package com.example.ecommerce.entity;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "product")
+@Table(name = "product", indexes = @Index(name = "idx_product_category", columnList = "category"))
 public class Product {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

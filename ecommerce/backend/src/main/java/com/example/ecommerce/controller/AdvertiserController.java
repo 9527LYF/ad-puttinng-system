@@ -37,7 +37,7 @@ public class AdvertiserController {
     @PostMapping("/upload")
     public ResponseEntity<?> upload(@RequestHeader(value = "X-Token", required = false) String token,
                                     @RequestParam("file") MultipartFile file) {
-        ResponseEntity<?> denied = denyIfNotMerchant(token);
+        ResponseEntity<?> denied = denyIfNotUploader(token);
         if (denied != null) return denied;
         if (file == null || file.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("error", "文件为空"));
@@ -120,6 +120,15 @@ public class AdvertiserController {
             return ResponseEntity.status(403).body(Map.of("error", "仅商家账号可操作广告"));
         }
         return ResponseEntity.status(401).body(Map.of("error", "请先登录商家账号"));
+    }
+
+    private ResponseEntity<?> denyIfNotUploader(String token) {
+        MerchantAuth.Status auth = merchantAuth.authorizeUpload(token);
+        if (auth == MerchantAuth.Status.OK) return null;
+        if (auth == MerchantAuth.Status.FORBIDDEN) {
+            return ResponseEntity.status(403).body(Map.of("error", "仅商家或平台管理员可上传广告素材"));
+        }
+        return ResponseEntity.status(401).body(Map.of("error", "请先登录商家或平台管理员账号"));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

@@ -7,6 +7,9 @@ import com.example.adplatform.entity.PlatformUser;
 import com.example.adplatform.entity.UserInterest;
 import com.example.adplatform.repository.AdRepository;
 import com.example.adplatform.repository.MemberRepository;
+import com.example.adplatform.repository.PlatformSlotRepository;
+import com.example.adplatform.repository.PlatformUserRepository;
+import com.example.adplatform.repository.SettlementRepository;
 import com.example.adplatform.service.AdScoreCalculator;
 import com.example.adplatform.service.AuthService;
 import com.example.adplatform.service.InterestService;
@@ -27,13 +30,22 @@ public class AdminController {
     private final AdRepository adRepository;
     private final InterestService interestService;
     private final AuthService authService;
+    private final PlatformUserRepository platformUserRepository;
+    private final PlatformSlotRepository platformSlotRepository;
+    private final SettlementRepository settlementRepository;
 
     public AdminController(MemberRepository memberRepository, AdRepository adRepository,
-                           InterestService interestService, AuthService authService) {
+                           InterestService interestService, AuthService authService,
+                           PlatformUserRepository platformUserRepository,
+                           PlatformSlotRepository platformSlotRepository,
+                           SettlementRepository settlementRepository) {
         this.memberRepository = memberRepository;
         this.adRepository = adRepository;
         this.interestService = interestService;
         this.authService = authService;
+        this.platformUserRepository = platformUserRepository;
+        this.platformSlotRepository = platformSlotRepository;
+        this.settlementRepository = settlementRepository;
     }
 
     private boolean isAdmin(String token) {
@@ -108,7 +120,17 @@ public class AdminController {
     public ResponseEntity<?> deleteMember(@RequestHeader(value = "X-Token", required = false) String token,
                                           @PathVariable Long id) {
         if (!isAdmin(token)) return ResponseEntity.status(403).body(Map.of("error", "需要管理员权限"));
-        memberRepository.deleteById(id);
+        Member member = memberRepository.findById(id).orElse(null);
+        if (member == null) return ResponseEntity.status(404).body(Map.of("error", "会员不存在"));
+        if (id <= 3L
+            || platformUserRepository.existsByMemberId(id)
+            || platformSlotRepository.existsByMediaMemberId(id)
+            || settlementRepository.existsByMediaMemberId(id)
+            || adRepository.existsByMemberId(id)) {
+            return ResponseEntity.status(409)
+                .body(Map.of("error", "内置或已被账号/广告位/结算引用的会员不可删除，请保留其凭证或停用相关接入"));
+        }
+        memberRepository.delete(member);
         return ResponseEntity.ok(Map.of("ok", true));
     }
 

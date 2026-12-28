@@ -90,7 +90,7 @@ export default function InterestAdmin() {
         tag, weight: w, operator: 'admin', reason: inputReason || '人工校准',
       })
       message.success('已更新（已记入审计日志）')
-      setPending(null); setReason(''); load()
+      setPending(null); setReason(''); load(); loadPreview()
     } catch (e) { message.error(e.response?.data?.error || '更新失败') }
   }
 

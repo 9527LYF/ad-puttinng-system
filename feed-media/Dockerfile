@@ -16,6 +16,7 @@ RUN mvn -q -DskipTests package -B
 
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
+ENV TZ=Asia/Shanghai
 COPY --from=backend-build /app/backend/target/feedmedia-0.0.1-SNAPSHOT.jar app.jar
 RUN mkdir -p /app/uploads
 EXPOSE 8084

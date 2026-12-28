@@ -5,7 +5,7 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "content")
+@Table(name = "content", indexes = @Index(name = "idx_content_published_at", columnList = "published_at"))
 public class Content {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

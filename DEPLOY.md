@@ -4,6 +4,13 @@
 
 > 已有第三阶段数据的线上升级到当前第四阶段：先按 [UPGRADE_3_TO_4.md](UPGRADE_3_TO_4.md) 备份并执行 `scripts/migrate-3-to-4.sh --apply`；**不要**重复执行旧阶段的一次性时间/归属回填，也不要 `docker compose down -v`。全新安装仍按本文首次启动即可。
 
+## 2026-12-28 更新脚本与运维补充
+
+- `scripts/deploy-update.sh` 会先保留原目录 `.env`、校验新版本 Compose 配置，再切换目录；构建或启动失败时自动恢复旧目录并尝试拉起旧容器。成功后只清理带时间戳的本轮备份，不再覆盖历史备份。
+- 四个应用镜像、Compose 所有数据库/应用/Nginx 已统一 `TZ=Asia/Shanghai`，日志、数据库时区和页面展示时间保持一致。
+- 旧库升级可执行 `bash scripts/migrate-4-to-5.sh`；即使未手工执行，新实体的 `@Index`、`serve_user_lock` 与 `cpm_progress` 也会由 Hibernate `ddl-auto:update` 在启动时补齐。
+- 登录失败锁定与注册限流为单平台实例内存实现；横向扩容时请迁移到 Redis/数据库共享计数。
+
 ## 一、站点与子域名规划
 
 假设你的域名是 `example.com`（下全部替换成你的真实域名）：

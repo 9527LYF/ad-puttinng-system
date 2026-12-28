@@ -1,9 +1,11 @@
 package com.example.adplatform;
 
 import com.example.adplatform.entity.Ad;
+import com.example.adplatform.entity.Impression;
 import com.example.adplatform.entity.Settlement;
 import com.example.adplatform.repository.AdRepository;
 import com.example.adplatform.repository.ClickRepository;
+import com.example.adplatform.repository.CpmProgressRepository;
 import com.example.adplatform.repository.ImpressionRepository;
 import com.example.adplatform.repository.SettlementRepository;
 import com.example.adplatform.service.BillingService;
@@ -36,6 +38,7 @@ class BillingServiceTest {
     @Autowired AdRepository adRepository;
     @Autowired ImpressionRepository impressionRepository;
     @Autowired ClickRepository clickRepository;
+    @Autowired CpmProgressRepository cpmProgressRepository;
     @Autowired SettlementRepository settlementRepository;
 
     @BeforeEach
@@ -43,6 +46,7 @@ class BillingServiceTest {
         impressionRepository.deleteAll();
         clickRepository.deleteAll();
         settlementRepository.deleteAll();
+        cpmProgressRepository.deleteAll();
         adRepository.deleteAll();
     }
 
@@ -215,5 +219,27 @@ class BillingServiceTest {
         List<Settlement> all = settlementRepository.findAll();
         assertThat(all).hasSize(2);
         assertThat(all).extracting(Settlement::getMediaMemberId).containsExactlyInAnyOrder(2L, 3L);
+    }
+
+    @Test
+    void legacyImpressionsInitializeCpmProgressBeforeIncrementalCounting() {
+        Ad ad = createAd("cpm legacy", "CPM", 100, 10, "APPROVED");
+        for (int i = 1; i <= 999; i++) {
+            Impression imp = new Impression();
+            imp.setAdId(ad.getId());
+            imp.setUid("legacy-user");
+            imp.setSlotId("feed-card-1");
+            imp.setMediaMemberId(3L);
+            imp.setRequestId("legacy-" + i);
+            impressionRepository.saveAndFlush(imp);
+        }
+        assertThat(cpmProgressRepository.count()).isZero();
+
+        assertThat(billingService.recordImpression(ad.getId(), "U1", "feed-card-1",
+            "legacy-next", FEED_KEY)).isEqualTo("OK");
+        assertThat(cpmProgressRepository.findByAdIdAndMediaMemberId(ad.getId(), 3L)
+            .orElseThrow().getImpressionCount()).isEqualTo(1000L);
+        assertThat(settlementRepository.count()).isEqualTo(1);
+        assertThat(settlementRepository.findAll().get(0).getAmount()).isEqualTo(10.0);
     }
 }

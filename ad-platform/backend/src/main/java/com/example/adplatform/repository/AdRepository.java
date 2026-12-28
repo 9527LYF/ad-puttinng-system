@@ -14,6 +14,7 @@ import java.util.Optional;
 public interface AdRepository extends JpaRepository<Ad, Long> {
     List<Ad> findByStatus(String status);
     Optional<Ad> findByMemberIdAndExternalId(Long memberId, String externalId);
+    boolean existsByMemberId(Long memberId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Ad a where a.id = :id")

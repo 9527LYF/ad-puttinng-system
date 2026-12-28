@@ -428,6 +428,12 @@ function useMerchantSession() {
     setChecking(false)
   }
   const logout = () => {
+    const currentToken = token || localStorage.getItem(MERCHANT_TOKEN_KEY)
+    if (currentToken) {
+      axios.post(`${platformApiBase()}/auth/logout`, {}, {
+        headers: { 'X-Token': currentToken },
+      }).catch(() => {})
+    }
     localStorage.removeItem(MERCHANT_TOKEN_KEY)
     setToken(''); setMe(null); setChecking(false)
   }

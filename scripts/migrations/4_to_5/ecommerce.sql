@@ -6,3 +6,4 @@ CREATE TABLE IF NOT EXISTS app_meta (meta_key varchar(80) PRIMARY KEY, meta_valu
 CREATE INDEX IF NOT EXISTS idx_browse_event_synced ON browse_event (synced);
 CREATE INDEX IF NOT EXISTS idx_product_category ON product (category);
 CREATE INDEX IF NOT EXISTS idx_browse_event_platform_uid ON browse_event (platform_uid);
+CREATE INDEX IF NOT EXISTS idx_browse_event_retry ON browse_event (synced, sync_attempts, id);

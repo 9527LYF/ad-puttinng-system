@@ -5,7 +5,9 @@ import java.time.LocalDateTime;
 
 /** 平台登记的广告位（归属媒体会员；由媒体后端经 HMAC 签名接口同步） */
 @Entity
-@Table(name = "platform_slot", uniqueConstraints = @UniqueConstraint(columnNames = "slot_key"))
+@Table(name = "platform_slot",
+    uniqueConstraints = @UniqueConstraint(columnNames = "slot_key"),
+    indexes = @Index(name = "idx_platform_slot_media_member", columnList = "media_member_id"))
 public class PlatformSlot {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

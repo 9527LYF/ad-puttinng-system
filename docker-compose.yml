@@ -2,6 +2,7 @@ services:
   ecommerce-db:
     image: postgres:16-alpine
     environment:
+      TZ: Asia/Shanghai
       POSTGRES_DB: ecommerce
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -16,6 +17,7 @@ services:
   platform-db:
     image: postgres:16-alpine
     environment:
+      TZ: Asia/Shanghai
       POSTGRES_DB: adplatform
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -30,6 +32,7 @@ services:
   news-db:
     image: postgres:16-alpine
     environment:
+      TZ: Asia/Shanghai
       POSTGRES_DB: newsmedia
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -44,6 +47,7 @@ services:
   feed-db:
     image: postgres:16-alpine
     environment:
+      TZ: Asia/Shanghai
       POSTGRES_DB: feedmedia
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -61,10 +65,11 @@ services:
       ecommerce-db:
         condition: service_healthy
     environment:
+      TZ: Asia/Shanghai
       DB_URL: jdbc:postgresql://ecommerce-db:5432/ecommerce
       PLATFORM_URL: http://ad-platform:8082
       LOG_DIR: /app/logs
-      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:8081,http://localhost:8082,http://localhost:8083,http://localhost:8084,http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:8083,http://127.0.0.1:8084}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:522,http://localhost:5181,http://localhost:523,http://localhost:524,http://localhost:8081,http://localhost:8082,http://localhost:8083,http://localhost:8084,http://localhost:5173,http://localhost:5174,http://127.0.0.1:522,http://127.0.0.1:5181,http://127.0.0.1:523,http://127.0.0.1:524,http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:8083,http://127.0.0.1:8084,http://127.0.0.1:5173,http://127.0.0.1:5174}
       SITE_API_KEY: ${ECOMMERCE_API_KEY:?set ECOMMERCE_API_KEY in .env}
       SITE_API_SECRET: ${ECOMMERCE_API_SECRET:?set ECOMMERCE_API_SECRET in .env}
       ECOMMERCE_SERVICE_USERNAME: ${ECOMMERCE_SERVICE_USERNAME:?set ECOMMERCE_SERVICE_USERNAME in .env}
@@ -81,9 +86,10 @@ services:
       platform-db:
         condition: service_healthy
     environment:
+      TZ: Asia/Shanghai
       DB_URL: jdbc:postgresql://platform-db:5432/adplatform
       LOG_DIR: /app/logs
-      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:8081,http://localhost:8082,http://localhost:8083,http://localhost:8084,http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:8083,http://127.0.0.1:8084}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:522,http://localhost:5181,http://localhost:523,http://localhost:524,http://localhost:8081,http://localhost:8082,http://localhost:8083,http://localhost:8084,http://localhost:5173,http://localhost:5174,http://127.0.0.1:522,http://127.0.0.1:5181,http://127.0.0.1:523,http://127.0.0.1:524,http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:8083,http://127.0.0.1:8084,http://127.0.0.1:5173,http://127.0.0.1:5174}
       SITE_API_KEY: ${PLATFORM_API_KEY:?set PLATFORM_API_KEY in .env}
       SITE_API_SECRET: ${PLATFORM_API_SECRET:?set PLATFORM_API_SECRET in .env}
       IDENTITY_SECRET: ${IDENTITY_SECRET:?set IDENTITY_SECRET in .env}
@@ -106,10 +112,11 @@ services:
       news-db:
         condition: service_healthy
     environment:
+      TZ: Asia/Shanghai
       DB_URL: jdbc:postgresql://news-db:5432/newsmedia
       PLATFORM_URL: http://ad-platform:8082
       LOG_DIR: /app/logs
-      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:8081,http://localhost:8082,http://localhost:8083,http://localhost:8084,http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:8083,http://127.0.0.1:8084}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:522,http://localhost:5181,http://localhost:523,http://localhost:524,http://localhost:8081,http://localhost:8082,http://localhost:8083,http://localhost:8084,http://localhost:5173,http://localhost:5174,http://127.0.0.1:522,http://127.0.0.1:5181,http://127.0.0.1:523,http://127.0.0.1:524,http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:8083,http://127.0.0.1:8084,http://127.0.0.1:5173,http://127.0.0.1:5174}
       SITE_API_KEY: ${NEWS_API_KEY:?set NEWS_API_KEY in .env}
       SITE_API_SECRET: ${NEWS_API_SECRET:?set NEWS_API_SECRET in .env}
     volumes:
@@ -123,10 +130,11 @@ services:
       feed-db:
         condition: service_healthy
     environment:
+      TZ: Asia/Shanghai
       DB_URL: jdbc:postgresql://feed-db:5432/feedmedia
       PLATFORM_URL: http://ad-platform:8082
       LOG_DIR: /app/logs
-      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:8081,http://localhost:8082,http://localhost:8083,http://localhost:8084,http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:8083,http://127.0.0.1:8084}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:522,http://localhost:5181,http://localhost:523,http://localhost:524,http://localhost:8081,http://localhost:8082,http://localhost:8083,http://localhost:8084,http://localhost:5173,http://localhost:5174,http://127.0.0.1:522,http://127.0.0.1:5181,http://127.0.0.1:523,http://127.0.0.1:524,http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:8083,http://127.0.0.1:8084,http://127.0.0.1:5173,http://127.0.0.1:5174}
       SITE_API_KEY: ${FEED_API_KEY:?set FEED_API_KEY in .env}
       SITE_API_SECRET: ${FEED_API_SECRET:?set FEED_API_SECRET in .env}
     volumes:
@@ -136,6 +144,8 @@ services:
 
   nginx:
     image: nginx:alpine
+    environment:
+      TZ: Asia/Shanghai
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     ports:

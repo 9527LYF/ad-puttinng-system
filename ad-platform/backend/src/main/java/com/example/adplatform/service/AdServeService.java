@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -26,6 +25,7 @@ public class AdServeService {
     private final AdRepository adRepository;
     private final InterestService interestService;
     private final AdRequestLogRepository requestLogRepository;
+    private final ServeLockService serveLockService;
 
     @Value("${ad.serve.freq-max-per-hour:2}")
     private int freqMaxPerHour;
@@ -33,10 +33,12 @@ public class AdServeService {
     @Value("${ad.serve.freq-max-per-day:5}")
     private int freqMaxPerDay;
 
-    public AdServeService(AdRepository adRepository, InterestService interestService, AdRequestLogRepository requestLogRepository) {
+    public AdServeService(AdRepository adRepository, InterestService interestService,
+                          AdRequestLogRepository requestLogRepository, ServeLockService serveLockService) {
         this.adRepository = adRepository;
         this.interestService = interestService;
         this.requestLogRepository = requestLogRepository;
+        this.serveLockService = serveLockService;
     }
 
     @Transactional
@@ -57,26 +59,23 @@ public class AdServeService {
     @Transactional
     public AdResponse serve(String uid, String slotId, Set<Long> excludeAdIds, String contextTags) {
         Set<Long> excluded = excludeAdIds == null ? Set.of() : excludeAdIds;
+        if (uid == null || uid.isBlank() || uid.length() > 255) {
+            throw new IllegalArgumentException("uid 无效");
+        }
+        // 同一用户的并发分发串行执行，确保频控计数和轮播步进不会因竞态被绕过。
+        serveLockService.acquire(uid);
 
-        Map<Long, Long> hourlyAdCounts = new HashMap<>();
-        Map<Long, Long> dailyAdCounts = new HashMap<>();
-        Map<Long, LocalDateTime> lastServedAt = new HashMap<>();
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime hourSince = now.minusHours(1);
         LocalDateTime daySince = now.minusHours(24);
-        for (AdRequestLog log : requestLogRepository.findByUid(uid)) {
-            if (log.getAdId() == null) continue;
-            LocalDateTime createdAt = log.getCreatedAt();
-            // 双窗口都只统计正常下发；任一窗口达到上限即过滤，兜底记录不占额度。
-            if (!log.isFallback() && createdAt != null) {
-                if (createdAt.isAfter(hourSince)) hourlyAdCounts.merge(log.getAdId(), 1L, Long::sum);
-                if (createdAt.isAfter(daySince)) dailyAdCounts.merge(log.getAdId(), 1L, Long::sum);
-            }
-            // 最久未下发判断使用全部历史（含兜底），保证兜底自身也持续轮换。
-            if (createdAt != null) {
-                lastServedAt.merge(log.getAdId(), createdAt,
-                    (a, b) -> a.isAfter(b) ? a : b);
-            }
+        Map<Long, Long> hourlyAdCounts = toCountMap(
+            requestLogRepository.countNormalByUidSince(uid, hourSince));
+        Map<Long, Long> dailyAdCounts = toCountMap(
+            requestLogRepository.countNormalByUidSince(uid, daySince));
+        Map<Long, LocalDateTime> lastServedAt = new HashMap<>();
+        for (Object[] row : requestLogRepository.findLastServedAtByUid(uid)) {
+            if (row == null || row.length < 2 || row[0] == null || row[1] == null) continue;
+            lastServedAt.put(((Number) row[0]).longValue(), (LocalDateTime) row[1]);
         }
 
         List<UserInterest> interests = interestService.topInterests(uid);
@@ -152,5 +151,14 @@ public class AdServeService {
         boolean dayBlocked = freqMaxPerDay > 0
             && dailyAdCounts.getOrDefault(ad.getId(), 0L) >= freqMaxPerDay;
         return hourBlocked || dayBlocked;
+    }
+
+    private static Map<Long, Long> toCountMap(java.util.List<Object[]> rows) {
+        Map<Long, Long> counts = new HashMap<>();
+        for (Object[] row : rows) {
+            if (row == null || row.length < 2 || row[0] == null || row[1] == null) continue;
+            counts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+        }
+        return counts;
     }
 }

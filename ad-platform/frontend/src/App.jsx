@@ -210,6 +210,12 @@ export default function App() {
     return token ? { token, role, username } : null
   })
 
+  useEffect(() => {
+    const handleUnauthorized = () => setUser(null)
+    window.addEventListener('platform:unauthorized', handleUnauthorized)
+    return () => window.removeEventListener('platform:unauthorized', handleUnauthorized)
+  }, [])
+
   const login = (data) => {
     localStorage.setItem('platformToken', data.token)
     localStorage.setItem('platformRole', data.role)

@@ -55,7 +55,8 @@ export default function MemberAdmin() {
       render: (_, r) => (
         <Popconfirm title="删除该会员？" description="删除后该会员将无法接入平台"
           okText="确认删除" okButtonProps={{ danger: true }} cancelText="取消" onConfirm={() => remove(r.id)}>
-          <Button danger size="small" type="text">删除</Button>
+          <Button danger size="small" type="text" disabled={[1, 2, 3].includes(r.id)}
+            title={[1, 2, 3].includes(r.id) ? '系统内置会员不可删除' : undefined}>删除</Button>
         </Popconfirm>
       ),
     },

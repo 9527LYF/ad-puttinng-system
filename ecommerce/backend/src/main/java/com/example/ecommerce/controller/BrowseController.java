@@ -51,13 +51,10 @@ public class BrowseController {
 
     /** 浏览历史：必须带有效登录 token，只返回 token 对应用户的历史。 */
     @GetMapping("/browse/history")
-    public ResponseEntity<?> history(@RequestParam(defaultValue = "U001") String uid,
-                                     @RequestParam(required = false) Integer page,
+    public ResponseEntity<?> history(@RequestParam(required = false) Integer page,
                                      @RequestParam(required = false) Integer size,
-                                     @RequestParam(defaultValue = "") String token,
                                      @RequestHeader(value = "X-Token", required = false) String headerToken) {
-        String candidate = headerToken != null && !headerToken.isBlank() ? headerToken : token;
-        Map<String, String> who = platformIdentity.verify(candidate);
+        Map<String, String> who = platformIdentity.verify(headerToken);
         if (who == null) return ResponseEntity.status(401).body(Map.of("error", "请先登录"));
         String resolvedUid = who.get("uid");
         if (page == null) return ResponseEntity.ok(browseService.history(resolvedUid));

@@ -4,7 +4,9 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "user_interest", uniqueConstraints = @UniqueConstraint(columnNames = {"platform_uid", "tag"}))
+@Table(name = "user_interest",
+    uniqueConstraints = @UniqueConstraint(columnNames = {"platform_uid", "tag"}),
+    indexes = @Index(name = "idx_user_interest_platform_uid", columnList = "platform_uid"))
 public class UserInterest {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

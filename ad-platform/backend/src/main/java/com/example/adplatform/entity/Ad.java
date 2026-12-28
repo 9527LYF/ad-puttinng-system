@@ -3,7 +3,9 @@ package com.example.adplatform.entity;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "ad", uniqueConstraints = @UniqueConstraint(name = "uk_ad_member_external", columnNames = {"member_id", "external_id"}))
+@Table(name = "ad",
+    uniqueConstraints = @UniqueConstraint(name = "uk_ad_member_external", columnNames = {"member_id", "external_id"}),
+    indexes = @Index(name = "idx_ad_status_member", columnList = "status, member_id"))
 public class Ad {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

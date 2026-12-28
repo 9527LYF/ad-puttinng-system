@@ -30,9 +30,9 @@ class BrowseIdempotencyTest {
     @Autowired BrowseRequestLogRepository requestLogRepository;
 
     private MockHttpServletRequestBuilder signed(MockHttpServletRequestBuilder builder, String body, long ts) {
-        String signature = ApiSigner.sign("newsmedia-secret", "POST", BROWSE_URI, "", ts, body);
+        String signature = ApiSigner.sign("ecommerce-secret", "POST", BROWSE_URI, "", ts, body);
         return builder
-            .header("X-Api-Key", "newsmedia-key")
+            .header("X-Api-Key", "ecommerce-key")
             .header("X-Timestamp", String.valueOf(ts))
             .header("X-Signature", signature)
             .contentType(MediaType.APPLICATION_JSON).content(body);

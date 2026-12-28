@@ -5,7 +5,12 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "ad_request_log",
-    uniqueConstraints = @UniqueConstraint(name = "uk_ad_request_serve_id", columnNames = "serve_id"))
+    uniqueConstraints = @UniqueConstraint(name = "uk_ad_request_serve_id", columnNames = "serve_id"),
+    indexes = {
+        @Index(name = "idx_ad_request_uid_created", columnList = "uid, created_at"),
+        @Index(name = "idx_ad_request_uid_slot", columnList = "uid, slot_id"),
+        @Index(name = "idx_ad_request_uid_fallback_created", columnList = "uid, fallback, created_at")
+    })
 public class AdRequestLog {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

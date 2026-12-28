@@ -27,6 +27,8 @@ public class IdentityService {
     private String secret;
 
     private static final long VALID_MS = 7L * 24 * 60 * 60 * 1000;
+    private static final int MAX_USERNAME_LENGTH = 64;
+    private static final int MAX_PASSWORD_BYTES = 72;
 
     public IdentityService(ConsumerUserRepository userRepository, PasswordService passwordService) {
         this.userRepository = userRepository;
@@ -39,8 +41,15 @@ public class IdentityService {
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
             throw new IllegalArgumentException("账号和密码不能为空");
         }
+        username = username.trim();
+        if (username.length() > MAX_USERNAME_LENGTH) {
+            throw new IllegalArgumentException("账号不能超过 64 个字符");
+        }
         if (password.length() < 6) {
             throw new IllegalArgumentException("密码至少 6 位");
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw new IllegalArgumentException("密码过长（UTF-8 编码不能超过 72 字节）");
         }
         String hashed = passwordService.hash(password);
         synchronized (registerLock) {
@@ -60,7 +69,12 @@ public class IdentityService {
 
     @Transactional
     public String login(String username, String password) {
-        ConsumerUser user = userRepository.findByUsername(username)
+        if (username == null || username.isBlank() || username.trim().length() > MAX_USERNAME_LENGTH
+            || password == null || password.isEmpty()
+            || password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw new IllegalArgumentException("账号或密码错误");
+        }
+        ConsumerUser user = userRepository.findByUsername(username.trim())
             .orElseThrow(() -> new IllegalArgumentException("账号或密码错误"));
         PasswordService.CheckResult check = passwordService.check(password, user.getPassword());
         if (!check.matches()) {

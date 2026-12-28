@@ -7,4 +7,5 @@ import java.util.Optional;
 
 public interface PlatformSlotRepository extends JpaRepository<PlatformSlot, Long> {
     Optional<PlatformSlot> findBySlotKey(String slotKey);
+    boolean existsByMediaMemberId(Long mediaMemberId);
 }

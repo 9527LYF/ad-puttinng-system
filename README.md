@@ -203,3 +203,7 @@ java -jar ecommerce/backend/target/ecommerce-0.0.1-SNAPSHOT.jar --spring.profile
 ## 项目设计文档
 
 完整的需求分析、架构设计、数据模型与实施计划见 `PLAN.md`；前两轮进度与验证证据见 `PHASE2_PLAN.md`，第三轮计划与阶段三验收记录见 `PHASE3_PLAN.md`（§12）；Agent 协作用交接说明见 `AGENT_HANDOFF.md`。
+
+## 2026-12-28 全面检查修复
+
+本轮修复项、明确排除项（按用户要求保留演示弱口令账号）与验证结果见 [`REVIEW_FIX_PLAN_2026-12-28.md`](REVIEW_FIX_PLAN_2026-12-28.md)。主要包括：部署脚本保留 `.env` 并支持失败回滚、Docker 全链路统一 `Asia/Shanghai` 时区、媒体广告事件本地持久队列与自动重试、分发按 UID 数据库行锁与聚合频控查询、实体索引与 CPM 累计器、浏览接口电商会员限权、内置会员删除保护、token 去 URL、管理员上传权限、平台/商家退出与 401 处理、评分试算刷新、data 图片展示、显式 CORS 端口、登录失败锁定/注册限流，以及 React Router 依赖安全升级。

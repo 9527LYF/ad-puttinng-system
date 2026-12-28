@@ -7,6 +7,10 @@ import java.time.LocalDateTime;
 @Table(name = "click", uniqueConstraints = {
     @UniqueConstraint(columnNames = "request_id"),
     @UniqueConstraint(name = "uk_click_serve_id", columnNames = "serve_id")
+}, indexes = {
+    @Index(name = "idx_click_ad_id", columnList = "ad_id"),
+    @Index(name = "idx_click_media_created", columnList = "media_member_id, created_at"),
+    @Index(name = "idx_click_slot_id", columnList = "slot_id")
 })
 public class Click {
     @Id

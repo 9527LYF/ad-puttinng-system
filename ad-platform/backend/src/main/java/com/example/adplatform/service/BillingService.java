@@ -3,6 +3,7 @@ package com.example.adplatform.service;
 import com.example.adplatform.entity.Ad;
 import com.example.adplatform.entity.AdRequestLog;
 import com.example.adplatform.entity.Click;
+import com.example.adplatform.entity.CpmProgress;
 import com.example.adplatform.entity.Impression;
 import com.example.adplatform.entity.Member;
 import com.example.adplatform.entity.PlatformSlot;
@@ -10,6 +11,7 @@ import com.example.adplatform.entity.Settlement;
 import com.example.adplatform.repository.AdRepository;
 import com.example.adplatform.repository.AdRequestLogRepository;
 import com.example.adplatform.repository.ClickRepository;
+import com.example.adplatform.repository.CpmProgressRepository;
 import com.example.adplatform.repository.ImpressionRepository;
 import com.example.adplatform.repository.MemberRepository;
 import com.example.adplatform.repository.PlatformSlotRepository;
@@ -29,6 +31,7 @@ public class BillingService {
 
     private final ImpressionRepository impressionRepository;
     private final ClickRepository clickRepository;
+    private final CpmProgressRepository cpmProgressRepository;
     private final SettlementRepository settlementRepository;
     private final AdRepository adRepository;
     private final MemberRepository memberRepository;
@@ -47,12 +50,14 @@ public class BillingService {
      * 多实例并发由数据库锁和唯一约束兜底。
      */
     public BillingService(ImpressionRepository impressionRepository, ClickRepository clickRepository,
+                          CpmProgressRepository cpmProgressRepository,
                           SettlementRepository settlementRepository, AdRepository adRepository,
                           MemberRepository memberRepository, PlatformSlotRepository platformSlotRepository,
                           AdRequestLogRepository requestLogRepository,
                           PlatformTransactionManager transactionManager) {
         this.impressionRepository = impressionRepository;
         this.clickRepository = clickRepository;
+        this.cpmProgressRepository = cpmProgressRepository;
         this.settlementRepository = settlementRepository;
         this.adRepository = adRepository;
         this.memberRepository = memberRepository;
@@ -124,7 +129,18 @@ public class BillingService {
 
         // CPM: 每累计 1000 次曝光结算一次
         if ("CPM".equalsIgnoreCase(ad.getBillingType())) {
-            long count = impressionRepository.countByAdIdAndMediaMemberId(adId, media.getId());
+            CpmProgress progress = cpmProgressRepository
+                .findByAdIdAndMediaMemberId(adId, media.getId()).orElse(null);
+            long count;
+            if (progress == null) {
+                // 兼容升级前的历史曝光：首次只统计一次，之后按累计器 O(1) 递增。
+                count = impressionRepository.countByAdIdAndMediaMemberId(adId, media.getId());
+                progress = new CpmProgress(adId, media.getId(), count);
+            } else {
+                count = progress.getImpressionCount() + 1;
+                progress.setImpressionCount(count);
+            }
+            cpmProgressRepository.save(progress);
             if (count > 0 && count % CPM_IMPRESSION_UNIT == 0) {
                 chargeAndSettle(ad, media, (int) CPM_IMPRESSION_UNIT, 0, bidOf(ad), "CPM");
             }

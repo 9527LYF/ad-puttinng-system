@@ -12,6 +12,7 @@ import java.util.List;
 public interface SettlementRepository extends JpaRepository<Settlement, Long>, JpaSpecificationExecutor<Settlement> {
     long countByMediaMemberId(Long mediaMemberId);
     long countByAdIdIn(Collection<Long> adIds);
+    boolean existsByMediaMemberId(Long mediaMemberId);
 
     @Query("select coalesce(sum(s.amount), 0) from Settlement s")
     double sumAllAmount();

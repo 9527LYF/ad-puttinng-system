@@ -2,11 +2,13 @@ package com.example.adplatform.controller;
 
 import com.example.adplatform.entity.PlatformUser;
 import com.example.adplatform.service.AuthService;
+import com.example.adplatform.service.AuthThrottleService;
 import com.example.adplatform.service.IdentityService;
 import com.example.adplatform.service.InterestService;
 import com.example.adplatform.service.InterestTagCatalogService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -22,17 +24,30 @@ public class IdentityController {
     private final InterestService interestService;
     private final InterestTagCatalogService tagCatalogService;
     private final AuthService authService;
+    private final AuthThrottleService throttleService;
 
     public IdentityController(IdentityService identityService, InterestService interestService,
-                              InterestTagCatalogService tagCatalogService, AuthService authService) {
+                              InterestTagCatalogService tagCatalogService, AuthService authService,
+                              AuthThrottleService throttleService) {
         this.identityService = identityService;
         this.interestService = interestService;
         this.tagCatalogService = tagCatalogService;
         this.authService = authService;
+        this.throttleService = throttleService;
     }
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody Map<String, String> body) {
+    public ResponseEntity<?> register(@RequestBody Map<String, String> body, HttpServletRequest request) {
+        String ip = AuthThrottleService.clientIp(request);
+        long retryAfter = throttleService.registrationRetryAfterSeconds(ip);
+        if (retryAfter > 0) {
+            return ResponseEntity.status(429).header("Retry-After", String.valueOf(retryAfter))
+                .body(Map.of("ok", false, "error", "注册过于频繁，请稍后再试"));
+        }
+        if (!throttleService.tryAcquireRegistration(ip)) {
+            return ResponseEntity.status(429).header("Retry-After", "60")
+                .body(Map.of("ok", false, "error", "注册过于频繁，请稍后再试"));
+        }
         try {
             String token = identityService.register(body.get("username"), body.get("password"));
             String uid = identityService.resolveUid(token);
@@ -45,12 +60,21 @@ public class IdentityController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody Map<String, String> body) {
+        String username = body.get("username") == null ? "" : body.get("username").trim();
+        String password = body.get("password") == null ? "" : body.get("password");
+        long retryAfter = throttleService.beginLoginAttempt(username);
+        if (retryAfter > 0) {
+            return ResponseEntity.status(429).header("Retry-After", String.valueOf(retryAfter))
+                .body(Map.of("ok", false, "error", "登录失败次数过多，请稍后再试"));
+        }
         try {
-            String token = identityService.login(body.get("username"), body.get("password"));
+            String token = identityService.login(username, password);
+            throttleService.recordLoginSuccess(username);
             String uid = identityService.resolveUid(token);
             return ResponseEntity.ok(Map.of("ok", true, "token", token, "uid", uid,
                 "username", identityService.usernameOfUid(uid)));
         } catch (IllegalArgumentException e) {
+            throttleService.recordLoginFailure(username);
             return ResponseEntity.badRequest().body(Map.of("ok", false, "error", e.getMessage()));
         }
     }

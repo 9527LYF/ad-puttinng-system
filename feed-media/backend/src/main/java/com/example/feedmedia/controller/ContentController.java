@@ -53,7 +53,6 @@ public class ContentController {
                                   @RequestParam(required = false) String tag,
                                   @RequestParam(required = false) Integer page,
                                   @RequestParam(required = false) Integer size,
-                                  @RequestParam(required = false) String token,
                                   @RequestHeader(value = "X-Token", required = false) String headerToken) {
         Specification<Content> spec = spec(q, tag);
         Sort sort = Sort.by(Sort.Direction.DESC, "publishedAt");
@@ -69,7 +68,7 @@ public class ContentController {
             visible = resultPage.getContent();
             total = resultPage.getTotalElements();
         }
-        String uid = resolveUid(headerToken != null && !headerToken.isBlank() ? headerToken : token);
+        String uid = resolveUid(headerToken);
         List<Long> ids = visible.stream().map(Content::getId).toList();
         Set<Long> likedIds = Collections.emptySet();
         Set<Long> sharedIds = Collections.emptySet();
@@ -121,11 +120,11 @@ public class ContentController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> get(@PathVariable Long id, @RequestParam(required = false) String token,
+    public ResponseEntity<?> get(@PathVariable Long id,
                                  @RequestHeader(value = "X-Token", required = false) String headerToken) {
         Content c = contentRepository.findById(id).orElse(null);
         if (c == null) return ResponseEntity.status(404).body(Map.of("error", "内容不存在"));
-        String uid = resolveUid(headerToken != null && !headerToken.isBlank() ? headerToken : token);
+        String uid = resolveUid(headerToken);
         c.setLikedByMe(uid != null && interactionService.liked(id, uid));
         c.setSharedByMe(uid != null && interactionService.shared(id, uid));
         return ResponseEntity.ok(c);

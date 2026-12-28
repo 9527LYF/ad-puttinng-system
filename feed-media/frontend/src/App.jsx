@@ -7,6 +7,7 @@ import { HeartOutlined, HeartFilled, CommentOutlined, RetweetOutlined } from '@a
 import axios from 'axios'
 import { useIdentitySession, IdentityLoginPage, IdentityLoginLoading } from './IdentityLogin'
 import { ErrorState } from './shared'
+import { newRequestId, startAdEventQueue, submitAdEvent } from './shared/adEventQueue'
 
 // 同页多个广告位：串行请求广告，并把本页已拿到（即将展示）的广告 id 作为 excludeAdIds
 // 传给下一次 serve，避免原生大卡与小广告位重复同一广告（页面级去重）。
@@ -47,12 +48,10 @@ const mediaAssetUrl = (v) => {
 }
 const adCreativeUrl = (ad) => {
   const c = ad?.creativeUrl
-  return c && !c.startsWith('data:') ? mediaAssetUrl(c) : 'covers/real/travel-01.jpg'
+  if (!c) return 'covers/real/travel-01.jpg'
+  if (c.startsWith('data:image/')) return c
+  return mediaAssetUrl(c)
 }
-
-const newRequestId = () => (window.crypto?.randomUUID
-  ? window.crypto.randomUUID()
-  : `req-${Date.now()}-${Math.random().toString(16).slice(2)}`)
 
 const { Header, Content } = Layout
 const { Text, Paragraph } = Typography
@@ -80,24 +79,30 @@ function AdCard({ uid, token, slot, contextTags = '', variant = 'inline', viewKe
 
   useEffect(() => {
     if (!slotId) return
+    let alive = true
     setImgBroken(false)
     setReported(false)
     impressionReqRef.current = ''
     clickReqRef.current = ''
     serveSlotAd({ uid, token, slotId, contextTags: contextTags || undefined, viewKey }).then(r => {
-      const a = r.data.ad
+      if (!alive) return
+      const a = r.data?.ad
       setAd(a && a.adId ? a : null)
       if (r.data.degraded) message.warning('个性化广告暂不可用，稍后再试')
       if (a && a.adId) {
         impressionReqRef.current = newRequestId()
         clickReqRef.current = newRequestId()
-        axios.post('api/events/impression', {
-          adId: a.adId, serveId: a.serveId, slotId, requestId: impressionReqRef.current,
-        }, { headers: token ? { 'X-Token': token } : undefined })
-          .then(res => { if (res.data?.result === 'FORWARD_FAILED') message.warning('曝光上报暂不可用，已本地记录') })
-          .catch(() => message.warning('曝光上报暂不可用，已本地记录'))
+        submitAdEvent({
+          type: 'impression', adId: a.adId, serveId: a.serveId, slotId,
+          requestId: impressionReqRef.current, ownerUid: uid,
+        }, { token, uid }).then(outcome => {
+          if (alive && outcome.state === 'retry') {
+            message.warning('曝光上报暂不可用，已加入重试队列')
+          }
+        })
       }
-    }).catch(() => message.warning('广告服务暂不可用'))
+    }).catch(() => { if (alive) message.warning('广告服务暂不可用') })
+    return () => { alive = false }
   }, [uid, token, slotId, contextTags])
 
   if (!ad) return null
@@ -106,22 +111,20 @@ function AdCard({ uid, token, slot, contextTags = '', variant = 'inline', viewKe
     if (reported) return
     setReported(true)
     if (!clickReqRef.current) clickReqRef.current = newRequestId()
-    axios.post('api/events/click', {
-      adId: ad.adId, serveId: ad.serveId, slotId, requestId: clickReqRef.current,
-    }, { headers: token ? { 'X-Token': token } : undefined })
-      .then(res => {
-        const result = res.data?.result
-        if (result === 'OK') message.success('已记录点击')
-        else if (result === 'DUPLICATE') message.info('该次点击已记录，无需重复上报')
-        else {
+    submitAdEvent({
+      type: 'click', adId: ad.adId, serveId: ad.serveId, slotId,
+      requestId: clickReqRef.current, ownerUid: uid,
+    }, { token, uid })
+      .then(outcome => {
+        if (outcome.state === 'accepted') {
+          if (outcome.result === 'OK') message.success('已记录点击')
+          else message.info('该次点击已记录，无需重复上报')
+        } else if (outcome.state === 'retry') {
+          message.info('点击上报已排队，网络恢复后会自动重试')
+        } else {
           setReported(false)
-          if (result === 'FORWARD_FAILED') message.warning('点击上报暂不可用，请稍后再点击广告重试')
-          else message.warning(res.data?.error || '点击记录失败，请稍后再点击广告重试')
+          message.warning(outcome.error || '点击记录失败，请稍后再点击广告重试')
         }
-      })
-      .catch(() => {
-        setReported(false)
-        message.warning('点击上报暂不可用，请稍后再点击广告重试')
       })
   }
 
@@ -297,6 +300,11 @@ export default function App() {
   const effectiveUid = me ? me.uid : ''
   const contextTags = tag && tag !== '全部' ? tag : ''
   const adViewKey = `${me?.uid || ''}|${token || ''}|${q}|${tag}|${page}|${size}|${contextTags}`
+
+  useEffect(() => {
+    if (!token || !effectiveUid) return
+    startAdEventQueue(() => ({ token, uid: effectiveUid }))
+  }, [token, effectiveUid])
 
   useEffect(() => {
     axios.get('api/content/tags').then(r => setTags(['全部', ...(r.data || [])])).catch(() => {})

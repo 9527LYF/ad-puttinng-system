@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -19,6 +20,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -45,6 +49,8 @@ class ProductManagementTest {
                 String json;
                 if ("merchant-token".equals(token)) {
                     json = "{\"ok\":true,\"role\":\"ADVERTISER\",\"memberId\":1,\"username\":\"merchant\"}";
+                } else if ("admin-token".equals(token)) {
+                    json = "{\"ok\":true,\"role\":\"ADMIN\",\"memberId\":\"\",\"username\":\"admin\"}";
                 } else if ("provider-token".equals(token)) {
                     json = "{\"ok\":true,\"role\":\"SLOT_PROVIDER\",\"memberId\":2,\"username\":\"provider\"}";
                 } else if ("consumer-token".equals(token)) {
@@ -78,10 +84,14 @@ class ProductManagementTest {
     @Autowired ObjectMapper objectMapper;
     @Autowired ProductRepository productRepository;
     private final List<Long> created = new ArrayList<>();
+    private final List<Path> uploadedFiles = new ArrayList<>();
 
     @AfterEach
     void cleanup() {
         for (Long id : created) productRepository.deleteById(id);
+        for (Path path : uploadedFiles) {
+            try { Files.deleteIfExists(path); } catch (IOException ignored) {}
+        }
     }
 
     private long createProduct(String name, String price) throws Exception {
@@ -155,5 +165,27 @@ class ProductManagementTest {
                 .content("{\"name\":\"4C权限测试商品\",\"category\":\"测试\",\"price\":-1}"))
             .andExpect(status().isBadRequest());
         assertThat(productRepository.findById(id).orElseThrow().getPrice()).isEqualTo(10.0);
+    }
+
+    @Test
+    void adminCanUploadCreativeButNonUploaderRolesAreForbidden() throws Exception {
+        byte[] image = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        MockMultipartFile adminFile = new MockMultipartFile("file", "admin-test.png", "image/png", image);
+        String response = mockMvc.perform(multipart("/api/ads/upload").file(adminFile)
+                .header("X-Token", "admin-token"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.url").isNotEmpty())
+            .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String url = objectMapper.readTree(response).get("url").asText();
+        uploadedFiles.add(Paths.get("uploads").toAbsolutePath().normalize().resolve(Paths.get(url).getFileName().toString()));
+
+        MockMultipartFile providerFile = new MockMultipartFile("file", "provider-test.png", "image/png", image);
+        mockMvc.perform(multipart("/api/ads/upload").file(providerFile)
+                .header("X-Token", "provider-token"))
+            .andExpect(status().isForbidden());
+
+        MockMultipartFile anonymousFile = new MockMultipartFile("file", "anon-test.png", "image/png", image);
+        mockMvc.perform(multipart("/api/ads/upload").file(anonymousFile))
+            .andExpect(status().isUnauthorized());
     }
 }
