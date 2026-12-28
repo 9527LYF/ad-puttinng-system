@@ -1,6 +1,7 @@
 -- 4→5 平台库增量（只加表/列/索引，可重复执行）
 ALTER TABLE ad ADD COLUMN IF NOT EXISTS external_id varchar(128);
 ALTER TABLE ad ADD COLUMN IF NOT EXISTS version bigint DEFAULT 0;
+UPDATE ad SET version = 0 WHERE version IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uk_ad_member_external ON ad (member_id, external_id);
 
 ALTER TABLE ad_request_log ADD COLUMN IF NOT EXISTS serve_id varchar(64);

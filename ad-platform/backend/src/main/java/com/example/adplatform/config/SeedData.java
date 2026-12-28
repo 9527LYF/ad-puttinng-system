@@ -11,11 +11,13 @@ import com.example.adplatform.repository.PlatformUserRepository;
 import com.example.adplatform.service.PasswordService;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 @Component
+@DependsOn("legacyDataRepair")
 public class SeedData {
     private static final String EARPHONE_SEED_TITLE = "无线耳机 音质之选";
     private static final String EARPHONE_OLD_CREATIVE = "/products/real/gadget-03.jpg";

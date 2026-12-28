@@ -24,6 +24,7 @@
 | 15 | 低 | 四个前端 lockfile 中 `react-router` 6.30.6 依赖审计命中 high/moderate | 四前端统一升级 `react-router-dom` 到审计修复版本 `7.18.8`，重新生成 lockfile并通过构建与审计 | 完成 |
 | 16 | 低 | `.env` 使用 `localhost:*` 通配且默认未覆盖 Vite 实际端口 | 四后端 `CorsConfig`、Compose 默认值、`.env.example` 与本地 `.env` 统一为显式本地端口（含 522/5181/523/524、Vite 与 8081–8084）及线上四域名，不再含通配 | 完成 |
 | 17 | 补充 | 登录/注册无频率限制、无失败锁定 | 新增 `AuthThrottleService`：平台/消费者登录前原子占用尝试额度，15 分钟内连续失败 5 次锁定 15 分钟并返回 429/`Retry-After`；注册每 IP 每小时最多 100 次；消费者用户名限 64 字符、密码限 6 位以上且 UTF-8 不超过 72 字节。内存实现适用当前单平台实例，多实例部署说明见下 | 完成 |
+| 18 | 线上兼容 | 旧库 `ad.version` 存在 `NULL`，新版 `@Version` 在 `SeedData` 保存历史广告时导致平台启动失败 | 新增 `LegacyDataRepair`，在 Hibernate 完成建列之后、`SeedData` 初始化之前自动执行 `UPDATE ad SET version=0 WHERE version IS NULL`；同步补充到 `4_to_5/adplatform.sql`，附带回归测试 | 完成 |
 
 ## 数据库与部署
 
