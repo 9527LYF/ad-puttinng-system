@@ -161,11 +161,10 @@ read -rsp "Ali_Secret: " Ali_Secret; echo
 export Ali_Key Ali_Secret
 
 ~/.acme.sh/acme.sh --set-default-ca --server letsencrypt
-~/.acme.sh/acme.sh --issue --dns dns_ali \
-  -d "liyifei22529.xyz" -d "*.liyifei22529.xyz" --keylength ec-384
+~/.acme.sh/acme.sh --issue --dns dns_ali -d "liyifei22529.xyz" -d "*.liyifei22529.xyz" --keylength ec-384
 ```
 
-> 新版 `acme.sh` 已不接受 `ec-256`，会提示改用 `ec-384`；证书仍为 ECC 证书，安装时继续使用 `--ecc`。
+> 两条 `read` 命令请逐行执行：看到提示后再粘贴对应密钥并回车，不要整段粘贴（否则 `read` 会吞掉后面的命令）。新版 `acme.sh` 已不接受 `ec-256`，会提示改用 `ec-384`；证书仍为 ECC 证书，安装时继续使用 `--ecc`。
 
 ### 4.3 启用 HTTPS Compose
 
@@ -174,10 +173,7 @@ export Ali_Key Ali_Secret
 ```bash
 cd ~/ad-system
 
-~/.acme.sh/acme.sh --install-cert -d "liyifei22529.xyz" --ecc \
-  --key-file /opt/ad-system/certs/privkey.pem \
-  --fullchain-file /opt/ad-system/certs/fullchain.pem \
-  --reloadcmd "cd $HOME/ad-system && docker compose -f docker-compose.yml -f docker-compose.https.yml restart nginx"
+~/.acme.sh/acme.sh --install-cert -d "liyifei22529.xyz" --ecc --key-file /opt/ad-system/certs/privkey.pem --fullchain-file /opt/ad-system/certs/fullchain.pem --reloadcmd "cd $HOME/ad-system && docker compose -f docker-compose.yml -f docker-compose.https.yml restart nginx"
 ```
 
 启动带 HTTPS 的 Nginx：
