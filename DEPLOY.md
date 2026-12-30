@@ -136,62 +136,74 @@ curl -I http://shop.example.com/       # 应返回 200
 
 ## 四、HTTPS（强烈建议）
 
-用 Let's Encrypt 免费证书，推荐一张通配符证书覆盖全部子域名。以 certbot 为例：
+线上域名 `liyifei22529.xyz` 使用阿里云 DNS（NS 为 `dns29.hichina.com` / `dns30.hichina.com`）。推荐用 `acme.sh` 的阿里云 DNS API 申请一张 `*.liyifei22529.xyz` 通配符证书，四个子域名共用，并自动续期。
+
+### 4.1 阿里云 RAM 授权
+
+在阿里云控制台「RAM 访问控制 → 用户」创建一个专用用户并生成 AccessKey，授予 DNS 权限（`AliyunDNSFullAccess`，或至少允许解析记录的查询、添加、修改、删除）。不要使用主账号 AccessKey。
+
+### 4.2 申请并安装证书
+
+在服务器执行：
 
 ```bash
-# 1. 安装 certbot（Ubuntu/Debian）
-sudo apt install certbot
+sudo mkdir -p /opt/ad-system/certs
+sudo chown -R "$USER":"$USER" /opt/ad-system/certs
 
-# 2. 申请通配符证书（需 DNS-01 验证，按提示在域名后台添加 TXT 记录）
-sudo certbot certonly --manual --preferred-challenges dns \
-  -d example.com -d '*.example.com'
+curl -fsSL https://get.acme.sh | sh -s email=你的邮箱
+source ~/.bashrc
 
-# 证书生成在 /etc/letsencrypt/live/example.com/
+# 仅在本机当前 shell 设置，不要把 AccessKey 写入仓库
+export Ali_Key="你的AccessKeyId"
+export Ali_Secret="你的AccessKeySecret"
+
+~/.acme.sh/acme.sh --set-default-ca --server letsencrypt
+~/.acme.sh/acme.sh --issue --dns dns_ali \
+  -d "liyifei22529.xyz" -d "*.liyifei22529.xyz" --keylength ec-256
 ```
 
-然后在服务器上新建 `nginx/nginx-ssl.conf`（挂载方式与 nginx.conf 相同），把 80 端口 server 改成：
+### 4.3 启用 HTTPS Compose
 
-```nginx
-server {
-    listen 443 ssl http2;
-    server_name ~^(shop|platform|news|feed)\..+$;
-    ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+仓库已提供 `docker-compose.https.yml` 和 `nginx/nginx-ssl.conf`。把证书安装到固定目录，并设置续期后自动重启 Nginx：
 
-    add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+```bash
+cd ~/ad-system
 
-    location / {
-        proxy_pass $site_upstream;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-
-# HTTP 自动跳转 HTTPS
-server {
-    listen 80;
-    server_name ~^(shop|platform|news|feed)\..+$;
-    return 301 https://$host$request_uri;
-}
+~/.acme.sh/acme.sh --install-cert -d "liyifei22529.xyz" --ecc \
+  --key-file /opt/ad-system/certs/privkey.pem \
+  --fullchain-file /opt/ad-system/certs/fullchain.pem \
+  --reloadcmd "cd $HOME/ad-system && docker compose -f docker-compose.yml -f docker-compose.https.yml restart nginx"
 ```
 
-`map $host $site_upstream` 段保持不变（放在 http 块顶部）。把 `docker-compose.yml` 里 nginx 的 volumes 改为挂载 `nginx-ssl.conf`，并把证书目录挂载进去：
+启动带 HTTPS 的 Nginx：
 
-```yaml
-  nginx:
-    volumes:
-      - ./nginx/nginx-ssl.conf:/etc/nginx/nginx.conf:ro
-      - /etc/letsencrypt:/etc/letsencrypt:ro
-    ports:
-      - "80:80"
-      - "443:443"
+```bash
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --force-recreate nginx
 ```
 
-重启：`docker compose up -d nginx`
+确认阿里云安全组已放行入方向 TCP `443`；如果服务器启用了 firewalld，再执行：
 
-证书续期：`sudo certbot renew`（建议配 crontab 定时执行）。
+```bash
+if systemctl is-active --quiet firewalld; then
+  sudo firewall-cmd --permanent --add-service=https
+  sudo firewall-cmd --reload
+fi
+```
+
+### 4.4 验证与自动续期
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.https.yml ps nginx
+docker compose -f docker-compose.yml -f docker-compose.https.yml exec nginx nginx -t
+
+for host in shop platform news feed; do
+  curl -I "https://${host}.liyifei22529.xyz/"
+done
+```
+
+四条都应返回 `HTTP/2 200` 或 `HTTP/1.1 200`；访问 `http://` 应返回 `301` 跳转到 `https://`。`acme.sh` 安装时会自动写入当前用户 crontab，按 60 天左右自动续期并执行上面的 reload 命令。
+
+> 证书与私钥保存在 `/opt/ad-system/certs`，位于项目目录之外，不会被一键更新脚本覆盖。
 
 ## 五、身份识别在子域名下的行为
 

@@ -315,6 +315,7 @@ ad-system/
 
 - 线上使用 Docker Compose，四个应用 + 四个 PostgreSQL + Nginx 共 9 个容器。
 - `scripts/deploy-update.sh` 采用 GitHub ZIP 更新：保留 `.env` 与日志、校验新配置、失败自动回滚；服务器没有 Git 仓库也可一键更新。
+- 仓库提供 `docker-compose.https.yml` 与 `nginx/nginx-ssl.conf`，可按 [DEPLOY.md](DEPLOY.md) 使用阿里云 DNS + `acme.sh` 自动申请并续期通配符 HTTPS 证书。
 - 已有数据库升级可执行 `scripts/migrate-3-to-4.sh --apply` 与 `scripts/migrate-4-to-5.sh`，SQL 可重复执行且不会删除业务数据。
 - **禁止** 使用 `docker compose down -v`，否则会删除四个数据库 volume。
 - `.env` 中的任何密钥都不要提交到 Git；生产部署请更换演示密码、API Key 和全部 Secret，并配置 HTTPS。

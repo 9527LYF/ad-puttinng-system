@@ -1,0 +1,8 @@
+services:
+  nginx:
+    volumes:
+      - ./nginx/nginx-ssl.conf:/etc/nginx/nginx.conf:ro
+      - /opt/ad-system/certs:/etc/nginx/certs:ro
+    ports:
+      - "80:80"
+      - "443:443"
