@@ -5,6 +5,7 @@ import api from '../api'
 import { PageTable, ErrorState } from '../shared/components'
 import { PageHeader, Panel, AdStatus, BillingTag } from '../components/ui'
 import { fmtMoney } from '../components/format'
+import { assetPreviewUrl, isPreviewableImage } from '../assetUrl'
 
 const { Paragraph } = Typography
 
@@ -105,9 +106,19 @@ export default function AdReview() {
       </Modal>
 
       <Modal title={preview?.title} open={!!preview} onCancel={() => setPreview(null)} footer={null} width={720}>
-        {preview?.creativeUrl?.startsWith('data:image') || /^https?:/.test(preview?.creativeUrl || '')
-          ? <Image src={preview.creativeUrl} alt={preview.title} style={{ maxWidth: '100%' }} />
+        {isPreviewableImage(preview?.creativeUrl)
+          ? (
+            <div style={{ background: '#f5f3ee', borderRadius: 10, padding: 12, textAlign: 'center' }}>
+              <Image src={assetPreviewUrl(preview.creativeUrl)} alt={preview.title}
+                style={{ maxWidth: '100%', maxHeight: '60vh', objectFit: 'contain' }} />
+            </div>
+          )
           : <Paragraph>该素材不是可直接预览的图片：{preview?.creativeUrl}</Paragraph>}
+        {isPreviewableImage(preview?.creativeUrl) && (
+          <Paragraph type="secondary" style={{ marginTop: 10, marginBottom: 0, fontSize: 12 }}>
+            素材按原始比例完整显示；实际投放时各广告位也会等比缩放，不会裁剪。
+          </Paragraph>
+        )}
         <div className="c-pending-meta" style={{ marginTop: 14 }}>
           <AdStatus status={preview?.status} />
           <BillingTag type={preview?.billingType} />

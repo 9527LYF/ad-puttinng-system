@@ -6,6 +6,7 @@ import api from '../api'
 import { PageTable, ErrorState } from '../shared/components'
 import { PageHeader, Panel, AdStatus, BillingTag } from '../components/ui'
 import { fmtInt, fmtMoney, fmtCtr } from '../components/format'
+import { assetPreviewUrl } from '../assetUrl'
 import Dashboard from './Dashboard'
 
 const MAX_UPLOAD = 5 * 1024 * 1024
@@ -21,14 +22,6 @@ const ecommerceApiBase = () => {
   }
   if (parts[0] === 'shop' || parts[0] === 'ecommerce') return `${protocol}//${hostname}/api`
   return `${protocol}//${hostname}/shop/api`
-}
-
-// 端口直连模式（8082）下把 /uploads/... 指到同主机电商 8081，供素材预览
-const assetPreviewUrl = (v) => {
-  if (typeof v !== 'string' || !v.startsWith('/uploads/')) return v
-  const { protocol, hostname, port } = window.location
-  if (port && port !== '80' && port !== '443') return `${protocol}//${hostname}:8081${v}`
-  return v
 }
 
 export default function AdvertiserWorkbench() {
@@ -252,9 +245,12 @@ export default function AdvertiserWorkbench() {
             {creativeUrl && (
               <div style={{ marginTop: 10 }}>
                 <img alt="素材预览" src={assetPreviewUrl(creativeUrl)} onError={e => { e.currentTarget.style.display = 'none' }}
-                  style={{ maxWidth: '100%', maxHeight: 120, borderRadius: 8, display: 'block' }} />
+                  style={{ maxWidth: '100%', maxHeight: 120, objectFit: 'contain', borderRadius: 8, display: 'block', background: '#f3f0e8' }} />
               </div>
             )}
+            <div className="c-dim" style={{ marginTop: 6, fontSize: 12 }}>
+              素材会在各广告位按原比例完整展示，不会裁剪；建议使用主体居中的横图或方图。
+            </div>
           </Form.Item>
           <Form.Item name="targetTags" label="定向标签（可多选）"
             rules={[{ required: true, type: 'array', min: 1, message: '请至少选择一个定向标签' }]}
