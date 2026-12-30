@@ -115,6 +115,8 @@ cp .env.example .env    # 首次部署；已有 .env 则手动补齐缺失项
 
 `.env` 必填项：`ECOMMERCE_API_KEY/SECRET`、`NEWS_API_KEY/SECRET`、`FEED_API_KEY/SECRET`、`PLATFORM_API_KEY/SECRET`、`ECOMMERCE_SERVICE_USERNAME/PASSWORD`，以及 **`IDENTITY_SECRET`**（消费者身份 token 的 HMAC 签名密钥，2026-12-26 阶段6 新增，平台容器缺它会直接启动失败；建议用 `openssl rand -hex 32` 生成随机值）。
 
+> 如果启动时报 `required variable FEED_API_KEY is missing`，说明服务器的旧 `.env` 还没补齐信息流站点密钥；先追加 `FEED_API_KEY` 和 `FEED_API_SECRET`（Secret 用 `openssl rand -hex 24` 生成，至少 32 位），并确认 `APP_CORS_ALLOWED_ORIGINS` 包含四个 `https://*.liyifei22529.xyz` 来源。补齐后再启动，平台启动时会自动同步内置会员凭证到数据库。
+
 > 旧 `.env` 升级到阶段6 时：只需追加 `IDENTITY_SECRET=<随机长字符串>`；换密钥后此前签发的消费者 token 全部失效，消费者需要重新登录一次。无数据库结构变更、无需手工 SQL。
 
 > 阶段7 安全加固：生产启动会拒绝 `change-me` 占位值、少于 32 位的密钥、与 API Key 相同的密钥（平台同时校验三个会员密钥和服务账号密码）。若旧 `.env` 里仍是占位值，请先用 `openssl rand -hex 24` 生成新值后重启即可：平台启动时会自动把 `.env` 中的三个内置会员 Key/Secret 与服务账号密码同步到数据库（无需手工 SQL）。另：Swagger/OpenAPI 仅 `dev` profile 开启，生产默认关闭。
@@ -153,14 +155,17 @@ sudo chown -R "$USER":"$USER" /opt/ad-system/certs
 curl -fsSL https://get.acme.sh | sh -s email=你的邮箱
 source ~/.bashrc
 
-# 仅在本机当前 shell 设置，不要把 AccessKey 写入仓库
-export Ali_Key="你的AccessKeyId"
-export Ali_Secret="你的AccessKeySecret"
+# 仅在本机当前 shell 设置，不要把 AccessKey 写入仓库或截图
+read -rsp "Ali_Key: " Ali_Key; echo
+read -rsp "Ali_Secret: " Ali_Secret; echo
+export Ali_Key Ali_Secret
 
 ~/.acme.sh/acme.sh --set-default-ca --server letsencrypt
 ~/.acme.sh/acme.sh --issue --dns dns_ali \
-  -d "liyifei22529.xyz" -d "*.liyifei22529.xyz" --keylength ec-256
+  -d "liyifei22529.xyz" -d "*.liyifei22529.xyz" --keylength ec-384
 ```
+
+> 新版 `acme.sh` 已不接受 `ec-256`，会提示改用 `ec-384`；证书仍为 ECC 证书，安装时继续使用 `--ecc`。
 
 ### 4.3 启用 HTTPS Compose
 
