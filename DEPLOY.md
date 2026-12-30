@@ -152,7 +152,7 @@ curl -I http://shop.example.com/       # 应返回 200
 sudo mkdir -p /opt/ad-system/certs
 sudo chown -R "$USER":"$USER" /opt/ad-system/certs
 
-curl -fsSL https://get.acme.sh | sh -s email=你的邮箱
+curl -fsSL https://get.acme.sh | sh -s email=YOUR_EMAIL@example.com
 source ~/.bashrc
 
 # 仅在本机当前 shell 设置，不要把 AccessKey 写入仓库或截图
@@ -164,6 +164,8 @@ export Ali_Key Ali_Secret
 ~/.acme.sh/acme.sh --issue --dns dns_ali -d "liyifei22529.xyz" -d "*.liyifei22529.xyz" --keylength ec-384
 ```
 
+> 把 `YOUR_EMAIL@example.com` 替换成真实的 ASCII 邮箱地址，不能包含中文或保留占位符，否则 Let's Encrypt 会报 `contact email contains non-ASCII characters`。如果已经用占位邮箱安装过 `acme.sh`，先删除 `~/.acme.sh/account.conf` 里的旧 `ACCOUNT_EMAIL` 行，再执行 `~/.acme.sh/acme.sh --register-account -m 真实邮箱 --server letsencrypt`。
+>
 > 两条 `read` 命令请逐行执行：看到提示后再粘贴对应密钥并回车，不要整段粘贴（否则 `read` 会吞掉后面的命令）。新版 `acme.sh` 已不接受 `ec-256`，会提示改用 `ec-384`；证书仍为 ECC 证书，安装时继续使用 `--ecc`。
 
 ### 4.3 启用 HTTPS Compose
