@@ -6,7 +6,7 @@
 
 ## 2026-12-28 更新脚本与运维补充
 
-- `scripts/deploy-update.sh` 会先保留原目录 `.env`、校验新版本 Compose 配置，再切换目录；构建或启动失败时自动恢复旧目录并尝试拉起旧容器。成功后只清理带时间戳的本轮备份，不再覆盖历史备份。
+- `scripts/deploy-update.sh` 会先保留原目录 `.env`、校验新版本 Compose 配置，再切换目录；检测到 `/opt/ad-system/certs` 已有证书时自动启用 HTTPS Compose 覆盖文件。构建或启动失败时自动恢复旧目录并尝试拉起旧容器；成功后只清理带时间戳的本轮备份，不再覆盖历史备份。
 - 四个应用镜像、Compose 所有数据库/应用/Nginx 已统一 `TZ=Asia/Shanghai`，日志、数据库时区和页面展示时间保持一致。
 - 旧库升级可执行 `bash scripts/migrate-4-to-5.sh`；即使未手工执行，新实体的 `@Index`、`serve_user_lock` 与 `cpm_progress` 也会由 Hibernate `ddl-auto:update` 在启动时补齐。
 - 登录失败锁定与注册限流为单平台实例内存实现；横向扩容时请迁移到 Redis/数据库共享计数。
@@ -203,7 +203,7 @@ done
 
 四条都应返回 `HTTP/2 200` 或 `HTTP/1.1 200`；访问 `http://` 应返回 `301` 跳转到 `https://`。`acme.sh` 安装时会自动写入当前用户 crontab，按 60 天左右自动续期并执行上面的 reload 命令。
 
-> 证书与私钥保存在 `/opt/ad-system/certs`，位于项目目录之外，不会被一键更新脚本覆盖。
+> 证书与私钥保存在 `/opt/ad-system/certs`，位于项目目录之外，不会被一键更新脚本覆盖。完成证书安装后，`scripts/deploy-update.sh` 会自动检测并继续使用 `docker-compose.https.yml`，后续一键更新不会退回 HTTP。
 
 ## 五、身份识别在子域名下的行为
 

@@ -64,9 +64,26 @@ elif ! env | grep -q '^IDENTITY_SECRET='; then
 fi
 
 echo "==> [3/7] 校验新版本配置与脚本..."
+
+# 证书安装在项目目录之外；存在证书时自动启用 HTTPS Compose 覆盖文件，
+# 避免一键更新后 Nginx 回退到 HTTP 配置。
+CERT_DIR="/opt/ad-system/certs"
+HTTPS_COMPOSE=0
+if [ -f "$CERT_DIR/fullchain.pem" ] && [ -f "$CERT_DIR/privkey.pem" ]; then
+  HTTPS_COMPOSE=1
+fi
+
+compose() {
+  if [ "$HTTPS_COMPOSE" = "1" ] && [ -f docker-compose.https.yml ]; then
+    $DOCKER compose -f docker-compose.yml -f docker-compose.https.yml "$@"
+  else
+    $DOCKER compose "$@"
+  fi
+}
+
 (
   cd "$SRC"
-  $DOCKER compose config --quiet
+  compose config --quiet
   bash -n scripts/deploy-update.sh
 )
 
@@ -81,7 +98,11 @@ rollback() {
     $SUDO rm -rf "$APP_DIR" || true
     $SUDO mv "$BACKUP_DIR" "$APP_DIR" || true
     if [ -f "$APP_DIR/docker-compose.yml" ]; then
-      (cd "$APP_DIR" && $DOCKER compose up -d --no-build) || true
+      if [ -f "$APP_DIR/docker-compose.https.yml" ] && [ "$HTTPS_COMPOSE" = "1" ]; then
+        (cd "$APP_DIR" && $DOCKER compose -f docker-compose.yml -f docker-compose.https.yml up -d --no-build) || true
+      else
+        (cd "$APP_DIR" && $DOCKER compose up -d --no-build) || true
+      fi
     fi
   fi
   exit "$status"
@@ -90,7 +111,7 @@ trap rollback ERR
 
 echo "==> [4/7] 停止旧容器并切换代码（保留数据库卷、.env 与日志）..."
 cd "$APP_DIR"
-$DOCKER compose down
+compose down
 $SUDO mv "$APP_DIR" "$BACKUP_DIR"
 SWITCHED=1
 mkdir -p "$APP_DIR"
@@ -105,11 +126,11 @@ fi
 cd "$APP_DIR"
 
 echo "==> [5/7] 重建镜像..."
-$DOCKER compose build 2>/dev/null || { echo "构建缓存异常，清理后重试..."; $DOCKER builder prune -f; $DOCKER compose build --no-cache; }
+compose build 2>/dev/null || { echo "构建缓存异常，清理后重试..."; $DOCKER builder prune -f; compose build --no-cache; }
 
 echo "==> [6/7] 启动新容器..."
-$DOCKER compose up --build -d
-$DOCKER compose restart nginx
+compose up --build -d
+compose restart nginx
 
 SWITCHED=0
 trap - ERR
