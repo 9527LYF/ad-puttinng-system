@@ -129,7 +129,8 @@ echo "==> [5/7] 重建镜像..."
 compose build 2>/dev/null || { echo "构建缓存异常，清理后重试..."; $DOCKER builder prune -f; compose build --no-cache; }
 
 echo "==> [6/7] 启动新容器..."
-compose up --build -d
+# 镜像已在第 5 步构建完成；这里不要再传 --build，避免重复构建触发 BuildKit 缓存异常。
+compose up -d
 compose restart nginx
 
 SWITCHED=0
