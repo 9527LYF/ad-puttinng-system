@@ -54,7 +54,7 @@ public class SeedData {
         upgradeLegacyGenerated(now);
         ensureDemoVolume(now);
         if (slotRepository.count() == 0) {
-            AdSlot seeded = new AdSlot("首页顶部横幅", "728x90", "news-banner-1");
+            AdSlot seeded = new AdSlot("首页顶部横幅", PlacementCatalog.specFor("home-top"), "news-banner-1");
             seeded.setPlacement("home-top");
             slotRepository.save(seeded);
         }
@@ -66,6 +66,10 @@ public class SeedData {
             if (s.getUpdatedAt() == null) { s.setUpdatedAt(now); changed = true; }
             if ("news-banner-1".equals(s.getPlatformSlotId()) && s.getPlacement() == null) {
                 s.setPlacement("home-top"); changed = true;
+            }
+            String canonicalSize = PlacementCatalog.specFor(s.getPlacement());
+            if (canonicalSize != null && !canonicalSize.equals(s.getSize())) {
+                s.setSize(canonicalSize); changed = true;
             }
             if (changed) slotFixes.add(s);
         }

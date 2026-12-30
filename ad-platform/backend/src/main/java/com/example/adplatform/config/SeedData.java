@@ -98,17 +98,20 @@ public class SeedData {
         }
         // 第四阶段 4A：平台登记媒体广告位（归属只来自 MEDIA 会员，不写死请求体）
         if (platformSlotRepository.findBySlotKey("news-banner-1").isEmpty()) {
-            PlatformSlot seeded = new PlatformSlot("news-banner-1", 2L, "首页顶部横幅", "728x90", true);
+            PlatformSlot seeded = new PlatformSlot("news-banner-1", 2L, "首页顶部横幅",
+                SlotPlacementCatalog.specFor("home-top"), true);
             seeded.setPlacement("home-top");
             platformSlotRepository.save(seeded);
         }
         if (platformSlotRepository.findBySlotKey("feed-card-1").isEmpty()) {
-            PlatformSlot seeded = new PlatformSlot("feed-card-1", 3L, "信息流原生卡片", "feed-native", true);
+            PlatformSlot seeded = new PlatformSlot("feed-card-1", 3L, "信息流原生卡片",
+                SlotPlacementCatalog.specFor("feed-inline"), true);
             seeded.setPlacement("feed-inline");
             platformSlotRepository.save(seeded);
         }
         if (platformSlotRepository.findBySlotKey("feed-spot-1").isEmpty()) {
-            PlatformSlot seeded = new PlatformSlot("feed-spot-1", 3L, "发现页故事栏小广告", "320x120", true);
+            PlatformSlot seeded = new PlatformSlot("feed-spot-1", 3L, "发现页故事栏小广告",
+                SlotPlacementCatalog.specFor("feed-spot"), true);
             seeded.setPlacement("feed-spot");
             platformSlotRepository.save(seeded);
         }
@@ -122,6 +125,14 @@ public class SeedData {
         platformSlotRepository.findBySlotKey("feed-spot-1").ifPresent(s -> {
             if (s.getPlacement() == null) { s.setPlacement("feed-spot"); platformSlotRepository.save(s); }
         });
+        // 展示位置决定规格：修正历史数据里任意填写的尺寸
+        for (PlatformSlot slot : platformSlotRepository.findAll()) {
+            String canonicalSize = SlotPlacementCatalog.specFor(slot.getPlacement());
+            if (canonicalSize != null && !canonicalSize.equals(slot.getSize())) {
+                slot.setSize(canonicalSize);
+                platformSlotRepository.save(slot);
+            }
+        }
         if (adRepository.count() == 0) {
             adRepository.saveAll(List.of(
                 ad("旗舰手机 Pro 限时特惠", "手机,数码,拍照", "CPC", 1000.0, 2.0,

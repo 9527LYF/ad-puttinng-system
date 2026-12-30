@@ -31,7 +31,7 @@ export default function SlotAdmin() {
       render: id => <span>{MEDIA_LABEL[id] || `媒体 #${id}`}</span>,
     },
     { title: '名称', dataIndex: 'name', render: v => <span className="c-strong">{v}</span> },
-    { title: '尺寸', dataIndex: 'size', width: 120 },
+    { title: '展示规格', dataIndex: 'size', width: 176 },
     {
       title: '展示位置', dataIndex: 'placement', width: 140,
       render: v => PLACEMENT_LABEL[v] || <span className="c-dim">未绑定版位</span>,
@@ -49,7 +49,7 @@ export default function SlotAdmin() {
   return (
     <div className="c-stack">
       <PageHeader kicker="PLACEMENTS" title="广告位管理"
-        desc="媒体站登记到平台的广告位及其归属。媒体主在自己的媒体站新增、改名、调尺寸或启停，平台只读查看。"
+        desc="媒体站登记到平台的广告位及其归属。媒体主在广告平台选择展示位置新增广告单元、改名或启停；规格由展示位置自动决定，平台只读查看。"
         actions={<Button icon={<ReloadOutlined />} onClick={load} loading={loading}>刷新数据</Button>} />
 
       <Panel title="已登记广告位" hint={`共 ${rows.length} 个 · 归属媒体会员登记`} flush>

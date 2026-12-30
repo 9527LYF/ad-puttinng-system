@@ -47,13 +47,13 @@ public class SeedData {
         upgradeLegacyGenerated(now);
         ensureDemoVolume(now);
         if (slotRepository.count() == 0) {
-            AdSlot seeded = new AdSlot("信息流原生卡片", "feed-native", "feed-card-1");
+            AdSlot seeded = new AdSlot("信息流原生卡片", PlacementCatalog.specFor("feed-inline"), "feed-card-1");
             seeded.setPlacement("feed-inline");
             slotRepository.save(seeded);
         }
         // 2026-12-22 验收反馈：发现页故事栏右侧的空白处增加一个真实的小广告版位
         if (slotRepository.findAll().stream().noneMatch(s -> "feed-spot-1".equals(s.getPlatformSlotId()))) {
-            AdSlot spot = new AdSlot("发现页故事栏小广告", "320x120", "feed-spot-1");
+            AdSlot spot = new AdSlot("发现页故事栏小广告", PlacementCatalog.specFor("feed-spot"), "feed-spot-1");
             spot.setPlacement("feed-spot");
             spot.setEnabled(true);
             spot.setUpdatedAt(now);
@@ -67,6 +67,10 @@ public class SeedData {
             if (s.getUpdatedAt() == null) { s.setUpdatedAt(now); changed = true; }
             if ("feed-card-1".equals(s.getPlatformSlotId()) && s.getPlacement() == null) {
                 s.setPlacement("feed-inline"); changed = true;
+            }
+            String canonicalSize = PlacementCatalog.specFor(s.getPlacement());
+            if (canonicalSize != null && !canonicalSize.equals(s.getSize())) {
+                s.setSize(canonicalSize); changed = true;
             }
             if (changed) slotFixes.add(s);
         }

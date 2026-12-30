@@ -1,6 +1,7 @@
 package com.example.newsmedia.controller;
 
 import com.example.newsmedia.config.ProviderAuth;
+import com.example.newsmedia.config.PlacementCatalog;
 import com.example.newsmedia.config.SlotPlatformSync;
 import com.example.newsmedia.entity.AdSlot;
 import com.example.newsmedia.repository.AdSlotRepository;
@@ -11,7 +12,6 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -21,9 +21,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/provider/slots")
 public class ProviderSlotController {
-    private static final String DEFAULT_PLACEMENT = "home-top";
-    private static final Set<String> PLACEMENTS = Set.of("home-top", "home-right");
-
     private final AdSlotRepository slotRepository;
     private final ProviderAuth providerAuth;
     private final SlotPlatformSync slotPlatformSync;
@@ -49,11 +46,13 @@ public class ProviderSlotController {
                                     @RequestBody(required = false) Map<String, Object> body) {
         ProviderAuth.Result auth = providerAuth.authorize(token);
         if (auth.status() != ProviderAuth.Status.OK) return authError(auth);
-        Map<String, Object> parsed = parseBody(body);
-        if (parsed == null) return badRequest();
-        String placement = body.containsKey("placement") ? text(body.get("placement")) : DEFAULT_PLACEMENT;
-        if (placement == null || !PLACEMENTS.contains(placement)) return badPlacement();
-        AdSlot slot = new AdSlot((String) parsed.get("name"), (String) parsed.get("size"),
+        String name = parseName(body);
+        if (name == null) return badName();
+        String placement = body != null && body.containsKey("placement")
+            ? text(body.get("placement")) : PlacementCatalog.DEFAULT_PLACEMENT;
+        if (!PlacementCatalog.contains(placement)) return badPlacement();
+        // 规格是版位属性，不允许客户端任意指定；即使旧客户端传了 size 也忽略。
+        AdSlot slot = new AdSlot(name, PlacementCatalog.specFor(placement),
             "news-slot-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8));
         slot.setPlacement(placement);
         slot.setEnabled(true);
@@ -70,15 +69,19 @@ public class ProviderSlotController {
         if (auth.status() != ProviderAuth.Status.OK) return authError(auth);
         AdSlot slot = slotRepository.findById(id).orElse(null);
         if (slot == null) return ResponseEntity.status(404).body(Map.of("error", "广告位不存在"));
-        Map<String, Object> parsed = parseBody(body);
-        if (parsed == null) return badRequest();
-        slot.setName((String) parsed.get("name"));
-        slot.setSize((String) parsed.get("size"));
+        if (body == null) return badRequest();
+        if (body.containsKey("name")) {
+            String name = text(body.get("name"));
+            if (name == null || name.length() > 40) return badName();
+            slot.setName(name);
+        }
         if (body.containsKey("placement")) {
             String placement = text(body.get("placement"));
-            if (placement == null || !PLACEMENTS.contains(placement)) return badPlacement();
+            if (!PlacementCatalog.contains(placement)) return badPlacement();
             slot.setPlacement(placement);
         }
+        String canonicalSize = PlacementCatalog.specFor(slot.getPlacement());
+        if (canonicalSize != null) slot.setSize(canonicalSize);
         if (body.containsKey("enabled")) {
             Object enabled = body.get("enabled");
             slot.setEnabled(enabled instanceof Boolean ? (Boolean) enabled : Boolean.parseBoolean(String.valueOf(enabled)));
@@ -89,12 +92,10 @@ public class ProviderSlotController {
         return ResponseEntity.ok(slot);
     }
 
-    private static Map<String, Object> parseBody(Map<String, Object> body) {
+    private static String parseName(Map<String, Object> body) {
         if (body == null) return null;
         String name = text(body.get("name"));
-        String size = text(body.get("size"));
-        if (name == null || name.length() > 40 || size == null || size.length() > 20) return null;
-        return Map.of("name", name, "size", size);
+        return name == null || name.length() > 40 ? null : name;
     }
 
     private static String text(Object value) {
@@ -103,8 +104,12 @@ public class ProviderSlotController {
         return s.isEmpty() ? null : s;
     }
 
+    private static ResponseEntity<?> badName() {
+        return ResponseEntity.badRequest().body(Map.of("error", "广告位名称（1–40 字）必填"));
+    }
+
     private static ResponseEntity<?> badRequest() {
-        return ResponseEntity.badRequest().body(Map.of("error", "广告位名称（1–40 字）与尺寸（1–20 字）必填"));
+        return ResponseEntity.badRequest().body(Map.of("error", "请求内容不能为空"));
     }
 
     private static ResponseEntity<?> badPlacement() {

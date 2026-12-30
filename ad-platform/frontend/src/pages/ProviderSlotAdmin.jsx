@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { App as AntdApp, Button, Form, Input, Modal, Select, Switch } from 'antd'
 import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import axios from 'axios'
@@ -11,21 +11,46 @@ import { fmtTime } from '../components/format'
 // 归属仍由媒体后端的 ProviderSlotController 以平台 token 校验；平台前端只是调用该媒体 API。
 const SITE_BY_MEMBER = {
   '2': {
-    site: 'news', label: '新闻头条', exampleSize: '728x90',
+    site: 'news', label: '新闻头条',
     placements: [
-      { value: 'home-top', label: '首页顶部横幅（新闻页顶部）' },
-      { value: 'home-right', label: '首页右栏（新闻页右侧栏）' },
+      {
+        value: 'home-top', label: '首页顶部横幅（新闻页顶部）',
+        spec: '顶部卡片·封面约190×104', defaultName: '首页顶部横幅',
+      },
+      {
+        value: 'home-right', label: '首页右栏（新闻页右侧栏）',
+        spec: '右栏卡片·缩略图约76×76', defaultName: '首页右栏',
+      },
     ],
   },
   '3': {
-    site: 'feed', label: '微光信息流', exampleSize: 'feed-native',
+    site: 'feed', label: '微光信息流',
     placements: [
-      { value: 'feed-inline', label: '信息流原生卡片（首条动态后）' },
-      { value: 'feed-spot', label: '发现页故事栏右侧小广告位' },
+      {
+        value: 'feed-inline', label: '信息流原生卡片（首条动态后）',
+        spec: '原生卡片·图片约高180', defaultName: '信息流原生卡片',
+      },
+      {
+        value: 'feed-spot', label: '发现页故事栏右侧小广告位',
+        spec: '小卡片·缩略图约64×64', defaultName: '发现页小广告位',
+      },
     ],
   },
 }
 const PLACEMENT_LABEL = { 'home-top': '首页顶部横幅', 'home-right': '首页右栏', 'feed-inline': '信息流原生卡片', 'feed-spot': '发现页小广告位' }
+
+function placementMeta(meta, value) {
+  return meta?.placements.find(p => p.value === value)
+}
+
+function defaultSlotName(meta, placement, rows) {
+  const base = (placementMeta(meta, placement) || meta?.placements[0])?.defaultName || '广告位'
+  const used = new Set(rows.map(row => (row.name || '').trim()))
+  if (!used.has(base)) return base
+  let index = 2
+  while (used.has(`${base} ${index}`)) index += 1
+  return `${base} ${index}`
+}
 
 function providerSlotsApiBase(site) {
   const { protocol, hostname, port, origin } = window.location
@@ -51,6 +76,8 @@ export default function ProviderSlotAdmin() {
   const [saving, setSaving] = useState(false)
   const [togglingId, setTogglingId] = useState(null)
   const [form] = Form.useForm()
+  const autoNameRef = useRef('')
+  const placementValue = Form.useWatch('placement', form)
   const token = localStorage.getItem('platformToken') || ''
   const headers = { 'X-Token': token }
   const meta = who ? SITE_BY_MEMBER[String(who.memberId)] : null
@@ -76,19 +103,24 @@ export default function ProviderSlotAdmin() {
 
   const openCreate = () => {
     setEditing(null); form.resetFields()
-    form.setFieldsValue({ placement: meta.placements[0].value })
+    const placement = meta.placements[0].value
+    const name = defaultSlotName(meta, placement, rows)
+    autoNameRef.current = name
+    form.setFieldsValue({ placement, name })
     setModalOpen(true)
   }
   const openEdit = (row) => {
     setEditing(row)
-    form.setFieldsValue({ name: row.name, size: row.size, placement: row.placement || meta.placements[0].value })
+    autoNameRef.current = ''
+    form.resetFields()
+    form.setFieldsValue({ name: row.name, placement: row.placement || meta.placements[0].value })
     setModalOpen(true)
   }
 
   const submit = (values) => {
     if (!meta) return
     setSaving(true)
-    const payload = { name: (values.name || '').trim(), size: (values.size || '').trim(), placement: values.placement }
+    const payload = { name: (values.name || '').trim(), placement: values.placement }
     const req = editing
       ? axios.put(`${providerSlotsApiBase(meta.site)}/${editing.id}`, { ...payload, enabled: editing.enabled !== false }, { headers })
       : axios.post(providerSlotsApiBase(meta.site), payload, { headers })
@@ -106,8 +138,7 @@ export default function ProviderSlotAdmin() {
   const toggleEnabled = (row, checked) => {
     if (!meta) return
     setTogglingId(row.id)
-    const body = { name: row.name, size: row.size, enabled: checked }
-    if (row.placement) body.placement = row.placement
+    const body = { name: row.name, enabled: checked, placement: row.placement || meta.placements[0].value }
     axios.put(`${providerSlotsApiBase(meta.site)}/${row.id}`, body, { headers })
       .then((r) => {
         const synced = r.data?.platformSynced !== false && r.data?.syncPending !== true
@@ -126,7 +157,10 @@ export default function ProviderSlotAdmin() {
       render: v => <span className="c-mono" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{v || '—'}</span>,
     },
     { title: '广告位名称', dataIndex: 'name', render: v => <span className="c-strong">{v}</span> },
-    { title: '尺寸', dataIndex: 'size', width: 100 },
+    {
+      title: '展示规格', dataIndex: 'size', width: 176,
+      render: (v, row) => <span className="c-dim">{placementMeta(meta, row.placement)?.spec || v || '—'}</span>,
+    },
     {
       title: '展示位置', dataIndex: 'placement', width: 128,
       render: v => PLACEMENT_LABEL[v] || <span className="c-dim">未绑定版位</span>,
@@ -177,10 +211,21 @@ export default function ProviderSlotAdmin() {
   }
 
   const enabledCount = rows.filter(s => s.enabled !== false).length
+  const handleValuesChange = (changed) => {
+    if (!editing && Object.prototype.hasOwnProperty.call(changed, 'placement')) {
+      const currentName = (form.getFieldValue('name') || '').trim()
+      if (!currentName || currentName === autoNameRef.current) {
+        const nextName = defaultSlotName(meta, changed.placement, rows)
+        autoNameRef.current = nextName
+        form.setFieldsValue({ name: nextName })
+      }
+    }
+  }
+  const selectedPlacement = placementMeta(meta, placementValue) || meta.placements[0]
   return (
     <div className="c-stack">
       <PageHeader kicker="PLACEMENTS" title="广告位管理"
-        desc={`管理${meta.label}的广告位：新增时选择页面真实存在的展示位置，也可改名、改尺寸、启用或停用。保存后由媒体站写回并登记到平台广告位台账；停用不删除历史投放数据。`}
+        desc={`管理${meta.label}的广告位：选择页面真实存在的展示位置新增广告单元，可改名、启用或停用。规格由展示位置自动决定；保存后由媒体站写回并登记到平台广告位台账，停用不删除历史投放数据。`}
         actions={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>刷新数据</Button>
@@ -201,19 +246,19 @@ export default function ProviderSlotAdmin() {
       <Modal title={editing ? '编辑广告位' : '新增广告位'} open={modalOpen} onCancel={() => setModalOpen(false)}
         onOk={() => form.submit()} okText={editing ? '保存修改' : '创建广告位'} cancelText="取消"
         confirmLoading={saving} destroyOnHidden width={500}>
-        <Form form={form} layout="vertical" onFinish={submit} requiredMark={false}>
+        <Form form={form} layout="vertical" onFinish={submit} onValuesChange={handleValuesChange} requiredMark={false}>
           <Form.Item name="placement" label="展示位置"
             rules={[{ required: true, message: '请选择展示位置' }]}
             extra="展示位置是媒体页面中真实存在的广告区域；启用后消费者页面会在该位置渲染广告。">
             <Select options={meta.placements} placeholder="选择广告展示在页面哪里" />
           </Form.Item>
           <Form.Item name="name" label="广告位名称"
-            rules={[{ required: true, whitespace: true, message: '请输入广告位名称' }, { max: 40, message: '名称不超过 40 字' }]}>
-            <Input placeholder={`例如：${meta.site === 'news' ? '首页右栏广告位' : '信息流第二条广告位'}`} maxLength={40} showCount autoComplete="off" />
+            rules={[{ required: true, whitespace: true, message: '请输入广告位名称' }, { max: 40, message: '名称不超过 40 字' }]}
+            extra={editing ? '用于后台列表和报表展示，可按需修改。' : '已按展示位置自动生成，可按需修改；用于后台列表和报表展示。'}>
+            <Input placeholder="选择展示位置后自动生成" maxLength={40} showCount autoComplete="off" />
           </Form.Item>
-          <Form.Item name="size" label="尺寸"
-            rules={[{ required: true, whitespace: true, message: '请输入尺寸' }, { max: 20, message: '尺寸不超过 20 字' }]}>
-            <Input placeholder={`例如：${meta.exampleSize}`} maxLength={20} autoComplete="off" />
+          <Form.Item label="展示规格" extra="由展示位置自动决定，无需手动填写。媒体前端会按该版位的真实模板渲染。">
+            <Input readOnly value={selectedPlacement?.spec || ''} placeholder="选择展示位置后自动确定" aria-readonly="true" />
           </Form.Item>
           {editing && (
             <span className="c-dim" style={{ fontSize: 12 }}>平台广告位 ID：<span className="c-mono">{editing.platformSlotId}</span>（创建后不可修改）</span>
