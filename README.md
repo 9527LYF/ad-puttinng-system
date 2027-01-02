@@ -21,10 +21,10 @@
 
 | 站点 | 线上地址 | 主要能力 |
 |---|---|---|
-| 精选商城（电商） | [http://shop.liyifei22529.xyz/](http://shop.liyifei22529.xyz/) | 商品浏览、商家商品管理、广告创建 |
-| 广告平台 | [http://platform.liyifei22529.xyz/](http://platform.liyifei22529.xyz/) | 会员、审核、兴趣画像、投放控制、结算报表 |
-| 新闻头条（媒体） | [http://news.liyifei22529.xyz/](http://news.liyifei22529.xyz/) | 新闻阅读、顶部横幅/右栏广告位、阅读计数 |
-| 微光信息流（媒体） | [http://feed.liyifei22529.xyz/](http://feed.liyifei22529.xyz/) | 图文信息流、原生广告卡片、点赞/转发/评论 |
+| 精选商城（电商） | [https://shop.liyifei22529.xyz/](https://shop.liyifei22529.xyz/) | 商品浏览、商家商品管理、广告创建 |
+| 广告平台 | [https://platform.liyifei22529.xyz/](https://platform.liyifei22529.xyz/) | 会员、审核、兴趣画像、投放控制、结算报表 |
+| 新闻头条（媒体） | [https://news.liyifei22529.xyz/](https://news.liyifei22529.xyz/) | 新闻阅读、顶部横幅/右栏广告位、阅读计数 |
+| 微光信息流（媒体） | [https://feed.liyifei22529.xyz/](https://feed.liyifei22529.xyz/) | 图文信息流、原生广告卡片、点赞/转发/评论 |
 
 本地启动后对应访问：`http://localhost/shop/`、`http://localhost/platform/`、`http://localhost/news/`、`http://localhost/feed/`。
 
